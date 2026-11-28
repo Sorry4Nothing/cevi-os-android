@@ -1,0 +1,102 @@
+Reusing configuration cache.
+> Task :app:preBuild UP-TO-DATE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:extractProguardFiles UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:generateDebugGlobalSynthetics UP-TO-DATE
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:stripDebugDebugSymbols UP-TO-DATE
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :app:mergeExtDexDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/auth/CropImageScreen.kt:163:13 'fun Slider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., valueRange: ClosedFloatingPointRange<Float> = ..., steps: Int = ..., onValueChangeFinished: (() -> Unit)? = ..., colors: SliderColors = ..., interactionSource: MutableInteractionSource = ...): Unit' is deprecated. Use the Slider overload that accepts SliderState, onValueChange, and onValueChangeFinished instead.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/chat/ChatScreens.kt:628:13 'fun BasicTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., readOnly: Boolean = ..., textStyle: TextStyle = ..., keyboardOptions: KeyboardOptions = ..., keyboardActions: KeyboardActions = ..., singleLine: Boolean = ..., maxLines: Int = ..., minLines: Int = ..., visualTransformation: VisualTransformation = ..., onTextLayout: (TextLayoutResult) -> Unit = ..., interactionSource: MutableInteractionSource? = ..., cursorBrush: Brush = ..., decorationBox: ComposableFunction1<ComposableFunction0<Unit>, Unit> = ...): Unit' is deprecated. Use the BasicTextField(state: TextFieldState, ...) overload instead. To migrate: create a TextFieldState via rememberTextFieldState(initialText) in composition or TextFieldState(initialText) in a state holder; read text from state.text and update it programmatically via state.edit { ... } or state.setTextAndPlaceCursorAtEnd(text); observe text changes for side effects via snapshotFlow { state.text }.collect { ... }; and replace onValueChange input filtering with InputTransformation, visualTransformation with OutputTransformation (or BasicSecureTextField for passwords), singleLine/maxLines/minLines with TextFieldLineLimits, decorationBox with TextFieldDecorator, and keyboardActions with KeyboardActionHandler. See https://developer.android.com/develop/ui/compose/text/migrate-state-based for full migration guidance.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/contacts/ContactViews.kt:107:24 Condition is always 'true'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/lager/RoomScreens.kt:307:146 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Int'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/lager/SessionScreens.kt:291:21 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/lager/ShiftScreens.kt:483:56 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Int'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/lager/TaskScreens.kt:273:44 Unnecessary non-null assertion (!!) on a non-null receiver of type 'List<CampTask>'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/lager/TaskScreens.kt:274:46 Unnecessary non-null assertion (!!) on a non-null receiver of type 'List<CampTask>'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/push/PushService.kt:26:18 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/push/PushToken.kt:20:23 'val token: Task<String!>' is deprecated. Deprecated in Java.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/ui/TextField.kt:68:9 'fun BasicTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., readOnly: Boolean = ..., textStyle: TextStyle = ..., keyboardOptions: KeyboardOptions = ..., keyboardActions: KeyboardActions = ..., singleLine: Boolean = ..., maxLines: Int = ..., minLines: Int = ..., visualTransformation: VisualTransformation = ..., onTextLayout: (TextLayoutResult) -> Unit = ..., interactionSource: MutableInteractionSource? = ..., cursorBrush: Brush = ..., decorationBox: ComposableFunction1<ComposableFunction0<Unit>, Unit> = ...): Unit' is deprecated. Use the BasicTextField(state: TextFieldState, ...) overload instead. To migrate: create a TextFieldState via rememberTextFieldState(initialText) in composition or TextFieldState(initialText) in a state holder; read text from state.text and update it programmatically via state.edit { ... } or state.setTextAndPlaceCursorAtEnd(text); observe text changes for side effects via snapshotFlow { state.text }.collect { ... }; and replace onValueChange input filtering with InputTransformation, visualTransformation with OutputTransformation (or BasicSecureTextField for passwords), singleLine/maxLines/minLines with TextFieldLineLimits, decorationBox with TextFieldDecorator, and keyboardActions with KeyboardActionHandler. See https://developer.android.com/develop/ui/compose/text/migrate-state-based for full migration guidance.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/ui/TextField.kt:81:48 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/ui/TextField.kt:81:84 'fun interface VisualTransformation : Any' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to OutputTransformation.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/main/java/io/github/sorry4nothing/cevios/widget/WidgetRenderer.kt:176:83 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Int'.
+
+> Task :app:compressDebugJavaRes
+> Task :app:mergeDebugJavaResource
+> Task :app:compileDebugJavaWithJavac
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:dexBuilderDebug
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:lintAnalyzeDebug
+> Task :app:generateDebugLintReportModel
+> Task :app:generateDebugAndroidTestLintModel
+> Task :app:generateDebugUnitTestLintModel
+> Task :app:lintAnalyzeDebugAndroidTest
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:lintAnalyzeDebugUnitTest
+> Task :app:mergeProjectDexDebug
+> Task :app:packageDebug
+> Task :app:assembleDebug
+> Task :app:createDebugApkListingFileRedirect
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/images/StageLogosTest.kt:18:20 Redundant creation of Json format. Creating instances for each use can be slow.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/lager/CampSyncTest.kt:62:36 Unnecessary non-null assertion (!!) on a non-null receiver of type 'CampChange'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/lager/LiveApiTest.kt:168:40 Unnecessary non-null assertion (!!) on a non-null receiver of type 'WeatherDay'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/lager/MeetingsApiTest.kt:172:61 Unnecessary non-null assertion (!!) on a non-null receiver of type 'List<RoundTask>'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/lager/MeetingsApiTest.kt:173:60 Unnecessary non-null assertion (!!) on a non-null receiver of type 'List<RoundTask>'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/lager/MeetingsApiTest.kt:174:39 Unnecessary non-null assertion (!!) on a non-null receiver of type 'List<RoundTask>'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/lager/MeetingsApiTest.kt:176:37 Unnecessary non-null assertion (!!) on a non-null receiver of type 'List<RessortRound>'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/lager/PlanningApiTest.kt:148:54 Unnecessary non-null assertion (!!) on a non-null receiver of type 'VersionConflict'.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/lager/WeatherNoticeTest.kt:39:23 Redundant creation of Json format. Creating instances for each use can be slow.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/lager/WeatherNoticeTest.kt:42:20 Redundant creation of Json format. Creating instances for each use can be slow.
+w: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/src/test/java/io/github/sorry4nothing/cevios/termine/TermineLogicTest.kt:149:67 Redundant creation of Json format. Creating instances for each use can be slow.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:compressDebugUnitTestJavaRes
+> Task :app:extractDebugUnitTestJavaRes
+> Task :app:testDebugUnitTest
+
+> Task :app:lintReportDebug
+Wrote HTML report to file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/build/reports/lint-results-debug.html
+Wrote SARIF report to file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/app/build/reports/lint-results-debug.sarif
+
+> Task :app:lintDebug
+
+[Incubating] Problems report is available at: file:///F:/__Dev/Cevi_OS_Android/.claude/worktrees/agent-a9d7151aa31a016e3/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 12m 7s
+54 actionable tasks: 22 executed, 32 up-to-date
+Configuration cache entry reused.

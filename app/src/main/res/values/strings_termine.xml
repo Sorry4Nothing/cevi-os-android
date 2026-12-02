@@ -30,9 +30,19 @@
     <string name="cal_link_clipboard_label">Kalender-Link</string>
 
     <!-- Termin vorschlagen -->
-    <string name="proposal_row">Termin vorschlagen</string>
+    <string name="proposal_new">Termin vorschlagen</string>
     <string name="proposal_title">Termin vorschlagen</string>
-    <string name="back_to_proposal">Zurück zu Profil</string>
+    <string name="back_to_proposal">Zurück zu Meine Anfragen</string>
+    <string name="proposal_withdraw_failed">Das Zurückziehen hat nicht geklappt. Versuche es nochmals.</string>
+    <!-- Meine Anfragen: Terminvorschläge und Raumanfragen in einem Bildschirm -->
+    <string name="requests_row">Meine Anfragen</string>
+    <string name="requests_row_count">%1$d offen</string>
+    <string name="requests_title">Meine Anfragen</string>
+    <string name="requests_back_profile">Zurück zu Profil</string>
+    <string name="requests_tab_proposals">Terminvorschläge</string>
+    <string name="requests_tab_rooms">Raumanfragen</string>
+    <string name="requests_proposals_loading">Vorschläge werden geladen</string>
+    <string name="requests_proposals_empty_title">Keine Vorschläge</string>
     <string name="proposal_info">Die Abteilungsleitung prüft deinen Vorschlag. Erst nach der Freigabe erscheint er im Kalender.</string>
     <string name="proposal_loading">Formular wird geladen</string>
     <string name="proposal_denied_title">Kein Zugriff</string>
@@ -74,7 +84,6 @@
     <string name="proposal_error_tags">Wähle mindestens eine Gruppe.</string>
     <string name="proposal_failed">Das hat nicht geklappt. Deine Eingabe ist noch da. Versuche es nochmals.</string>
     <string name="proposal_limit">Du hast schon 10 offene Vorschläge. Warte auf den Entscheid der Leitung oder ziehe einen zurück.</string>
-    <string name="proposal_mine">Deine Vorschläge</string>
     <string name="proposal_mine_empty">Du hast noch keinen Termin vorgeschlagen.</string>
     <string name="proposal_status_open">Offen</string>
     <string name="proposal_status_approved">Freigegeben</string>
@@ -123,10 +132,8 @@
     <string name="channel_termine">Termine</string>
 
     <!-- Räume: Raum anfragen (K2) und Meine Raumanfragen (K3) -->
-    <string name="room_row">Meine Raumanfragen</string>
-    <string name="room_list_title">Meine Raumanfragen</string>
     <string name="room_back_profile">Zurück zu Profil</string>
-    <string name="room_back_list">Zurück zu Meine Raumanfragen</string>
+    <string name="room_back_list">Zurück zu Meine Anfragen</string>
     <string name="room_list_loading">Anfragen werden geladen</string>
     <string name="room_list_empty_title">Keine Anfragen</string>
     <string name="room_list_empty_text">Du hast noch keinen Raum angefragt.</string>

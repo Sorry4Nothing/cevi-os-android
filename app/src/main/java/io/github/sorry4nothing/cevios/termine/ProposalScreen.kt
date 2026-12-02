@@ -74,19 +74,17 @@ import java.time.format.DateTimeFormatter
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * «Termin vorschlagen» (Entwurf K1) mit «Deine Vorschläge» darunter. Wer nicht vorschlagen darf, sieht «Kein Zugriff» statt des
- * Formulars. Die Eingabe bleibt bei jedem Fehler stehen; eine Meldung bleibt, bis die Person sie schliesst.
+ * «Termin vorschlagen» (Entwurf K1). Die eigenen Vorschläge stehen in «Meine Anfragen». Wer nicht vorschlagen darf, sieht «Kein
+ * Zugriff» statt des Formulars. Die Eingabe bleibt bei jedem Fehler stehen; eine Meldung bleibt, bis die Person sie schliesst.
  */
 @Composable
 fun ProposalScreen(
     options: ApiResult<ProposalOptions>?,
     draft: ProposalDraft,
     send: ProposalsViewModel.SendState,
-    mine: ApiResult<ProposalPage>?,
     onEdit: ((ProposalDraft) -> ProposalDraft) -> Unit,
     onSubmit: () -> Unit,
     onUndo: () -> Unit,
-    onWithdraw: (String) -> Unit,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -101,7 +99,7 @@ fun ProposalScreen(
                 if (!options.value.mayPropose) {
                     StatePage(R.drawable.ic_lock, stringResource(R.string.proposal_denied_title), stringResource(R.string.proposal_denied_text))
                 } else {
-                    ProposalForm(options.value.tags, draft, send, mine, onEdit, onSubmit, onUndo, onWithdraw, onDismiss)
+                    ProposalForm(options.value.tags, draft, send, onEdit, onSubmit, onUndo, onDismiss)
                 }
         }
     }
@@ -113,11 +111,9 @@ private fun ProposalForm(
     tags: List<ProposalTag>,
     draft: ProposalDraft,
     send: ProposalsViewModel.SendState,
-    mine: ApiResult<ProposalPage>?,
     onEdit: ((ProposalDraft) -> ProposalDraft) -> Unit,
     onSubmit: () -> Unit,
     onUndo: () -> Unit,
-    onWithdraw: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val problems = send.problems.orEmpty()
@@ -160,7 +156,6 @@ private fun ProposalForm(
             loading = send.running, loadingText = stringResource(R.string.proposal_sending),
         )
         SlowHint(send.running)
-        MineSection(mine, onWithdraw)
         Spacer(Modifier.height(Spacing.s5))
     }
     pickingDay?.let { target ->
@@ -319,27 +314,9 @@ internal fun DateField(label: String, value: LocalDate?, enabled: Boolean, onCli
     }
 }
 
+/** Die Karte eines eigenen Vorschlags in «Meine Anfragen»; «Zurückziehen» nur bei Offen. */
 @Composable
-private fun MineSection(mine: ApiResult<ProposalPage>?, onWithdraw: (String) -> Unit) {
-    Text(
-        stringResource(R.string.proposal_mine),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(top = Spacing.s4).semantics { heading() },
-    )
-    when (mine) {
-        // Ein Fehler hier stört das Formular nicht: Die Liste fehlt, mehr nicht.
-        null, is ApiResult.Failure -> Unit
-        is ApiResult.Ok ->
-            if (mine.value.proposals.isEmpty()) {
-                Text(stringResource(R.string.proposal_mine_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                mine.value.proposals.forEach { ProposalCard(it, onWithdraw) }
-            }
-    }
-}
-
-@Composable
-private fun ProposalCard(proposal: Proposal, onWithdraw: (String) -> Unit) {
+internal fun ProposalCard(proposal: Proposal, onWithdraw: (String) -> Unit) {
     val shape = MaterialTheme.shapes.medium
     Column(
         Modifier

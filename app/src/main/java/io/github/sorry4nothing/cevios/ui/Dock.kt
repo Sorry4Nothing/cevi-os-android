@@ -64,12 +64,13 @@ enum class Destination(@StringRes val text: Int, @DrawableRes val icon: Int) {
     PROGRAMS(R.string.tab_programs, R.drawable.ic_calendar),
     EVENTS(R.string.tab_events, R.drawable.ic_calendar_plus),
     CHAT(R.string.tab_chat, R.drawable.ic_chat),
+    SHOP(R.string.tab_shop, R.drawable.ic_bag),
     PROFILE(R.string.tab_profile, R.drawable.ic_profile),
     MORE(R.string.tab_more, R.drawable.ic_more_horizontal),
     ;
 
     companion object {
-        val PROGRAM = listOf(PROGRAMS, EVENTS, CHAT, PROFILE)
+        val PROGRAM = listOf(PROGRAMS, EVENTS, CHAT, SHOP, PROFILE)
 
         /** Im Lager kommen die Ziele der Module dazu, sobald es sie gibt (Einteilung und «Im Lager» mit A3 und A4). */
         val CAMP = listOf(START, TASKS, PINBOARD, CHAT, MORE)

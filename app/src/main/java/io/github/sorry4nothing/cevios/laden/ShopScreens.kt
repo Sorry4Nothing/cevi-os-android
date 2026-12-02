@@ -73,7 +73,7 @@ import io.github.sorry4nothing.cevios.ui.theme.cevi
 private const val TNUM = "tnum"
 
 /**
- * Das Lädeli: die Artikel der Abteilung mit Preis und Grösse. Ist das Lädeli geschlossen oder ein Artikel nicht zu haben, fehlt der
+ * Das Lädeli (Reiter im Dock): die Artikel der Abteilung mit Preis und Grösse. Ist das Lädeli geschlossen oder ein Artikel nicht zu haben, fehlt der
  * Knopf «In den Warenkorb» (er wird nicht ausgegraut). Der Warenkorb liegt nur im Arbeitsspeicher; «Warenkorb ansehen» steht unten,
  * sobald etwas drin ist.
  */
@@ -89,16 +89,15 @@ fun ShopScreen(
     onDismissNotice: () -> Unit,
     onOpenCart: () -> Unit,
     onOrders: () -> Unit,
-    onBack: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    val back = HeaderButton(R.drawable.ic_back, stringResource(R.string.store_back_profile), onBack)
     val orders = HeaderButton(R.drawable.ic_list_check, stringResource(R.string.store_orders_action), onOrders)
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Header(title = stringResource(R.string.store_title), back = back, action = orders, titleStyle = MaterialTheme.typography.headlineMedium, focusOnTitle = true)
+    // Reiter im Dock: Das Gerüst setzt die Ränder, der Bereichswechsel steht im Kopf.
+    Column(Modifier.fillMaxSize()) {
+        Header(title = stringResource(R.string.store_title), action = orders, titleStyle = MaterialTheme.typography.headlineMedium, focusOnTitle = true)
         when (view) {
             null -> CardSkeleton(stringResource(R.string.store_loading))
-            is ApiResult.Failure -> ErrorState(view.error, onRetry, onToPrograms = onBack, homeLabel = R.string.store_back_profile)
+            is ApiResult.Failure -> ErrorState(view.error, onRetry)
             is ApiResult.Ok -> {
                 val shop = view.value
                 Box(Modifier.weight(1f)) {

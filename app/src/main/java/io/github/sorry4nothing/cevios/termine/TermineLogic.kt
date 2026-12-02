@@ -152,3 +152,53 @@ fun proposalRequest(draft: ProposalDraft, today: LocalDate, now: ZonedDateTime =
         )
     }
 }
+
+/** Die Abschnitte der Gruppenwahl beim Terminvorschlag, in der Reihenfolge der Anzeige. */
+enum class TagSection { STAGES, LEADERS, CAMP, EVENT, OTHER }
+
+/** Ein Abschnitt mit seinen Gruppen (Reihenfolge wie vom Server). */
+data class ProposalTagSection(val section: TagSection, val tags: List<ProposalTag>)
+
+/** Die Art einer Gruppe als Abschnitt: Funktion und Team stehen zusammen («Leitende»); eine unbekannte Art kommt unter «Weitere». */
+fun tagSection(type: String): TagSection = when (type) {
+    "stufe" -> TagSection.STAGES
+    "funktion", "team" -> TagSection.LEADERS
+    "lager" -> TagSection.CAMP
+    "anlass" -> TagSection.EVENT
+    else -> TagSection.OTHER
+}
+
+/** Die Gruppen nach Abschnitt; leere Abschnitte fehlen. */
+fun proposalTagSections(tags: List<ProposalTag>): List<ProposalTagSection> =
+    TagSection.entries.mapNotNull { section -> tags.filter { tagSection(it.type) == section }.takeIf { it.isNotEmpty() }?.let { ProposalTagSection(section, it) } }
+
+private fun stageIds(tags: List<ProposalTag>): Set<String> = tags.filter { tagSection(it.type) == TagSection.STAGES }.map { it.id }.toSet()
+
+/** Wahr, wenn es Stufen gibt und alle gewählt sind: der Zustand der Schnellwahl «Alle Stufen». */
+fun allStagesChosen(tags: List<ProposalTag>, chosen: Set<String>): Boolean = stageIds(tags).let { it.isNotEmpty() && chosen.containsAll(it) }
+
+/** «Alle Stufen»: wählt alle Stufen dazu, oder nimmt sie alle weg, wenn schon alle gewählt sind. Andere Gruppen bleiben, wie sie sind. */
+fun toggleAllStages(tags: List<ProposalTag>, chosen: Set<String>): Set<String> =
+    if (allStagesChosen(tags, chosen)) chosen - stageIds(tags) else chosen + stageIds(tags)
+
+/** Wer den Termin mit der gewählten Auswahl sieht (ODER über die Gruppen, `docs/kalender-kategorien.md` im Backend). */
+enum class ProposalVisibility { NONE, STAGES, LEADERS, MEMBERS, STAGES_AND_LEADERS, MIXED }
+
+/**
+ * Stufen: Eltern und Leitende der Stufe. Funktion und Team: nur Leitende. Lager, Anlass und Unbekanntes: wer die Gruppe trägt.
+ * Eine gewählte ID, die es nicht gibt, zählt nicht.
+ */
+fun proposalVisibility(tags: List<ProposalTag>, chosen: Set<String>): ProposalVisibility {
+    val sections = tags.filter { it.id in chosen }.map { tagSection(it.type) }.toSet()
+    val stages = TagSection.STAGES in sections
+    val leaders = TagSection.LEADERS in sections
+    val members = sections.any { it != TagSection.STAGES && it != TagSection.LEADERS }
+    return when {
+        members && (stages || leaders) -> ProposalVisibility.MIXED
+        members -> ProposalVisibility.MEMBERS
+        stages && leaders -> ProposalVisibility.STAGES_AND_LEADERS
+        stages -> ProposalVisibility.STAGES
+        leaders -> ProposalVisibility.LEADERS
+        else -> ProposalVisibility.NONE
+    }
+}

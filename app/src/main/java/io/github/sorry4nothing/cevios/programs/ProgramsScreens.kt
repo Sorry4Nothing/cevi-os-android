@@ -230,7 +230,7 @@ private fun ProgramStatus(program: Program, modifier: Modifier = Modifier) {
 
 /** «14:00–17:00», bei mehreren Tagen der Beginn, bei ganztägigen «Ganztägig». */
 @Composable
-private fun listTime(program: Program): String = when (val time = program.time()) {
+internal fun listTime(program: Program): String = when (val time = program.time()) {
     null -> stringResource(R.string.time_pending)
     is Timing.AllDay ->
         if (time.from == time.until) {

@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
@@ -58,18 +62,28 @@ enum class Destination(@StringRes val text: Int, @DrawableRes val icon: Int) {
     TASKS(R.string.tab_tasks, R.drawable.ic_list_check),
     PINBOARD(R.string.tab_pinboard, R.drawable.ic_pin),
     PROGRAMS(R.string.tab_programs, R.drawable.ic_calendar),
+    EVENTS(R.string.tab_events, R.drawable.ic_calendar_plus),
     CHAT(R.string.tab_chat, R.drawable.ic_chat),
     PROFILE(R.string.tab_profile, R.drawable.ic_profile),
     MORE(R.string.tab_more, R.drawable.ic_more_horizontal),
     ;
 
     companion object {
-        val PROGRAM = listOf(PROGRAMS, CHAT, PROFILE)
+        val PROGRAM = listOf(PROGRAMS, EVENTS, CHAT, PROFILE)
 
         /** Im Lager kommen die Ziele der Module dazu, sobald es sie gibt (Einteilung und «Im Lager» mit A3 und A4). */
         val CAMP = listOf(START, TASKS, PINBOARD, CHAT, MORE)
     }
 }
+
+/**
+ * Ein Hinweis an einem Reiter, der nicht der Chat ist: ein Punkt (`text` ist `null`) oder eine kurze Zahl. `description` sagt der
+ * Screenreader als Zustand des Reiters («2 offene Anmeldungen»); der Punkt oder die Zahl allein wären stumm.
+ */
+data class DockMark(val text: String?, val description: String)
+
+/** Die Hinweise je Reiter. Jedes Gerüst mit Dock liest sie hier, damit sie auf jedem Bildschirm mit Dock gleich stehen. */
+val LocalDockMarks = compositionLocalOf<Map<Destination, DockMark>> { emptyMap() }
 
 private val DockShape = RoundedCornerShape(24.dp)
 private val DestinationShape = RoundedCornerShape(18.dp)
@@ -131,19 +145,34 @@ private fun DockDestination(destination: Destination, active: Boolean, onDestina
     // Der Zähler gehört dem Chat; die Zahl steht für den Screenreader als Zustand am Reiter.
     val badge = if (destination == Destination.CHAT) unreadBadgeText(unread) else null
     val unreadText = if (badge != null) pluralStringResource(R.plurals.unread_messages, unread, unread) else null
+    val mark = LocalDockMarks.current[destination]
+    val stateText = unreadText ?: mark?.description
     Column(
         modifier
             .focusRing(DestinationShape)
             .clip(DestinationShape)
             .then(if (active) Modifier.background(MaterialTheme.cevi.accent) else Modifier)
             .selectable(selected = active, role = Role.Tab, onClick = { onDestination(destination) })
-            .semantics { unreadText?.let { stateDescription = it } },
+            .semantics { stateText?.let { stateDescription = it } },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Box {
             Icon(painterResource(destination.icon), contentDescription = null, tint = color, modifier = Modifier.padding(0.dp))
             badge?.let { CountBadge(it, Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = (-10).dp)) }
+            mark?.let { entry ->
+                if (entry.text != null) {
+                    CountBadge(entry.text, Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = (-10).dp))
+                } else {
+                    // Der Punkt sitzt am Symbol und trägt einen Ring in der Farbe des Docks, damit er auch auf dem aktiven Reiter sichtbar bleibt.
+                    Box(
+                        Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp).size(10.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .border(2.dp, if (active) MaterialTheme.cevi.accent else MaterialTheme.colorScheme.surfaceContainer, CircleShape)
+                            .clearAndSetSemantics {},
+                    )
+                }
+            }
         }
         Text(
             stringResource(destination.text),

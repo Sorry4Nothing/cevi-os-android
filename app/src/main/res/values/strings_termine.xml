@@ -34,6 +34,19 @@
     <string name="proposal_title">Termin vorschlagen</string>
     <string name="back_to_proposal">Zurück zu Meine Anfragen</string>
     <string name="proposal_withdraw_failed">Das Zurückziehen hat nicht geklappt. Versuche es nochmals.</string>
+    <!-- Anlässe: Termine mit Anmeldung als eigener Bereich im Dock -->
+    <string name="events_title">Anlässe</string>
+    <string name="events_loading">Anlässe werden geladen</string>
+    <string name="events_empty_title">Keine Anlässe zur Anmeldung</string>
+    <string name="events_empty_text">Hier stehen Anlässe, zu denen du dich oder deine Kinder anmelden kannst. Sobald es einen gibt, siehst du ihn hier.</string>
+    <string name="events_section_open">Offene Anmeldungen</string>
+    <string name="events_section_registered">Angemeldet</string>
+    <string name="events_section_closed">Anmeldung geschlossen</string>
+    <string name="events_open">Anmeldung öffnen</string>
+    <plurals name="events_open_mark">
+        <item quantity="one">Eine offene Anmeldung</item>
+        <item quantity="other">%d offene Anmeldungen</item>
+    </plurals>
     <!-- Meine Anfragen: Terminvorschläge und Raumanfragen in einem Bildschirm -->
     <string name="requests_row">Meine Anfragen</string>
     <string name="requests_row_count">%1$d offen</string>

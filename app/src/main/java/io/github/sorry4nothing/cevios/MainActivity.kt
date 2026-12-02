@@ -211,6 +211,11 @@ import io.github.sorry4nothing.cevios.programs.weekdayShort
 import io.github.sorry4nothing.cevios.programs.ProgramsViewModel
 import io.github.sorry4nothing.cevios.ui.MainScaffold
 import io.github.sorry4nothing.cevios.ui.Destination
+import io.github.sorry4nothing.cevios.ui.DockMark
+import io.github.sorry4nothing.cevios.ui.LocalDockMarks
+import androidx.compose.ui.res.pluralStringResource
+import io.github.sorry4nothing.cevios.termine.EventsScreen
+import io.github.sorry4nothing.cevios.termine.openEventCount
 import io.github.sorry4nothing.cevios.ui.BusyOverlay
 import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.theme.CeviTheme
@@ -858,7 +863,11 @@ private fun MainContent(
             onDispose { OpenCampObject.types = emptySet() }
         }
         val motion = rememberMotionEnabled()
-        AnimatedContent(
+        // Der Punkt am Reiter «Anlässe»: Er liest die Liste der Programme mit, es gibt keine eigene Anfrage.
+        val eventsOpen = openEventCount(programs.list.collectAsState().value)
+        val eventsMark = if (eventsOpen > 0) DockMark(null, pluralStringResource(R.plurals.events_open_mark, eventsOpen, eventsOpen)) else null
+        val dockMarks = remember(eventsMark) { listOfNotNull(eventsMark?.let { Destination.EVENTS to it }).toMap() }
+        CompositionLocalProvider(LocalDockMarks provides dockMarks) { AnimatedContent(
             target,
             transitionSpec = { screenTransition(initialState.depth, targetState.depth, motion) },
             label = "bildschirm",
@@ -866,7 +875,8 @@ private fun MainContent(
             when (screen) {
                 is Screen.Info -> InfoHost(info, stringResource(R.string.back_to_profile))
                 is Screen.Event -> {
-                    val leave = { openedEvent = null }
+                    // Die Anmeldung kann sich geändert haben: Die Liste der Anlässe liest still neu.
+                    val leave = { openedEvent = null; programs.refreshList() }
                     BackHandler(onBack = leave)
                     EventScreen(
                         form = eventForm.form.collectAsState().value,
@@ -1323,6 +1333,15 @@ private fun MainContent(
                                 onRetry = programs::loadList,
                                 onRefresh = programs::refreshList,
                             )
+                        } else if (tab == Destination.EVENTS) {
+                            // Die Anlässe lesen die Liste der Programme (eine Anfrage für beide Reiter).
+                            EventsScreen(
+                                programs.list.collectAsState().value,
+                                programs.refreshing.collectAsState().value,
+                                onOpen = { openedEvent = it },
+                                onRetry = programs::loadList,
+                                onRefresh = programs::refreshList,
+                            )
                         } else if (tab == Destination.PROFILE) {
                             ProfileScreen(
                                 account, passwordSaved, form, imageForm,
@@ -1441,7 +1460,7 @@ private fun MainContent(
                     }
                 } }
             }
-        }
+        } }
         if (tasks.quickOpen.collectAsState().value && rights.edit) QuickCaptureSheet(tasks)
         if (modeMenuOpen) {
             ModeMenu(

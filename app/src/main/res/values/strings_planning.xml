@@ -34,8 +34,8 @@
     <string name="participants_add">Person hinzufügen</string>
     <string name="participants_edit">Person ändern</string>
     <string name="participants_delete">Person löschen</string>
-    <string name="participants_delete_title">«%s» löschen?</string>
-    <string name="participants_delete_text">Die Person verschwindet aus allen Listen. Das lässt sich in der App nicht zurücknehmen.</string>
+    <string name="participants_delete_title">%s löschen?</string>
+    <string name="participants_delete_text">Die Person verschwindet aus Zimmer, Fahrt und Gruppe. Das lässt sich nicht rückgängig machen. Wenn %s nur nicht mitkommt, wähle «Nicht dabei».</string>
     <string name="participants_exclude">Nicht dabei</string>
     <string name="participants_include">Wieder dabei</string>
     <string name="participants_excluded">Nicht dabei</string>
@@ -46,8 +46,8 @@
     <string name="participants_cevi_name">Cevi-Name (freiwillig)</string>
     <string name="participants_cevi_name_hint">So steht die Person auf Aushängen. Ohne Cevi-Name gilt der Vorname.</string>
     <string name="participants_import">Aus Text importieren</string>
-    <string name="participants_import_hint">Füge Zeilen aus einer Tabelle ein: Vorname, Nachname, Stufe, Cevi-Name. Stufe und Cevi-Name sind freiwillig. Zuerst siehst du eine Vorschau.</string>
-    <string name="participants_import_field">Personen</string>
+    <string name="participants_import_hint">Eine Person pro Zeile: Vorname, Nachname, Stufe, Cevi-Name, getrennt durch Tab oder Semikolon. Stufe und Cevi-Name sind freiwillig.</string>
+    <string name="participants_import_field">Liste einfügen</string>
     <plurals name="participants_import_new">
         <item quantity="one">%d neue Person</item>
         <item quantity="other">%d neue Personen</item>
@@ -194,8 +194,8 @@
     <string name="groups_mix_text">Verteilt die Kinder nach Stufe gleichmässig auf die Gruppen. Du siehst zuerst eine Vorschau.</string>
     <string name="groups_mix_count">Zahl der Gruppen</string>
     <string name="groups_mix_count_hint">Von 2 bis 20.</string>
-    <string name="groups_preview_title">Vorschau</string>
-    <string name="groups_preview_text">So würden die Kinder verteilt. «Übernehmen» ersetzt die bisherige Einteilung der Kinder. Leitende bleiben.</string>
+    <string name="groups_preview_title">Mischen: Vorschau</string>
+    <string name="groups_preview_text">Gleich viele Kinder je Gruppe, Stufen gemischt. «Übernehmen» ersetzt die bisherige Einteilung der Kinder. Leitende bleiben.</string>
 
     <!-- Schichtplan (T23) -->
     <string name="shifts_title">Schichtplan</string>
@@ -272,9 +272,9 @@
     <string name="swaps_to_plan">Zum Schichtplan</string>
     <string name="swaps_someone">jemand</string>
     <string name="swaps_unknown_shift">einen Dienst</string>
-    <string name="swaps_sentence_swap">%1$s möchte %2$s mit %3$s tauschen</string>
+    <string name="swaps_sentence_swap">%1$s möchte %2$s mit %3$s tauschen.</string>
     <string name="swaps_sentence_person">%1$s möchte %2$s an %3$s abgeben</string>
-    <string name="swaps_sentence_give">%1$s möchte %2$s abgeben</string>
+    <string name="swaps_sentence_give">%1$s gibt %2$s ab.</string>
     <string name="swaps_status_open">Offen</string>
     <string name="swaps_status_accepted">Angenommen</string>
     <string name="swaps_status_declined">Abgelehnt</string>
@@ -298,7 +298,7 @@
     <!-- Abzählliste (L25) -->
     <string name="count_title">Abzählen</string>
     <string name="count_loading">Liste wird geladen</string>
-    <string name="count_summary">%1$d von %2$d abgezählt, nur auf diesem Gerät</string>
+    <string name="count_summary">%1$d von %2$d abgezählt</string>
     <string name="count_who">Wer wird gezählt</string>
     <string name="count_more_groups">Stufen und Gruppen</string>
     <string name="count_kind_children">Teilnehmende</string>

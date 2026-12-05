@@ -39,6 +39,7 @@ import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.Header
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.HeaderWord
+import io.github.sorry4nothing.cevios.ui.MaybeSentBanner
 import io.github.sorry4nothing.cevios.ui.NoticeBanner
 import io.github.sorry4nothing.cevios.ui.NoticeKind
 import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
@@ -113,6 +114,12 @@ fun ParkedConflictBanner(writer: DirectWriter) {
 @Composable
 fun WriteErrorBanner(writer: DirectWriter) {
     val error = writer.error.collectAsState().value ?: return
+    val check = error.check
+    if (check != null) {
+        // Anlegen ohne `Idempotency-Key`: nach einem Netzfehler nie blind wiederholen, erst die Liste ansehen.
+        MaybeSentBanner(stringResource(R.string.maybe_created), { writer.dismissError(); check() }, writer::dismissError)
+        return
+    }
     val retry = error.retry
     ActionBanner(
         NoticeKind.ERROR, writeErrorText(error),
@@ -131,7 +138,10 @@ fun writeErrorRes(error: ActionError): Int = when (error.code) {
     "UMFRAGE_GESCHLOSSEN" -> R.string.error_poll_closed
     "UMFRAGE_EXISTIERT" -> R.string.error_poll_exists
     "ZEITFENSTER_UNGUELTIG" -> R.string.error_window_invalid
-    "DATEI_UNBEKANNT", "UNGUELTIGER_LINK", "LINK_UNGUELTIG", "HOST_NICHT_ERLAUBT" -> R.string.error_file_link
+    // Der Server meldet einen nicht freigegebenen Host mit `LINK_HOST_NICHT_ERLAUBT`.
+    "DATEI_UNBEKANNT", "UNGUELTIGER_LINK", "LINK_UNGUELTIG", "LINK_HOST_NICHT_ERLAUBT", "HOST_NICHT_ERLAUBT" -> R.string.error_file_link
+    "ZU_GROSS" -> R.string.error_too_large
+    "KARTENPUNKT_UNVOLLSTAENDIG" -> R.string.error_trip_target
     "KEIN_MITGLIED" -> R.string.error_not_member
     "SCHON_EINGETEILT" -> R.string.error_already_seated
     "BEREITS_IN_FAHRT" -> R.string.error_already_in_trip

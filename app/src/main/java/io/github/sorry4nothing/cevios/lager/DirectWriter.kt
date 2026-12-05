@@ -40,6 +40,14 @@ class DirectWriter(private val scope: CoroutineScope, private val labels: () -> 
      */
     val parked: StateFlow<List<DirectConflict>> = _parked.asStateFlow()
 
+    /**
+     * Ein Anlegen ist gescheitert. Der Server kennt für diese Routen keinen `Idempotency-Key`: Nach einem Netzfehler ist unklar, ob es
+     * angekommen ist; dann bleibt nur «Prüfen» (Liste neu laden), nie ein stilles oder blindes Wiederholen.
+     */
+    fun failCreate(result: ApiResult.Failure, retry: () -> Unit, check: () -> Unit) {
+        _error.value = if (result.error == ApiError.NETWORK) ActionError(result.error, null, result.code, check) else ActionError(domainError(result.error), retry, result.code)
+    }
+
     fun showError(error: ActionError) {
         _error.value = error
     }

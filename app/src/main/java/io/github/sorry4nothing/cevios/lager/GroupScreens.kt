@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import io.github.sorry4nothing.cevios.ui.ActionBar
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -87,29 +89,30 @@ fun GroupsScreen(
     var moving by remember { mutableStateOf<GroupMemberRef?>(null) }
     var deleting by remember { mutableStateOf<Group?>(null) }
     var showExcluded by remember { mutableStateOf(false) }
-    var mixCount by remember { mutableStateOf("") }
     LaunchedEffect(camp?.id) { vm.loadGroups() }
+    val groupWord = stringResource(R.string.plan_ov_group_word)
 
     CampPage(
         title = stringResource(R.string.groups_title),
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), onBack),
+        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_plan), onBack),
         banners = { PlanNoticeBanner(vm) },
     ) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.groups_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { vm.loadGroups() })
+            is ApiResult.Failure -> PlanErrorState(result.error) { vm.loadGroups() }
             is ApiResult.Ok -> {
                 val list = result.value
-                val count = mixCount.ifBlank { maxOf(2, list.groups.size).toString() }
-                val countValue = count.toIntOrNull()?.takeIf { it in 2..20 }
+                // Gemischt wird auf die bestehenden Gruppen, mindestens auf zwei (der Server legt fehlende an).
+                val countValue = maxOf(2, list.groups.size).coerceAtMost(20)
                 if (list.groups.isEmpty() && !rights.edit) {
                     StatePage(R.drawable.ic_group, stringResource(R.string.groups_empty_title), stringResource(R.string.groups_empty_team))
                 } else {
+                    Column(Modifier.fillMaxSize()) {
                     LazyColumn(
-                        Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = if (rights.edit) 96.dp else Spacing.s4),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.s2),
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, top = Spacing.s2, bottom = Spacing.s4),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.s3),
                     ) {
                         if (list.groups.isEmpty()) item {
                             Column(Modifier.padding(vertical = Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
@@ -119,7 +122,7 @@ fun GroupsScreen(
                         }
                         items(list.groups, key = { it.id }) { group ->
                             GroupCard(
-                                group, rights,
+                                group, PlanOverviewRules.groupTitle(group, groupWord), rights,
                                 onAssign = { assigning = group },
                                 onEdit = { editor = group },
                                 onMember = { memberActions = it },
@@ -132,24 +135,14 @@ fun GroupsScreen(
                                 if (rights.edit && list.excluded > 0) TextActionButton(stringResource(R.string.groups_show_excluded), { showExcluded = true })
                             }
                         }
-                        if (rights.edit) item {
-                            CeviCard {
-                                Text(stringResource(R.string.groups_mix_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                                Text(stringResource(R.string.groups_mix_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                LabeledTextField(
-                                    stringResource(R.string.groups_mix_count), count, { mixCount = it.filter(Char::isDigit) }, 2, Modifier.fillMaxWidth(),
-                                    keyboardType = KeyboardType.Number,
-                                    hint = stringResource(R.string.groups_mix_count_hint),
-                                )
-                                OutlinedPillButton(
-                                    stringResource(R.string.plan_preview), { countValue?.let(vm::previewMix) }, Modifier.fillMaxWidth(),
-                                    enabled = countValue != null, loading = busy, loadingText = stringResource(R.string.plan_loading_preview),
-                                )
-                            }
-                        }
                     }
                     if (rights.edit) {
-                        PrimaryButton(stringResource(R.string.groups_add), { creating = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus)
+                        // «Mischen» zeigt zuerst die Vorschau (nichts wird geschrieben, bis die Person übernimmt).
+                        ActionBar(
+                            stringResource(R.string.groups_mix_short), { vm.previewMix(countValue) }, loading = busy, loadingText = stringResource(R.string.plan_loading_preview),
+                            secondaryLabel = stringResource(R.string.groups_add), onSecondary = { creating = true },
+                        )
+                    }
                     }
                 }
             }
@@ -158,8 +151,9 @@ fun GroupsScreen(
 
     mix?.let { result ->
         MixPreviewSheet(
-            result, busy,
+            result, busy, groupWord,
             onApply = { vm.applyMix(result.groups.size, result.seed) },
+            onAgain = { vm.previewMix(result.groups.size) },
             onDismiss = vm::clearMix,
         )
     }
@@ -211,23 +205,28 @@ fun GroupsScreen(
 }
 
 @Composable
-private fun GroupCard(group: Group, rights: PlanRights, onAssign: () -> Unit, onEdit: () -> Unit, onMember: (GroupMemberRef) -> Unit) {
+private fun GroupCard(group: Group, title: String, rights: PlanRights, onAssign: () -> Unit, onEdit: () -> Unit, onMember: (GroupMemberRef) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val leaders = group.people.filter { it.role == "leitung" }
     val members = group.people.filter { it.role != "leitung" }
     fun personText(p: GroupPerson) = p.ceviName?.takeIf { it.isNotBlank() }?.let { "${p.name} ($it)" } ?: p.name
-    val count = pluralStringResource(R.plurals.groups_children, group.participants.size, group.participants.size)
+    val stagesOf = group.participants.mapNotNull { it.stage?.takeIf { s -> s.isNotBlank() } }.distinct()
+    val mixed = stagesOf.size > 1
+    val count = joinDetail(
+        pluralStringResource(R.plurals.groups_children, group.participants.size, group.participants.size),
+        if (mixed) stringResource(R.string.groups_mixed) else stagesOf.firstOrNull(),
+    ).orEmpty()
     val leadership = if (leaders.isEmpty()) null else stringResource(R.string.groups_leadership, leaders.joinToString(", ") { personText(it) })
     val others = if (members.isEmpty()) null else stringResource(R.string.groups_members, members.joinToString(", ") { personText(it) })
     CeviCard {
-        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = joinDetail(group.name, count, leadership, others).orEmpty() }, verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
-            Text(group.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = joinDetail(title, count, leadership, others).orEmpty() }, verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(count, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             listOfNotNull(leadership, others).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (group.participants.isNotEmpty() || group.people.isNotEmpty()) {
             val toggle = stringResource(if (expanded) R.string.groups_hide_members else R.string.groups_show_members)
-            TextActionButton(toggle, { expanded = !expanded }, Modifier.rowAction(toggle, group.name))
+            TextActionButton(toggle, { expanded = !expanded }, Modifier.rowAction(toggle, title))
         }
         if (expanded) {
             group.people.forEach { p ->
@@ -243,8 +242,8 @@ private fun GroupCard(group: Group, rights: PlanRights, onAssign: () -> Unit, on
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
                 val assign = stringResource(R.string.groups_assign)
                 val edit = stringResource(R.string.groups_edit)
-                OutlinedPillButton(assign, onAssign, Modifier.rowAction(assign, group.name), icon = R.drawable.ic_plus)
-                TextActionButton(edit, onEdit, Modifier.rowAction(edit, group.name))
+                OutlinedPillButton(assign, onAssign, Modifier.rowAction(assign, title))
+                TextActionButton(edit, onEdit, Modifier.rowAction(edit, title))
             }
         }
     }
@@ -359,29 +358,24 @@ private fun ExcludedSheet(vm: PlanningViewModel, onDismiss: () -> Unit) {
 /** Die Vorschau des Mischens: je Gruppe die Zahl und die Namen. «Übernehmen» schreibt genau diese Einteilung (gleicher Startwert). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MixPreviewSheet(result: MixResult, busy: Boolean, onApply: () -> Unit, onDismiss: () -> Unit) {
-    CeviSheetFrame(onDismiss) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
-        ) {
-            Text(stringResource(R.string.groups_preview_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.groups_preview_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            result.groups.forEach { group ->
-                val count = pluralStringResource(R.plurals.groups_children, group.count, group.count)
-                Column(
-                    Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = group.name + ", " + count + ", " + group.participants.joinToString(", ") { "${it.firstName} ${it.lastName}" }
-                    },
-                    verticalArrangement = Arrangement.spacedBy(Spacing.s1),
-                ) {
-                    Text(group.name, style = MaterialTheme.typography.titleMedium)
-                    Text(count, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(group.participants.joinToString(", ") { "${it.firstName} ${it.lastName.take(1)}." }, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+private fun MixPreviewSheet(result: MixResult, busy: Boolean, groupWord: String, onApply: () -> Unit, onAgain: () -> Unit, onDismiss: () -> Unit) {
+    io.github.sorry4nothing.cevios.ui.CeviSheet(
+        onDismiss, stringResource(R.string.groups_preview_title),
+        footer = {
             PrimaryButton(stringResource(R.string.task_apply), onApply, Modifier.fillMaxWidth(), loading = busy, loadingText = stringResource(R.string.plan_saving))
-            OutlinedPillButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+            TextActionButton(stringResource(R.string.groups_mix_again), onAgain, Modifier.fillMaxWidth())
+        },
+    ) {
+        Text(stringResource(R.string.groups_preview_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        io.github.sorry4nothing.cevios.ui.ListGroup {
+            result.groups.forEachIndexed { index, group ->
+                if (index > 0) io.github.sorry4nothing.cevios.ui.ListDivider()
+                val stages = group.participants.groupingBy { it.stage?.takeIf { s -> s.isNotBlank() } }.eachCount().entries
+                    .filter { it.key != null }.sortedBy { it.key }.joinToString(", ") { "${it.value} ${it.key}" }
+                val title = if (group.name.contains(groupWord, ignoreCase = true)) group.name else "$groupWord ${group.name}"
+                val count = pluralStringResource(R.plurals.groups_children, group.count, group.count)
+                io.github.sorry4nothing.cevios.ui.ListRow(null, title, subtitle = if (stages.isBlank()) count else "$count: $stages")
+            }
         }
     }
 }

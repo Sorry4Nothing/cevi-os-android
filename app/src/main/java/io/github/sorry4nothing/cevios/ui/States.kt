@@ -154,6 +154,11 @@ fun ErrorState(
     onUpdate: (() -> Unit)? = null,
     retryAfterSeconds: Int? = null,
     page: ErrorPage = ErrorPage.from(error),
+    /** Titel und Satz für «ohne Netz» in Bereichen, die nichts auf dem Telefon speichern («Geht ohne Netz nicht», F-46). */
+    @StringRes offlineTitle: Int? = null,
+    @StringRes offlineText: Int? = null,
+    /** Satz für die Wartung, wo keine Änderungen warten (Einteilung: alles geht direkt hinaus). */
+    @StringRes maintenanceText: Int? = null,
 ) {
     val retry = stringResource(R.string.retry)
     // Ohne eigenen Satz gilt der des Bereichs: Im Lager steht nichts von «Programm» (Boards U1 bis U5).
@@ -161,7 +166,9 @@ fun ErrorState(
     val notFoundText = notFoundText ?: area?.notFound ?: R.string.state_404_text
     val noAccessText = noAccessText ?: area?.noAccess ?: R.string.state_access_text
     when (page) {
-        ErrorPage.OFFLINE -> StatePage(R.drawable.ic_offline, stringResource(R.string.state_offline_title), stringResource(R.string.state_offline_text), modifier, page.tone) {
+        ErrorPage.OFFLINE -> StatePage(
+            R.drawable.ic_offline, stringResource(offlineTitle ?: R.string.state_offline_title), stringResource(offlineText ?: R.string.state_offline_text), modifier, page.tone,
+        ) {
             PrimaryButton(retry, onRetry, icon = R.drawable.ic_refresh)
         }
 
@@ -185,7 +192,7 @@ fun ErrorState(
             onToPrograms?.let { OutlinedPillButton(stringResource(homeLabel), it) }
         }
 
-        ErrorPage.MAINTENANCE -> StatePage(R.drawable.ic_settings, stringResource(R.string.state_maintenance_title), stringResource(R.string.state_maintenance_text), modifier, page.tone) {
+        ErrorPage.MAINTENANCE -> StatePage(R.drawable.ic_settings, stringResource(R.string.state_maintenance_title), stringResource(maintenanceText ?: R.string.state_maintenance_text), modifier, page.tone) {
             OutlinedPillButton(retry, onRetry, icon = R.drawable.ic_refresh)
         }
 

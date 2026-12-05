@@ -1732,7 +1732,7 @@ private fun MainContent(
                                         campChoice()
                                     }
                                     Destination.PLAN -> if (campId != null) {
-                                        PlanOverviewScreen(openedCamp, campPermissions, queueState, online, onOpenQueue = { queueOpen = true }, onOpen = { planArea = it })
+                                        PlanOverviewScreen(planning, openedCamp, campPermissions, planRights, queueState, online, onOpenQueue = { queueOpen = true }, onOpen = { planArea = it })
                                     } else {
                                         campChoice()
                                     }

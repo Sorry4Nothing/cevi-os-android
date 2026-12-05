@@ -73,6 +73,15 @@ object PlanRules {
     fun stages(participants: List<Participant>): List<String> =
         participants.mapNotNull { it.stage?.takeIf { s -> s.isNotBlank() } }.distinct().sortedBy { it.lowercase(SWISS_LOCALE) }
 
+    /** Filter der Liste: Stufe und Suchtext (Name, mit Berechtigung auch der Cevi-Name; Gross und Klein egal). */
+    fun filterParticipants(all: List<Participant>, stage: String?, query: String, withCevi: Boolean): List<Participant> {
+        val q = query.trim()
+        return all.filter { p ->
+            (stage == null || p.stage == stage) &&
+                (q.isEmpty() || p.fullName.contains(q, ignoreCase = true) || (withCevi && p.ceviName?.contains(q, ignoreCase = true) == true))
+        }
+    }
+
     /** Teilnehmende nach Nachname und Vorname (Namen ohne Beachtung der Schreibweise). */
     fun sortedParticipants(participants: List<Participant>): List<Participant> =
         participants.sortedWith(compareBy({ it.lastName.lowercase(SWISS_LOCALE) }, { it.firstName.lowercase(SWISS_LOCALE) }))

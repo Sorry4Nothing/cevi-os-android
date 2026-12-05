@@ -33,6 +33,8 @@ import io.github.sorry4nothing.cevios.ui.PickPill
 import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.CheckRow
+import io.github.sorry4nothing.cevios.ui.ActionBar
+import androidx.compose.foundation.layout.fillMaxSize
 import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 
 /**
@@ -69,17 +71,18 @@ fun CountScreen(
         title = stringResource(R.string.count_title),
         subtitle = camp?.title,
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), onBack),
+        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_plan), onBack),
         banners = { PlanNoticeBanner(vm) },
     ) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.count_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { vm.loadCount() })
+            is ApiResult.Failure -> PlanErrorState(result.error) { vm.loadCount() }
             is ApiResult.Ok -> {
                 val page = result.value
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                 LazyColumn(
-                    Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = Spacing.s6),
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, top = Spacing.s2, bottom = Spacing.s4),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s1),
                 ) {
                     item {
@@ -88,6 +91,7 @@ fun CountScreen(
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
+                        Text(stringResource(R.string.count_local_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     // Wer gezählt wird: mehrere zugleich, darum Kästchen statt Auswahl (Role.Checkbox); die Gruppe trägt den Namen für TalkBack.
                     item {
@@ -116,9 +120,9 @@ fun CountScreen(
                     items(page.entries, key = { it.id }) { entry ->
                         CheckRow(entry.display, joinDetail(entry.stage), entry.checked, { vm.toggleCount(entry) }, enabled = writable)
                     }
-                    if (writable && page.total > 0) item {
-                        OutlinedPillButton(stringResource(R.string.count_reset), { resetting = true }, Modifier.fillMaxWidth().padding(top = Spacing.s3))
-                    }
+                }
+                // «Zurücksetzen» steht fest unten (Board B6-07) und löscht nur die eigenen Haken.
+                if (writable && page.total > 0) ActionBar(stringResource(R.string.count_reset), { resetting = true }, quiet = true)
                 }
             }
         }

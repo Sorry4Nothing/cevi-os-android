@@ -53,7 +53,11 @@ enum class UndoKind { DONE, STATUS, ASSIGNED, DUE, RESSORT, DELETED }
 class UndoNotice(val kind: UndoKind, val count: Int, val status: TaskStatus? = null, val undo: () -> Unit)
 
 /** Eine Aktion mit Netz ist gescheitert; `retry` wiederholt sie. */
-class ActionError(val error: ApiError, val retry: (() -> Unit)?, val code: String? = null)
+/**
+ * Eine Aktion mit Netz ist gescheitert; `retry` wiederholt sie. Ist `check` gesetzt, war es ein Anlegen ohne `Idempotency-Key`:
+ * Nach einem unklaren Netzfehler ist es vielleicht angekommen, darum gibt es «Prüfen» statt blindem «Nochmals versuchen».
+ */
+class ActionError(val error: ApiError, val retry: (() -> Unit)?, val code: String? = null, val check: (() -> Unit)? = null)
 
 /** Die erkannte Person, das erkannte Ressort einer Zeile der Schnelleingabe: gewählt, offen (noch zu wählen) oder keine. */
 sealed interface QuickChoice<out T> {

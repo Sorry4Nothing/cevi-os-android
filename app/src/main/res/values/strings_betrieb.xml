@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design-Neustart Paket 6c: Lager Betrieb (E0, B6-01 bis B6-17). Schweizer Schreibweise, «du», Buttons sind Verben, keine Emojis. -->
+<resources>
+    <!-- Fehler, Zustände -->
+    <string name="maybe_created">Es ist unklar, ob es angekommen ist. Prüfe die Liste, bevor du es nochmals anlegst.</string>
+    <string name="error_too_large">Der Aushang ist zu gross. Der Server erstellt höchstens 100 Seiten.</string>
+    <string name="state_no_net_title">Geht ohne Netz nicht</string>
+    <string name="state_no_net_plan">Die Einteilung speichert die App nicht auf dem Telefon, weil sie Namen enthält. Mit Netz siehst du sie wieder.</string>
+    <string name="state_no_net_attendance">Die Anwesenheit speichert die App nicht auf dem Telefon, weil sie Namen enthält. Mit Netz siehst du sie wieder.</string>
+    <string name="state_no_net_list">Diese Liste liegt noch nicht auf dem Telefon. Mit Netz siehst du sie wieder.</string>
+    <string name="state_maintenance_direct">Das Lager-Modul ist gerade nicht erreichbar. Versuche es später nochmals.</string>
+
+    <!-- Rückgängig -->
+    <string name="plan_undo_taken_out">%1$s ist aus %2$s genommen.</string>
+    <string name="plan_undo_excluded">%s ist nicht mehr dabei.</string>
+
+    <!-- E0 Einteilung -->
+    <string name="plan_ov_excluded">%d nicht dabei</string>
+    <plurals name="plan_ov_rooms">
+        <item quantity="one">%d Zimmer</item>
+        <item quantity="other">%d Zimmer</item>
+    </plurals>
+    <plurals name="plan_ov_tents">
+        <item quantity="one">%d Zelt</item>
+        <item quantity="other">%d Zelte</item>
+    </plurals>
+    <string name="plan_ov_open">%d offen</string>
+    <string name="plan_ov_trips">Hin %1$d, Rück %2$d</string>
+    <plurals name="trips_without_short">
+        <item quantity="one">%d ohne Fahrt</item>
+        <item quantity="other">%d ohne Fahrt</item>
+    </plurals>
+    <plurals name="plan_ov_groups">
+        <item quantity="one">%d Gruppe</item>
+        <item quantity="other">%d Gruppen</item>
+    </plurals>
+    <string name="plan_ov_shifts">%1$s, %2$s</string>
+    <plurals name="plan_ov_days">
+        <item quantity="one">%d Tag</item>
+        <item quantity="other">%d Tage</item>
+    </plurals>
+    <plurals name="plan_ov_duties">
+        <item quantity="one">%d Dienst</item>
+        <item quantity="other">%d Dienste</item>
+    </plurals>
+    <plurals name="plan_ov_duties_open">
+        <item quantity="one">%d Dienst offen</item>
+        <item quantity="other">%d Dienste offen</item>
+    </plurals>
+    <plurals name="plan_ov_swaps_open">
+        <item quantity="one">%d Anfrage offen</item>
+        <item quantity="other">%d Anfragen offen</item>
+    </plurals>
+    <string name="plan_ov_count">Nur auf diesem Telefon</string>
+    <plurals name="plan_ov_with_others">
+        <item quantity="one">mit einer anderen Person</item>
+        <item quantity="other">mit %d anderen</item>
+    </plurals>
+    <string name="plan_ov_trip_title">%1$s: %2$s</string>
+    <string name="plan_ov_group_word">Gruppe</string>
+    <string name="plan_ov_your_place">Dein Platz</string>
+    <string name="plan_ov_my_shifts">Meine Dienste</string>
+    <string name="plan_ov_all">Alle</string>
+    <string name="plan_ov_pick_shift">Welcher Dienst?</string>
+    <string name="back_to_plan">Zurück zu Einteilung</string>
+
+    <!-- B6-01 Teilnehmende -->
+    <string name="participants_search">Name suchen</string>
+    <string name="participants_no_match">Niemand gefunden. Prüfe die Schreibweise.</string>
+    <string name="participants_edit_short">Ändern</string>
+    <string name="participants_assign_room">Zimmer zuweisen</string>
+    <string name="participants_assign_trip">Fahrt zuweisen</string>
+    <string name="participants_here_now">jetzt hier</string>
+    <string name="participants_room_title">%s: Zimmer wählen</string>
+    <string name="participants_trip_title">%s: Fahrt wählen</string>
+    <string name="participants_cevi_spoken">Cevi-Name %s</string>
+    <string name="participants_stage_pick">Stufe wählen</string>
+    <plurals name="participants_import_apply">
+        <item quantity="one">%d Person übernehmen</item>
+        <item quantity="other">%d Personen übernehmen</item>
+    </plurals>
+    <plurals name="participants_import_preview">
+        <item quantity="one">Vorschau, %d Zeile</item>
+        <item quantity="other">Vorschau, %d Zeilen</item>
+    </plurals>
+    <string name="participants_import_new_word">Neu</string>
+    <string name="participants_import_double_word">Doppelt</string>
+    <string name="participants_import_error_word">Fehler</string>
+    <string name="participants_import_line">Zeile %d</string>
+    <string name="rooms_search">Zimmer suchen</string>
+    <string name="trips_search">Fahrt suchen</string>
+
+    <!-- B6-02 Zimmer, B6-03 Fahrten, B6-04 Gruppen -->
+    <string name="rooms_team_hint">Du siehst nur dein Zimmer.</string>
+    <string name="rooms_member_title">%1$s, %2$s</string>
+    <string name="rooms_actions_named">Aktionen für %s</string>
+    <string name="rooms_fill_short">%1$d von %2$d</string>
+    <string name="rooms_full_word">voll</string>
+    <string name="rooms_without_room">ohne Zimmer</string>
+    <string name="rooms_assign_titled">%s: Person zuweisen</string>
+    <plurals name="rooms_assign_n">
+        <item quantity="one">%d Person zuweisen</item>
+        <item quantity="other">%d Personen zuweisen</item>
+    </plurals>
+    <string name="trips_delete_title_named">«%s» löschen?</string>
+    <string name="trips_target">Ziel %s</string>
+    <string name="trips_open_route">Route öffnen</string>
+    <string name="trips_nobody_open">Niemand ist ohne Fahrt.</string>
+    <string name="trips_field_target">Ziel (freiwillig)</string>
+    <string name="trips_field_target_hint">Die Karten-App öffnet das Ziel mit «Route öffnen».</string>
+    <string name="trips_field_target_address">Adresse des Ziels</string>
+    <string name="trips_date_clear">Datum entfernen</string>
+    <string name="error_trip_target">Ein Ziel braucht einen Namen und eine Adresse.</string>
+    <string name="groups_mixed">gemischt</string>
+    <string name="groups_mix_short">Mischen</string>
+    <string name="groups_mix_again">Nochmals mischen</string>
+
+    <!-- B6-05 Schichtplan, B6-06 Diensttausch -->
+    <string name="shifts_count_open">%1$d von %2$d, %3$d offen</string>
+    <string name="shifts_your_duty">Dein Dienst</string>
+    <string name="shifts_assigned">eingeteilt</string>
+    <string name="shifts_free_word">frei</string>
+    <string name="shifts_has_other">hat schon %s</string>
+    <string name="shifts_search">Person suchen</string>
+    <string name="swaps_request_title_short">%1$s, %2$s tauschen</string>
+    <string name="swaps_how">Wie?</string>
+    <string name="swaps_with_whom">Mit wem? (freiwillig)</string>
+    <string name="swaps_which_shift">Welcher Dienst der Person? (freiwillig)</string>
+    <plurals name="shifts_suggestion_title">
+        <item quantity="one">Vorschlag für %d leeren Dienst</item>
+        <item quantity="other">Vorschlag für %d leere Dienste</item>
+    </plurals>
+    <string name="shifts_apply">Vorschlag übernehmen</string>
+    <string name="shifts_suggestion_spread">Der Vorschlag verteilt gleichmässig. Du kannst danach jeden Dienst ändern.</string>
+
+    <!-- B6-07 Abzählen -->
+    <string name="count_local_note">Nur auf diesem Telefon. Andere sehen deine Haken nicht.</string>
+</resources>

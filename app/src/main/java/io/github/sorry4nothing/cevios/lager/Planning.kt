@@ -169,9 +169,35 @@ data class Trip(
     @SerialName("belegt") val occupied: Int = 0,
     @SerialName("frei") val free: Int? = null,
     @SerialName("ueberbelegt") val overbooked: Boolean = false,
+    /** Das Ziel der Fahrt mit Kartenpunkt (F-42): Bezeichnung und dazu Adresse, Koordinaten oder Link. */
+    val zielBezeichnung: String? = null,
+    val zielAdresse: String? = null,
+    val zielLat: Double? = null,
+    val zielLon: Double? = null,
+    val zielLink: String? = null,
 ) {
     val direction: TripDirection get() = TripDirection.from(directionWire)
     val isCar: Boolean get() = kindWire == "auto"
+
+    /** Ob die App eine Route öffnen kann: Link, Koordinaten oder Adresse des Ziels. */
+    val hasRoute: Boolean get() = TripRoute.uri(this) != null
+}
+
+object TripRoute {
+    /**
+     * Die Adresse, die die Karten-App des Geräts öffnet: der Link des Ziels (nur https), sonst die Koordinaten, sonst die Adresse als
+     * Suche. `null` ohne Ziel. Die App ruft nie einen Kartendienst selbst ab (das Gerät öffnet die Karte).
+     */
+    fun uri(trip: Trip): String? {
+        trip.zielLink?.takeIf { it.startsWith("https://") }?.let { return it }
+        val label = trip.zielBezeichnung?.takeIf { it.isNotBlank() }
+        if (trip.zielLat != null && trip.zielLon != null) {
+            val q = label?.let { "(" + java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") + ")" }.orEmpty()
+            return "geo:${trip.zielLat},${trip.zielLon}?q=${trip.zielLat},${trip.zielLon}$q"
+        }
+        val text = listOfNotNull(trip.zielAdresse, label).filter { it.isNotBlank() }.joinToString(", ")
+        return text.takeIf { it.isNotBlank() }?.let { "geo:0,0?q=" + java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+    }
 }
 
 @Serializable
@@ -353,9 +379,15 @@ data class Swap(
     val vonName: String? = null,
     /** Anzeigename der Wunschperson oder dessen, der übernommen hat; `null` ohne Person. */
     val mitName: String? = null,
+    /** Dienst, Tag und Abschnitt der Schicht; `null`, wenn es sie nicht mehr gibt (Vertrag `LagerDiensttauschSchicht`). */
+    val schicht: SwapShiftRef? = null,
+    val mitSchicht: SwapShiftRef? = null,
 ) {
     val status: SwapStatus get() = SwapStatus.from(statusWire)
 }
+
+@Serializable
+data class SwapShiftRef(val dienst: String, @SerialName("datum") val date: String, val tagesabschnitt: String = "")
 
 @Serializable
 data class SwapPage(@SerialName("tausche") val swaps: List<Swap>, @SerialName("naechster") val next: String? = null)

@@ -63,7 +63,8 @@ fun ChoiceSheet(
         onDismiss,
         title,
         footer = {
-            PrimaryButton(stringResource(R.string.task_apply), { onApply(picked) }, Modifier.fillMaxWidth(), enabled = choices.isNotEmpty())
+            // «Übernehmen» gilt erst mit einer Wahl; «Keine» (Schlüssel `null`) ist eine Wahl, wenn es sie gibt.
+            PrimaryButton(stringResource(R.string.task_apply), { onApply(picked) }, Modifier.fillMaxWidth(), enabled = choices.isNotEmpty() && (picked != null || choices.any { it.key == null }))
             TextActionButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
         },
     ) {

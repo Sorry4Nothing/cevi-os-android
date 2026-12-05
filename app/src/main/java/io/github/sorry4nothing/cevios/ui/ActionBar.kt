@@ -36,14 +36,18 @@ fun ActionBar(
     /** Eine zweite, ruhige Aktion unter der Hauptaktion («Wie der letzte»). */
     secondaryLabel: String? = null,
     onSecondary: (() -> Unit)? = null,
+    /** Die einzige Aktion der Leiste ist keine Hauptaktion der Seite (Einteilung: «Zimmer anlegen»): ruhiger Knopf mit Rand. */
+    quiet: Boolean = false,
 ) {
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.padding(start = Spacing.s5, end = Spacing.s5, top = Spacing.s3, bottom = Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-            PrimaryButton(
-                label, onClick, Modifier.fillMaxWidth().then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier),
-                icon = icon, enabled = enabled, loading = loading, loadingText = loadingText,
-            )
+            val button = Modifier.fillMaxWidth().then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
+            if (quiet) {
+                OutlinedPillButton(label, onClick, button, icon = icon, enabled = enabled, loading = loading, loadingText = loadingText)
+            } else {
+                PrimaryButton(label, onClick, button, icon = icon, enabled = enabled, loading = loading, loadingText = loadingText)
+            }
             if (secondaryLabel != null && onSecondary != null) OutlinedPillButton(secondaryLabel, onSecondary, Modifier.fillMaxWidth())
             note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }

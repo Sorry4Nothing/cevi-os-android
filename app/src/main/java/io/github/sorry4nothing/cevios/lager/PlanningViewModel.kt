@@ -25,6 +25,14 @@ import kotlinx.serialization.json.put
 /** Ein Hinweis nach einer Aktion (kein Rückgängig: Der Server bietet dafür keine Route). */
 enum class PlanNotice { SWAP_ACCEPTED, SWAP_DECLINED, SWAP_REQUESTED, SWAP_WITHDRAWN, SWAP_REVERTED, COUNT_RESET, MIX_APPLIED, SUGGESTION_APPLIED, IMPORTED }
 
+/** Ein Hinweis mit «Rückgängig» nach einer Aktion, die sich umkehren lässt (aus dem Zimmer genommen, «Nicht dabei»). */
+class PlanUndo(val kind: Kind, val name: String, val place: String?, val undo: () -> Unit) {
+    enum class Kind { TAKEN_OUT, EXCLUDED }
+}
+
+/** Wer in keinem Zimmer liegt, mit der Angabe, ob es Team ist (Board B6-02.3: eine Liste für beide). */
+class OpenEntry(val person: OpenPerson, val team: Boolean)
+
 /**
  * Die Einteilung eines Lagers: Teilnehmende, Zimmer, Fahrten, Gruppen, Schichtplan, Diensttausch und Abzählliste. Der Stand kommt vom
  * Server (nur im Arbeitsspeicher). Der Server nimmt diese Objekte nicht über die Warteschlange an: Jede Änderung geht direkt hinaus,
@@ -105,6 +113,14 @@ class PlanningViewModel(
     private val _notice = MutableStateFlow<PlanNotice?>(null)
     val notice: StateFlow<PlanNotice?> = _notice.asStateFlow()
 
+    private val _undo = MutableStateFlow<PlanUndo?>(null)
+
+    /** Der Hinweis mit «Rückgängig»; er bleibt, bis die Person ihn schliesst oder ein neuer ihn ersetzt. */
+    val undo: StateFlow<PlanUndo?> = _undo.asStateFlow()
+
+    private val _openAll = MutableStateFlow<ApiResult<List<OpenEntry>>?>(null)
+    val openAll: StateFlow<ApiResult<List<OpenEntry>>?> = _openAll.asStateFlow()
+
     private val _busy = MutableStateFlow(false)
 
     /** Wahr, solange eine Aktion läuft (Knöpfe zeigen den Ladekreis). */
@@ -141,7 +157,7 @@ class PlanningViewModel(
         _participants.value = null; _rooms.value = null; _openPeople.value = null; _trips.value = null; _withoutTrip.value = emptyMap()
         _groups.value = null; _mix.value = null; _plan.value = null; _schedule.value = null; _suggestion.value = null; _swaps.value = null
         _count.value = null; _checked.value = emptySet(); _selection.value = CountSelection(); _importPreview.value = null; _notice.value = null; _busy.value = false
-        _people.value = emptyList(); _members.value = null
+        _people.value = emptyList(); _members.value = null; _undo.value = null; _openAll.value = null
         writer.clear()
     }
 
@@ -189,8 +205,23 @@ class PlanningViewModel(
         if (touches("teilnehmer", "gruppe") && _count.value != null) loadCount(silent = true)
     }
 
+    /**
+     * Lädt, was die Übersicht «Einteilung» (E0) braucht: Teilnehmende, Zimmer, Fahrten, Gruppen, Schichtplan und Diensttausch, je nach
+     * Recht. Wo schon ein Stand da ist, lädt es still nach (kein Aufblitzen des Skeletts); `force` (Nochmals versuchen) lädt neu.
+     */
+    fun loadOverview(areas: Set<PlanArea>, force: Boolean = false) {
+        fun quiet(loaded: Any?) = !force && loaded != null
+        if (PlanArea.PARTICIPANTS in areas) loadParticipants(silent = quiet(_participants.value))
+        if (PlanArea.ROOMS in areas) loadRooms(silent = quiet(_rooms.value))
+        if (PlanArea.TRIPS in areas) loadTrips(silent = quiet(_trips.value))
+        if (PlanArea.GROUPS in areas) loadGroups(silent = quiet(_groups.value))
+        if (PlanArea.SHIFTS in areas) loadPlan(silent = quiet(_plan.value))
+        if (PlanArea.SWAPS in areas) loadSwaps(silent = quiet(_swaps.value))
+    }
+
     fun dismissNotice() {
         _notice.value = null
+        _undo.value = null
     }
 
     /** `current` fragt, ob die Antwort noch zur Anfrage passt (zum Beispiel der Filter der Abzählliste); sonst fällt sie weg. */
@@ -209,7 +240,7 @@ class PlanningViewModel(
     }
 
     /** Sendet eine Änderung ohne Version (Zuordnung, Besetzung, Haken, Anlegen) und zeigt einen Fehler mit «Nochmals versuchen». */
-    private fun <T> send(retry: () -> Unit, call: suspend (String) -> ApiResult<T>, onOk: (T) -> Unit = {}) {
+    private fun <T> send(retry: () -> Unit, call: suspend (String) -> ApiResult<T>, check: (() -> Unit)? = null, onOk: (T) -> Unit = {}) {
         val id = campId ?: return
         writer.dismissError()
         _busy.value = true
@@ -220,7 +251,8 @@ class PlanningViewModel(
             if (campId != id) return@launch
             when (result) {
                 is ApiResult.Ok -> onOk(result.value)
-                is ApiResult.Failure -> writer.fail(result, retry)
+                // Anlegen ohne `Idempotency-Key`: nach einem Netzfehler «Prüfen» statt «Nochmals versuchen» (siehe `failCreate`).
+                is ApiResult.Failure -> if (check != null) writer.failCreate(result, retry, check) else writer.fail(result, retry)
             }
         }
     }
@@ -248,7 +280,7 @@ class PlanningViewModel(
                 stage.takeIf { s -> s.isNotBlank() }?.let { s -> put("stufe", s.trim()) }
                 cevi.takeIf { s -> s.isNotBlank() }?.let { s -> put("ceviName", s.trim()) }
             })
-        }) { loadParticipants(silent = true); onDone() }
+        }, check = { loadParticipants(silent = true) }) { loadParticipants(silent = true); onDone() }
     }
 
     fun changeParticipant(participant: Participant, fields: Map<String, JsonElement>, summary: String, onDone: () -> Unit = {}): Unit =
@@ -258,13 +290,18 @@ class PlanningViewModel(
         remove(participant.version, { id, v -> api.deleteParticipant(id, participant.copy(version = v)) }, { loadParticipants() }) { loadParticipants(silent = true); onDone() }
 
     /** «Nicht dabei» oder wieder dabei; der Server nimmt Abgewählte aus ihrer Gruppe. */
-    fun setExcluded(ids: List<String>, excluded: Boolean): Unit =
-        send({ setExcluded(ids, excluded) }, { api.setExcluded(it, ids, excluded) }) { loadParticipants(silent = true); loadGroups(silent = true) }
+    fun setExcluded(ids: List<String>, excluded: Boolean, name: String? = null) {
+        send({ setExcluded(ids, excluded, name) }, { api.setExcluded(it, ids, excluded) }) {
+            loadParticipants(silent = true); loadGroups(silent = true)
+            // «Nicht dabei» nimmt die Person aus ihrer Gruppe; das Rückgängig bringt sie nur zurück zu «dabei», nicht in die Gruppe.
+            _undo.value = if (excluded && name != null) PlanUndo(PlanUndo.Kind.EXCLUDED, name, null) { setExcluded(ids, false) } else null
+        }
+    }
 
     fun previewImport(text: String): Unit = send({ previewImport(text) }, { api.importParticipants(it, text, apply = false) }) { _importPreview.value = it }
 
     fun applyImport(text: String, onDone: () -> Unit): Unit =
-        send({ applyImport(text, onDone) }, { api.importParticipants(it, text, apply = true) }) {
+        send({ applyImport(text, onDone) }, { api.importParticipants(it, text, apply = true) }, check = { loadParticipants(silent = true) }) {
             _importPreview.value = null
             _notice.value = PlanNotice.IMPORTED
             loadParticipants(silent = true)
@@ -292,7 +329,7 @@ class PlanningViewModel(
                 put("name", name.trim()); put("art", kind.wire); put("plaetze", seats)
                 note.takeIf { s -> s.isNotBlank() }?.let { s -> put("notiz", s.trim()) }
             })
-        }) { loadRooms(silent = true); onDone() }
+        }, check = { loadRooms(silent = true) }) { loadRooms(silent = true); onDone() }
 
     fun changeRoom(room: Room, fields: Map<String, JsonElement>, summary: String, onDone: () -> Unit = {}): Unit =
         submit(summary, fields, room.version, { id, body -> api.changeRoom(id, room.id, body) }, { loadRooms() }) { loadRooms(silent = true); onDone() }
@@ -303,8 +340,35 @@ class PlanningViewModel(
     fun assignToRoom(roomId: String, participantIds: List<String>, personIds: List<String>, onDone: () -> Unit = {}): Unit =
         send({ assignToRoom(roomId, participantIds, personIds, onDone) }, { api.assignToRoom(it, roomId, participantIds, personIds) }) { loadRooms(silent = true); onDone() }
 
-    fun removeFromRoom(roomId: String, member: RoomMember): Unit =
-        send({ removeFromRoom(roomId, member) }, { api.removeFromRoom(it, roomId, ids(member, true), ids(member, false)) }) { loadRooms(silent = true) }
+    fun removeFromRoom(roomId: String, member: RoomMember, roomName: String? = null): Unit =
+        send({ removeFromRoom(roomId, member, roomName) }, { api.removeFromRoom(it, roomId, ids(member, true), ids(member, false)) }) {
+            loadRooms(silent = true)
+            _undo.value = roomName?.let { place ->
+                PlanUndo(PlanUndo.Kind.TAKEN_OUT, member.name, place) { assignToRoom(roomId, ids(member, true), ids(member, false)) }
+            }
+        }
+
+    /** Wer in keinem Zimmer liegt, Teilnehmende und Team in einer Liste (die Seiten sind Lesen und brauchen das Recht zu ändern). */
+    fun loadOpenAll() {
+        val id = campId ?: return
+        _openAll.value = null
+        viewModelScope.launch(Background()) {
+            val children = async { api.openPeople(id, team = false) }
+            val team = async { api.openPeople(id, team = true) }
+            val a = children.await()
+            val b = team.await()
+            if (campId != id) return@launch
+            _openAll.value = when {
+                a is ApiResult.Failure -> a
+                b is ApiResult.Failure -> b
+                else -> ApiResult.Ok((a as ApiResult.Ok).value.map { OpenEntry(it, false) } + (b as ApiResult.Ok).value.map { OpenEntry(it, true) })
+            }
+        }
+    }
+
+    fun clearOpenAll() {
+        _openAll.value = null
+    }
 
     /**
      * Verschiebt eine Person in ein anderes Zimmer: erst heraus, dann hinein (der Server lässt niemanden in zwei Zimmern liegen).
@@ -341,7 +405,8 @@ class PlanningViewModel(
         }
     }
 
-    fun createTrip(body: JsonObject, onDone: () -> Unit = {}): Unit = send({ createTrip(body, onDone) }, { api.createTrip(it, body) }) { loadTrips(silent = true); onDone() }
+    fun createTrip(body: JsonObject, onDone: () -> Unit = {}): Unit =
+        send({ createTrip(body, onDone) }, { api.createTrip(it, body) }, check = { loadTrips(silent = true) }) { loadTrips(silent = true); onDone() }
 
     fun changeTrip(trip: Trip, fields: Map<String, JsonElement>, summary: String, onDone: () -> Unit = {}): Unit =
         submit(summary, fields, trip.version, { id, body -> api.changeTrip(id, trip.id, body) }, { loadTrips() }) { loadTrips(silent = true); onDone() }
@@ -357,10 +422,15 @@ class PlanningViewModel(
                 if (last is ApiResult.Failure) break
             }
             last
-        }) { loadTrips(silent = true); onDone() }
+        }, check = { loadTrips(silent = true) }) { loadTrips(silent = true); onDone() }
 
-    fun removePassenger(trip: Trip, passenger: TripPerson): Unit =
-        remove(passenger.version, { id, v -> api.removePassenger(id, trip.id, passenger.copy(version = v)) }, { loadTrips() }) { loadTrips(silent = true) }
+    fun removePassenger(trip: Trip, passenger: TripPerson, tripName: String? = null): Unit =
+        remove(passenger.version, { id, v -> api.removePassenger(id, trip.id, passenger.copy(version = v)) }, { loadTrips() }) {
+            loadTrips(silent = true)
+            _undo.value = tripName?.let { place ->
+                PlanUndo(PlanUndo.Kind.TAKEN_OUT, passenger.name, place) { addPassengers(trip, listOf(TripCandidate(passenger.personId, passenger.teilnehmerId, passenger.name, passenger.stage))) }
+            }
+        }
 
     /**
      * Verschiebt eine mitfahrende Person in eine andere Fahrt derselben Richtung (erst heraus, dann hinein). Scheitert das Hinein,
@@ -382,7 +452,8 @@ class PlanningViewModel(
 
     fun loadGroups(silent: Boolean = false): Unit = launchLoad(_groups, silent, api::groups, ::recomputePeople)
 
-    fun createGroup(name: String, onDone: () -> Unit = {}): Unit = send({ createGroup(name, onDone) }, { api.createGroup(it, name.trim()) }) { loadGroups(silent = true); onDone() }
+    fun createGroup(name: String, onDone: () -> Unit = {}): Unit =
+        send({ createGroup(name, onDone) }, { api.createGroup(it, name.trim()) }, check = { loadGroups(silent = true) }) { loadGroups(silent = true); onDone() }
 
     fun changeGroup(group: Group, fields: Map<String, JsonElement>, summary: String, onDone: () -> Unit = {}): Unit =
         submit(summary, fields, group.version, { id, body -> api.changeGroup(id, group.id, body) }, { loadGroups() }) { loadGroups(silent = true); onDone() }
@@ -424,7 +495,7 @@ class PlanningViewModel(
             api.createDuty(it, buildJsonObject {
                 put("name", name.trim()); put("tagesabschnittId", sectionId); put("mindestbesetzung", minimum); put("nacht", night)
             })
-        }) { loadPlan(silent = true); onDone() }
+        }, check = { loadPlan(silent = true) }) { loadPlan(silent = true); onDone() }
 
     fun changeDuty(duty: Duty, fields: Map<String, JsonElement>, summary: String, onDone: () -> Unit = {}): Unit =
         submit(summary, fields, duty.version, { id, body -> api.changeDuty(id, duty.id, body) }, { loadPlan() }) { loadPlan(silent = true); onDone() }
@@ -457,7 +528,7 @@ class PlanningViewModel(
     fun loadSwaps(silent: Boolean = false): Unit = launchLoad(_swaps, silent, { if (rights.decideSwap) api.swaps(it) else api.ownSwaps(it) })
 
     fun requestSwap(shiftId: String, withShiftId: String?, withPersonId: String?, note: String?, onDone: () -> Unit = {}): Unit =
-        send({ requestSwap(shiftId, withShiftId, withPersonId, note, onDone) }, { api.requestSwap(it, shiftId, withShiftId, withPersonId, note) }) {
+        send({ requestSwap(shiftId, withShiftId, withPersonId, note, onDone) }, { api.requestSwap(it, shiftId, withShiftId, withPersonId, note) }, check = { loadSwaps(silent = true) }) {
             _notice.value = PlanNotice.SWAP_REQUESTED
             loadSwaps(silent = true)
             onDone()

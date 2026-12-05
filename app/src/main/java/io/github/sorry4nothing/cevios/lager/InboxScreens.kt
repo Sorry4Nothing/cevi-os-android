@@ -84,14 +84,15 @@ private fun statusText(status: InboxStatus): Int = when (status) {
     InboxStatus.DONE -> R.string.inbox_status_done
 }
 
+/** «Neu» ist ein ruhiger Hinweis (Board L18), «In Arbeit» wartet auf Prüfung, «Erledigt» ist grün. */
 private fun statusChip(status: InboxStatus): ChipKind = when (status) {
-    InboxStatus.NEW -> ChipKind.PENDING
+    InboxStatus.NEW -> ChipKind.INFO
     InboxStatus.IN_PROGRESS -> ChipKind.REVIEW
     InboxStatus.DONE -> ChipKind.YES
 }
 
-/** «9. November» aus einem Tag (`2027-11-09`); die API nennt bei Meldungen nur den Tag, nie die Uhrzeit. */
-private fun dayText(iso: String): String = formatDay(iso)
+/** «Mo 30.11.» aus einem Tag (`2027-11-30`); die API nennt bei Meldungen nur den Tag, nie die Uhrzeit. */
+private fun dayText(iso: String): String = formatMeetingShortDay(iso)
 
 /**
  * Der Eingang (Entwurf L18). Die Lagerleitung liest die Meldungen, beantwortet sie, ordnet sie einem Ressort zu und macht ein
@@ -110,6 +111,8 @@ fun InboxScreen(
     upcoming: List<Meeting>,
     onOpenQueue: () -> Unit,
     onBack: () -> Unit,
+    /** Der Weg zurück in Worten: «Zurück zu Mehr», wenn die Seite aus «Mehr» kam (Board L18). */
+    backLabel: String = LocalMoreBack.current ?: stringResource(R.string.back_to_start),
 ) {
     val inbox by vm.inbox.collectAsState()
     val own by vm.own.collectAsState()
@@ -136,7 +139,7 @@ fun InboxScreen(
         title = stringResource(R.string.inbox_title),
         subtitle = stringResource(R.string.inbox_subtitle),
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_start), onBack),
+        back = HeaderButton(R.drawable.ic_back, backLabel, onBack),
         banners = { notice?.let { ActionBanner(NoticeKind.INFO, it, null, null, vm::dismissNotice) } },
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -255,17 +258,27 @@ private fun InboxCard(entry: InboxEntry, rights: MeetingRights, onAnswer: (Inbox
         }
         Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(entry.text, style = MaterialTheme.typography.bodyLarge)
-        entry.reply?.let { Text(stringResource(R.string.inbox_reply_is, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // Board L18: «Antwort:» steht als eigene Zeile über dem Text der Antwort.
+        entry.reply?.let { reply ->
+            Column(
+                Modifier.semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(Spacing.s1),
+            ) {
+                Text(stringResource(R.string.inbox_reply_label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(reply, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         if (rights.answerInbox) {
+            // «Antworten» ist die Hauptaktion der Karte, die anderen Wege stehen ruhiger daneben.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
                 val answer = stringResource(R.string.inbox_answer)
                 val assign = stringResource(R.string.inbox_assign)
                 OutlinedPillButton(answer, { onAnswer(entry) }, Modifier.rowAction(answer, entry.text))
-                OutlinedPillButton(assign, { onAssign(entry) }, Modifier.rowAction(assign, entry.text))
                 if (entry.agendaItemId == null && rights.editMeetings) {
                     val toAgenda = stringResource(R.string.inbox_to_agenda)
-                    OutlinedPillButton(toAgenda, { onAgenda(entry) }, Modifier.rowAction(toAgenda, entry.text))
+                    TextActionButton(toAgenda, { onAgenda(entry) }, Modifier.rowAction(toAgenda, entry.text))
                 }
+                TextActionButton(assign, { onAssign(entry) }, Modifier.rowAction(assign, entry.text))
             }
         }
     }

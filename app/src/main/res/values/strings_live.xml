@@ -58,7 +58,11 @@
     <string name="day_block_change">Text ändern</string>
     <string name="day_block_actions">Aktionen für den Eintrag</string>
     <string name="day_block_delete_title">Eintrag löschen?</string>
-    <string name="day_push_task">In den nächsten Tag schieben</string>
+    <string name="day_push_all">Offene in den nächsten Tag schieben</string>
+    <string name="day_edit_word">Bearbeiten</string>
+    <string name="day_tasks_today">Aufgaben mit Frist heute</string>
+    <string name="day_tasks_that_day">Aufgaben mit Frist an diesem Tag</string>
+    <string name="day_pictures_where">Link im SharePoint</string>
     <string name="day_previous">Voriger Tag</string>
     <string name="day_next">Nächster Tag</string>
 

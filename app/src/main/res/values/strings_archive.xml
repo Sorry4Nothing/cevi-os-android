@@ -6,7 +6,7 @@
     <!-- Zeitplan (T31) -->
     <string name="timeline_title">Zeitplan</string>
     <string name="timeline_loading">Zeitplan wird geladen</string>
-    <string name="timeline_tab_list">Zeitplan</string>
+    <string name="timeline_tab_list">Liste</string>
     <string name="timeline_tab_calendar">Kalender</string>
     <string name="timeline_empty_title">Noch keine Meilensteine</string>
     <string name="timeline_empty_text">Aufgaben mit Frist erscheinen hier.</string>

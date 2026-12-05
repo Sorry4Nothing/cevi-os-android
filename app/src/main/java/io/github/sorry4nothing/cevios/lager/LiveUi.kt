@@ -101,13 +101,19 @@ fun LivePage(
     frame: LiveFrame,
     title: String,
     subtitle: String? = frame.camp?.title,
-    back: HeaderButton = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), frame.onBack),
+    back: HeaderButton = HeaderButton(R.drawable.ic_back, LocalMoreBack.current ?: stringResource(R.string.back_to_camp), frame.onBack),
     action: HeaderButton? = null,
+    /** Detailseiten tragen den kleineren Titel (Board: `headline-small`). */
+    titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.headlineLarge,
+    /** Eine Aktion mit Wort im Kopf («Bearbeiten», Board L27). */
+    wordAction: io.github.sorry4nothing.cevios.ui.HeaderWord? = null,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     CampPage(
         title = title,
         subtitle = subtitle,
+        titleStyle = titleStyle,
+        wordAction = wordAction,
         camp = frame.camp, queue = frame.queue, online = frame.online, onOpenQueue = frame.onOpenQueue, writer = frame.vm.writer,
         back = back,
         action = action,

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -37,6 +38,7 @@ import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.Header
 import io.github.sorry4nothing.cevios.ui.HeaderButton
+import io.github.sorry4nothing.cevios.ui.HeaderWord
 import io.github.sorry4nothing.cevios.ui.NoticeBanner
 import io.github.sorry4nothing.cevios.ui.NoticeKind
 import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
@@ -63,6 +65,10 @@ fun CampPage(
     back: HeaderButton? = null,
     action: HeaderButton? = null,
     extraAction: HeaderButton? = null,
+    /** Detailseiten tragen den kleineren Titel (Board: `headline-small`), Seiten aus «Mehr» den grossen. */
+    titleStyle: TextStyle = MaterialTheme.typography.headlineLarge,
+    /** Eine Aktion mit Wort im Kopf («Bearbeiten», Board L27). */
+    wordAction: HeaderWord? = null,
     banners: @Composable ColumnScope.() -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -70,15 +76,37 @@ fun CampPage(
         val closed = camp?.readOnly == true
         val head = (subtitle ?: camp?.title)?.let { if (closed) stringResource(R.string.camp_closed_subtitle, it) else it }
             ?: if (closed) stringResource(R.string.camp_closed_title) else null
-        Header(title = title, subtitle = head, back = back, action = action, extraAction = extraAction, focusOnTitle = true)
+        Header(title = title, subtitle = head, back = back, action = action, extraAction = extraAction, titleStyle = titleStyle, wordAction = wordAction, focusOnTitle = true)
         Column(Modifier.padding(horizontal = Spacing.s3), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
             QueueBanner(queue, online, onOpenQueue)
-            writer?.let { WriteErrorBanner(it) }
+            writer?.let { WriteErrorBanner(it); ParkedConflictBanner(it) }
             banners()
             DownloadBanner()
         }
         Box(Modifier.weight(1f).fillMaxWidth(), content = content)
     }
+}
+
+/**
+ * «Zurück zu Mehr», solange die offene Seite aus dem Blatt «Mehr» kam (Boards L11, L15, L18, T31, U6); sonst `null`. Das Zurück öffnet
+ * dann das Blatt wieder, damit das Wort stimmt. Die Seiten nehmen es als Beschriftung ihres Zurück-Knopfs.
+ */
+val LocalMoreBack = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/**
+ * «1 Änderung braucht dich»: Ein Konflikt, den die Person mit «Später entscheiden» beiseitegelegt hat, bleibt als Leiste stehen (sie
+ * lässt sich nicht schliessen), bis er entschieden ist. «Entscheiden» öffnet ihn wieder.
+ */
+@Composable
+fun ParkedConflictBanner(writer: DirectWriter) {
+    val parked = writer.parked.collectAsState().value
+    if (parked.isEmpty()) return
+    io.github.sorry4nothing.cevios.ui.StandBar(
+        androidx.compose.ui.res.pluralStringResource(R.plurals.queue_banner_decision, parked.size, parked.size),
+        io.github.sorry4nothing.cevios.ui.StandKind.NEEDS_YOU.icon,
+        onClick = { writer.resume(parked.first()) },
+        onClickLabel = stringResource(R.string.change_decide),
+    )
 }
 
 /** Der Fehler der letzten Aktion mit «Nochmals versuchen»; er bleibt, bis die Person ihn schliesst oder die Aktion gelingt. */
@@ -140,6 +168,15 @@ fun formatMeetingDay(date: String): String {
     val day = parseDay(date) ?: return date
     return weekdayName(day).take(2) + " " + formatDay(date)
 }
+
+/** «Di 15.12.»: Wochentag kurz, Tag und Monat als Zahlen (Boards L11 und L12). */
+fun formatMeetingShortDay(date: String): String {
+    val day = parseDay(date) ?: return date
+    return weekdayName(day).take(2) + " " + day.dayOfMonth + "." + day.monthValue + "."
+}
+
+/** «Di 15.12., 19:30» oder nur der Tag, wenn der Höck keine Zeit hat. */
+fun formatMeetingShort(meeting: Meeting): String = listOfNotNull(formatMeetingShortDay(meeting.date), meeting.time?.takeIf { it.isNotBlank() }).joinToString(", ")
 
 /** «Mi 2. Dezember, 19:30» oder nur der Tag, wenn der Höck keine Zeit hat. */
 fun formatMeetingWhen(meeting: Meeting): String = listOfNotNull(formatMeetingDay(meeting.date), meeting.time?.takeIf { it.isNotBlank() }).joinToString(", ")

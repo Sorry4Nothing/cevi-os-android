@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -243,9 +245,13 @@ fun DayScreen(frame: LiveFrame, nav: LiveNav, dayId: String, tasks: TasksViewMod
     val title = if (index >= 0) stringResource(R.string.day_title, index + 1) else stringResource(R.string.day_title_plain)
     val subtitle = page?.lagertag?.date?.let(::dayTitle)
 
+    // Board L27: «Bearbeiten» steht als Wort im Kopf, nicht als Knopf unten; Titel und Untertitel sind Tag und Datum.
+    val canEdit = frame.rights.editDayPages && state is ApiResult.Ok
     LivePage(
         frame, title, subtitle,
         back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_today), frame.onBack),
+        titleStyle = MaterialTheme.typography.headlineSmall,
+        wordAction = if (canEdit) io.github.sorry4nothing.cevios.ui.HeaderWord(stringResource(R.string.day_edit_word)) { menu = true } else null,
     ) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.day_loading))
@@ -268,9 +274,13 @@ fun DayScreen(frame: LiveFrame, nav: LiveNav, dayId: String, tasks: TasksViewMod
                         if (frame.rights.editDayPages) PrimaryButton(stringResource(R.string.day_edit), { menu = true }, icon = R.drawable.ic_plus)
                     }
                 } else {
-                    LiveColumn(bottom = if (frame.rights.editDayPages) EDIT_BUTTON_SPACE else Spacing.s6) {
+                    LiveColumn {
+                        // Board L27: «Tageschef: Luchs» als eine Zeile, darunter das Wetter.
                         lead?.let {
-                            LiveSection(stringResource(R.string.day_lead)) { Text(it.display, style = MaterialTheme.typography.titleLarge) }
+                            Text(
+                                stringResource(R.string.day_lead_line, it.display), style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.padding(horizontal = Spacing.s2),
+                            )
                         }
                         value.weather?.let { weather ->
                             val line = weatherLine(weather)
@@ -279,41 +289,42 @@ fun DayScreen(frame: LiveFrame, nav: LiveNav, dayId: String, tasks: TasksViewMod
                         }
                         WeatherMissing(vm, missing = frame.rights.readWeather && value.weather == null)
                         value.page?.note?.takeIf { it.isNotBlank() }?.let { note ->
-                            LiveSection(stringResource(R.string.day_note)) { Text(note, style = MaterialTheme.typography.bodyLarge) }
+                            LiveSection(stringResource(R.string.day_note)) { CeviCard(description = note) { Text(note, style = MaterialTheme.typography.bodyLarge) } }
                         }
                         BlockSection(R.string.day_important, important, frame.rights.editDayPages) { blockActions = it }
                         BlockSection(R.string.day_ideas, ideas, frame.rights.editDayPages) { blockActions = it }
                         if (dayTasks.isNotEmpty()) {
-                            LiveSection(stringResource(R.string.todo_title)) {
-                                dayTasks.forEach { task ->
-                                    StartTaskRow(task, today, onOpen = { nav.onOpenTask(task.id) })
-                                    if (tasks.rights.edit && !task.done) {
-                                        val push = stringResource(R.string.day_push_task)
-                                        TextActionButton(push, { LiveRules.nextDay(task.due)?.let { tasks.setDue(task, it) } }, Modifier.rowAction(push, task.title))
-                                    }
+                            LiveSection(stringResource(if (value.lagertag.date == today.toString()) R.string.day_tasks_today else R.string.day_tasks_that_day)) {
+                                TaskListGroup(dayTasks, today) { nav.onOpenTask(it) }
+                                // Ein Knopf für alle offenen: Die Aufgaben wechseln über die Warteschlange auf den nächsten Tag.
+                                val open = dayTasks.filter { !it.done }
+                                if (tasks.rights.edit && open.isNotEmpty()) {
+                                    TextActionButton(
+                                        stringResource(R.string.day_push_all),
+                                        { open.forEach { task -> LiveRules.nextDay(task.due)?.let { tasks.setDue(task, it) } } },
+                                    )
                                 }
                             }
                         }
+                        // Fotos sind Links auf den SharePoint (keine Fotoalben): eine Zeile je Link, die ausserhalb der App öffnet.
                         if (pictures.isNotEmpty()) {
                             LiveSection(stringResource(R.string.day_pictures)) {
-                                pictures.forEach { block ->
-                                    val link = block.datei?.link
-                                    CeviCard(
-                                        description = block.text,
-                                        onClick = if (link != null) ({ open(link) }) else null,
-                                        onClickLabel = stringResource(R.string.day_open_picture),
-                                    ) {
-                                        Text(block.text, style = MaterialTheme.typography.bodyLarge)
-                                        block.datei?.name?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                ListGroup {
+                                    pictures.forEachIndexed { index, block ->
+                                        if (index > 0) ListDivider()
+                                        val link = block.datei?.link
+                                        ListRow(
+                                            R.drawable.ic_camera, block.text,
+                                            subtitle = block.datei?.name ?: stringResource(R.string.day_pictures_where),
+                                            onClick = if (link != null) ({ open(link) }) else null, clickLabel = stringResource(R.string.day_open_picture),
+                                            trailing = if (link != null) ({ Icon(painterResource(R.drawable.ic_external), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) else null,
+                                        )
                                     }
                                 }
                             }
                         }
                         DayNavigation(dayId, (daysState as? ApiResult.Ok)?.value?.days.orEmpty(), nav.onOpenDay)
                     }
-                }
-                if (frame.rights.editDayPages && !empty) {
-                    PrimaryButton(stringResource(R.string.day_edit), { menu = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus)
                 }
                 if (menu) {
                     ActionSheet(
@@ -391,7 +402,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.BlockSection(title: I
                 description = block.text,
                 onClick = if (editable) ({ onActions(block) }) else null,
                 onClickLabel = stringResource(R.string.day_block_actions),
-            ) { Text(block.text, style = MaterialTheme.typography.bodyLarge) }
+            ) {
+                // Mit dem Recht ist die Karte antippbar; das Zeichen zeigt es (Board L27), die Aktionen öffnen im Blatt.
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
+                    Text(block.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    if (editable) Icon(painterResource(R.drawable.ic_edit), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
@@ -402,8 +419,9 @@ private fun DayNavigation(dayId: String, days: List<DayListEntry>, onOpenDay: (S
     val sorted = days.sortedBy { it.date }
     val index = sorted.indexOfFirst { it.lagertagId == dayId }
     if (index < 0) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        if (index > 0) TextActionButton(stringResource(R.string.day_previous), { onOpenDay(sorted[index - 1].lagertagId) }) else Spacer(Modifier)
-        if (index < sorted.lastIndex) TextActionButton(stringResource(R.string.day_next), { onOpenDay(sorted[index + 1].lagertagId) })
+    // Zwei gleichrangige Knöpfe (Board L27); ohne Nachbartag fehlt der Knopf, der Platz bleibt frei.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+        if (index > 0) OutlinedPillButton(stringResource(R.string.day_previous), { onOpenDay(sorted[index - 1].lagertagId) }, Modifier.weight(1f), icon = R.drawable.ic_back) else Spacer(Modifier.weight(1f))
+        if (index < sorted.lastIndex) OutlinedPillButton(stringResource(R.string.day_next), { onOpenDay(sorted[index + 1].lagertagId) }, Modifier.weight(1f), icon = R.drawable.ic_arrow_right) else Spacer(Modifier.weight(1f))
     }
 }

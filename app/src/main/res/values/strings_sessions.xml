@@ -103,7 +103,9 @@
     <string name="agenda_no_tasks">Keine offenen Aufgaben zum Hinzufügen.</string>
     <string name="agenda_add">Traktandum hinzufügen</string>
     <string name="agenda_open_minutes">Protokoll öffnen</string>
-    <string name="agenda_start_mode">Höck-Modus starten</string>
+    <string name="agenda_start_mode">Höck starten</string>
+    <string name="agenda_minutes_has">Datei, Anwesende und Beschlüsse</string>
+    <string name="agenda_minutes_none">Noch keine Datei verknüpft</string>
     <string name="agenda_delete_title">«%1$s» löschen?</string>
     <string name="agenda_delete_text">Das Traktandum ist danach weg.</string>
     <string name="agenda_editor_new">Neues Traktandum</string>
@@ -133,6 +135,8 @@
     <string name="minutes_field_title">Titel</string>
     <string name="minutes_file_gone">Datei nicht mehr verknüpft</string>
     <string name="minutes_open">Datei öffnen</string>
+    <string name="minutes_open_row">Datei im SharePoint öffnen</string>
+    <string name="minutes_none_where">Das Protokoll liegt am Ablageort deiner Abteilung.</string>
     <string name="minutes_rename">Titel ändern</string>
     <string name="minutes_present">Anwesende</string>
     <string name="minutes_present_none">Niemand abgehakt.</string>
@@ -151,13 +155,13 @@
     <!-- Höck-Modus (L14) -->
     <string name="mode_title">Höck läuft</string>
     <string name="mode_subtitle">%1$s, Traktandum %2$d von %3$d</string>
-    <string name="mode_end">Höck-Modus beenden</string>
+    <string name="mode_end">Höck beenden</string>
     <string name="mode_loading">Höck wird geladen</string>
     <string name="mode_item_of">Traktandum %1$d von %2$d</string>
     <string name="mode_decision">Entscheid festhalten</string>
     <string name="mode_previous">Zurück</string>
     <string name="mode_next">Weiter</string>
-    <string name="mode_present">Anwesende, %1$d von %2$d</string>
+    <string name="mode_present">Anwesend, %1$d von %2$d</string>
     <string name="mode_is_present">anwesend</string>
     <string name="mode_is_absent">nicht abgehakt</string>
     <string name="mode_ressort_round">Ressort-Runde</string>
@@ -175,10 +179,18 @@
     <string name="mentions_loading">Erwähnungen werden geladen</string>
     <string name="mentions_empty_title">Keine Erwähnungen</string>
     <string name="mentions_empty_text">Hier erscheinen Stellen, an denen jemand dich erwähnt.</string>
-    <string name="mention_source_agenda">Erwähnt in einem Traktandum, %1$s</string>
-    <string name="mention_source_decision">Erwähnt in einem Beschluss, %1$s</string>
-    <string name="mention_source_post">Erwähnt auf der Pinnwand, %1$s</string>
-    <string name="mention_source_task">Erwähnt in einer Aufgabe, %1$s</string>
+    <string name="mention_row_title">Jemand hat dich erwähnt</string>
+    <string name="mention_row_sub">%1$s «%2$s», %3$s</string>
+    <string name="mention_kind_agenda">Traktandum</string>
+    <string name="mention_kind_decision">Beschluss</string>
+    <string name="mention_kind_post">Pinnwand</string>
+    <string name="mention_kind_task">Aufgabe</string>
+    <string name="mention_ago_now">gerade eben</string>
+    <string name="mention_ago_minutes">vor %1$d Min.</string>
+    <string name="mention_ago_hours">vor %1$d Std.</string>
+    <string name="mention_ago_yesterday">gestern</string>
+    <string name="mention_open_actions">Aktionen öffnen</string>
+    <string name="mention_is_open">Noch offen</string>
     <string name="mention_as_task">Als Aufgabe</string>
     <string name="mention_mark_done">Erledigt</string>
     <string name="mention_reopen">Wieder öffnen</string>
@@ -261,13 +273,15 @@
     <string name="post_field_title">Titel</string>
     <string name="post_field_text">Text</string>
     <string name="post_field_recipients">Empfänger</string>
-    <string name="post_from">Sichtbar ab: %1$s</string>
-    <string name="post_until">Sichtbar bis: %1$s</string>
+    <string name="post_from_label">Sichtbar ab</string>
+    <string name="post_window_title">Wann sichtbar</string>
+    <string name="recipient_pick_groups">Gruppen wählen</string>
+    <string name="post_until_label">Sichtbar bis</string>
     <string name="post_window_now">sofort</string>
     <string name="post_window_open">ohne Ende</string>
-    <string name="post_important_hint">Wichtige Mitteilungen lösen eine Benachrichtigung aus.</string>
+    <string name="post_important_hint">Löst eine Mitteilung aus.</string>
     <string name="post_pin_switch">Anheften</string>
-    <string name="post_send">Senden</string>
+    <string name="post_send">Mitteilung senden</string>
     <string name="poll_editor_title">Umfrage</string>
     <string name="poll_add">Umfrage hinzufügen</string>
     <string name="poll_option_n">Option %1$d</string>
@@ -276,7 +290,7 @@
     <string name="poll_remove">Umfrage entfernen</string>
     <string name="poll_error_min">Eine Umfrage braucht mindestens zwei Optionen.</string>
     <string name="file_section">Dateien</string>
-    <string name="file_add">Datei verknüpfen</string>
+    <string name="file_add">Link zu einer Datei hinzufügen</string>
     <string name="file_add_text">Die Datei liegt am Ablageort deiner Abteilung. Hier gibst du den Namen und den Link an.</string>
     <string name="file_remove">Entfernen</string>
 
@@ -303,6 +317,7 @@
     <string name="inbox_meta">%1$s, %2$s</string>
     <string name="inbox_meta_own">%1$s, %2$s</string>
     <string name="inbox_reply_is">Antwort: %1$s</string>
+    <string name="inbox_reply_label">Antwort:</string>
     <string name="inbox_on_agenda">Auf Traktandum</string>
     <string name="inbox_answer">Antworten</string>
     <string name="inbox_assign">Ressort zuweisen</string>

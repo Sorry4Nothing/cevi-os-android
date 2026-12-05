@@ -70,6 +70,7 @@ import io.github.sorry4nothing.cevios.lager.LocalDownloads
 import io.github.sorry4nothing.cevios.downloads.Downloads
 import io.github.sorry4nothing.cevios.downloads.DownloadsViewModel
 import io.github.sorry4nothing.cevios.downloads.LinkDownloader
+import io.github.sorry4nothing.cevios.lager.LocalMoreBack
 import io.github.sorry4nothing.cevios.lager.LocalStaleSince
 import io.github.sorry4nothing.cevios.lager.OfflineStart
 import io.github.sorry4nothing.cevios.lager.ChangeState
@@ -532,6 +533,14 @@ internal sealed interface Screen {
     data object PermissionExplain : Screen { override val depth = 1 }
     data object Pinboard : Screen { override val depth = 1 }
     data object CampChat : Screen { override val depth = 1 }
+}
+
+/** Die Seiten im Lager, in deren Kopf der Avatar steht; Konflikt, Höck-Modus und «Schnell erfassen» zeigen keinen (Boards U7, L14). */
+internal fun Screen.showsProfile(): Boolean = when (this) {
+    Screen.Queue, is Screen.Task, Screen.Ressorts, Screen.Meetings, is Screen.Agenda, is Screen.Minutes, Screen.Mentions, is Screen.Plan, is Screen.Live,
+    Screen.Inbox, Screen.LagerNotifications, is Screen.PostEditor, is Screen.RessortPage, Screen.Pinboard,
+    -> true
+    else -> false
 }
 
 /**
@@ -1044,6 +1053,18 @@ private fun MainContent(
             inCampArea && directConflict != null -> Screen.DirectConflict
             conflict != null -> Screen.Conflict(conflict.clientOpId)
             inCampArea && quickOpen && rights.edit -> Screen.QuickCapture
+            // Das Profil und seine Unterseiten liegen über jeder Seite, auch über denen im Lager (Avatar im Kopf, Boards L11 bis U6);
+            // Zurück führt dorthin, wo man war.
+            roomRequestOpen -> Screen.RoomRequest
+            proposalOpen -> Screen.Proposal
+            requestsOpen -> Screen.Requests
+            roomDecideOpen -> Screen.RoomDecisions
+            phoneOpen -> Screen.Phone
+            notificationsOpen -> Screen.Notifications
+            appearanceOpen -> Screen.Appearance
+            lockCalendarOpen -> Screen.LockCalendar
+            changingPassword -> Screen.Password
+            profileOpen -> Screen.Profile
             queueOpen && inCampArea -> Screen.Queue
             inCampArea && planArea != null -> Screen.Plan(planArea!!)
             inCampArea && openedRessort != null -> Screen.RessortPage(openedRessort!!)
@@ -1059,17 +1080,6 @@ private fun MainContent(
             inCampArea && inboxOpen -> Screen.Inbox
             inCampArea && lagerNotificationsOpen -> Screen.LagerNotifications
             inCampArea && pinboardOpen -> Screen.Pinboard
-            roomRequestOpen -> Screen.RoomRequest
-            proposalOpen -> Screen.Proposal
-            requestsOpen -> Screen.Requests
-            roomDecideOpen -> Screen.RoomDecisions
-            phoneOpen -> Screen.Phone
-            notificationsOpen -> Screen.Notifications
-            appearanceOpen -> Screen.Appearance
-            lockCalendarOpen -> Screen.LockCalendar
-            changingPassword -> Screen.Password
-            // Das Profil liegt über allem darunter, auch über dem Programmdetail (Avatar im Kopf); Zurück führt dorthin, wo man war.
-            profileOpen -> Screen.Profile
             !campArea && openedEvent != null -> Screen.Event(openedEvent!!)
             !campArea && shopOrdersOpen -> Screen.ShopOrders
             !campArea && shopCartOpen && shopSent != null -> Screen.ShopSent
@@ -1132,6 +1142,9 @@ private fun MainContent(
             }
         }
         val backHome = stringResource(if (moreActive) R.string.back_to_more else R.string.back_to_start)
+        val moreBack = stringResource(R.string.back_to_more)
+        // Eine Seite, die aus «Mehr» kam, heisst «Zurück zu Mehr» und öffnet das Blatt wieder, damit das Wort stimmt.
+        val reopenMore = { if (moreActive) moreOpen = true }
         val campChoice: @Composable () -> Unit = {
             CampListScreen(
                 camp.camps.collectAsState().value,
@@ -1427,12 +1440,12 @@ private fun MainContent(
                 }
                 Screen.DirectConflict -> {
                     val pending = directConflict ?: return@screenContent
-                    // Ein Konflikt ohne Warteschlange verschwindet nie still: Es gibt keinen Weg zurück, nur die zwei Entscheide.
-                    BackHandler { }
-                    ConflictScreen(pending.change, onKeepMine = pending.keepMine, onTakeCurrent = pending.takeCurrent, onBack = null)
+                    // «Später entscheiden» ist auch hier der Weg zurück (Board U7): Der Konflikt bleibt als Hinweis auf der Seite, bis er entschieden ist.
+                    BackHandler(onBack = pending.later)
+                    ConflictScreen(pending.change, onKeepMine = pending.keepMine, onTakeCurrent = pending.takeCurrent, onBack = pending.later)
                 }
                 Screen.Meetings -> {
-                    val leave = { meetingsOpen = false }
+                    val leave = { meetingsOpen = false; reopenMore() }
                     BackHandler(onBack = leave)
                     MeetingListScreen(
                         meetings, openedCamp, meetingRights, queueState, online,
@@ -1477,7 +1490,7 @@ private fun MainContent(
                     )
                 }
                 is Screen.Live -> {
-                    val leave = if (screen.area == LiveArea.DAY) ({ liveArea = LiveArea.TODAY; liveDay = null; live.closeDay() }) else ({ liveArea = null; live.dismissNotice(); archive.dismissNotice(); archive.clearSearch(); check.dismissNotice() })
+                    val leave = if (screen.area == LiveArea.DAY) ({ liveArea = LiveArea.TODAY; liveDay = null; live.closeDay() }) else ({ liveArea = null; live.dismissNotice(); archive.dismissNotice(); archive.clearSearch(); check.dismissNotice(); reopenMore() })
                     BackHandler(onBack = leave)
                     LiveScreen(
                         screen.area, liveDay,
@@ -1518,7 +1531,7 @@ private fun MainContent(
                     )
                 }
                 Screen.Mentions -> {
-                    val leave = { mentionsOpen = false; meetings.dismissNotice() }
+                    val leave = { mentionsOpen = false; meetings.dismissNotice(); reopenMore() }
                     BackHandler(onBack = leave)
                     MentionsScreen(
                         meetings, openedCamp, meetingRights, queueState, online, personNames,
@@ -1528,7 +1541,7 @@ private fun MainContent(
                     )
                 }
                 Screen.Inbox -> {
-                    val leave = { inboxOpen = false; comms.dismissNotice() }
+                    val leave = { inboxOpen = false; comms.dismissNotice(); reopenMore() }
                     BackHandler(onBack = leave)
                     LaunchedEffect(Unit) {
                         if (meetingRights.answerInbox) tasks.loadRessortsIfNeeded()
@@ -1578,7 +1591,7 @@ private fun MainContent(
                 Screen.Queue -> {
                     val id = campId ?: return@screenContent
                     val queue = camp.queueFor(id)
-                    val leave = { queue.clearSent(); queueOpen = false }
+                    val leave = { queue.clearSent(); queueOpen = false; reopenMore() }
                     BackHandler(onBack = leave)
                     QueueScreen(
                         queueState, online,
@@ -1603,7 +1616,7 @@ private fun MainContent(
                     )
                 }
                 Screen.Ressorts -> {
-                    val leave = { ressortsOpen = false }
+                    val leave = { ressortsOpen = false; reopenMore() }
                     BackHandler(onBack = leave)
                     RessortListScreen(tasks, onBack = leave, onOpen = { openedRessort = it })
                 }
@@ -1838,7 +1851,7 @@ private fun MainContent(
                     )
                 }
                 Screen.Pinboard -> {
-                    val leave = { pinboardOpen = false }
+                    val leave = { pinboardOpen = false; reopenMore() }
                     BackHandler(onBack = leave)
                     PinboardScreen(
                         comms, openedCamp, meetingRights, queueState, online,
@@ -1849,7 +1862,7 @@ private fun MainContent(
                     )
                 }
                 Screen.CampChat -> {
-                    val leave = { campChatOpen = false }
+                    val leave = { campChatOpen = false; reopenMore() }
                     BackHandler(onBack = leave)
                     chatList(HeaderButton(R.drawable.ic_back, backHome, leave))
                 }
@@ -1862,7 +1875,12 @@ private fun MainContent(
                 transitionSpec = { screenTransition(initialState.depth, targetState.depth, motion) },
                 label = "bildschirm",
             ) { screen ->
-                CompositionLocalProvider(LocalAreaErrorTexts provides (if (inCampArea) CampErrorTexts else null)) {
+                CompositionLocalProvider(
+                    LocalAreaErrorTexts provides (if (inCampArea) CampErrorTexts else null),
+                    // Der Avatar steht im Kopf der Seiten im Lager (Boards L11 bis U6); er öffnet das Profil über der Seite.
+                    LocalProfileEntry provides (if (inCampArea && screen.showsProfile()) profileEntry else null),
+                    LocalMoreBack provides (if (inCampArea && moreActive) moreBack else null),
+                ) {
                     if (screen.hasDock()) {
                         MainScaffold(active = dockActive, onDestination = onDock, unread = chatUnread, destinations = dockList) { screenContent(screen) }
                     } else {

@@ -44,7 +44,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.DotMark
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.CheckRow
+import io.github.sorry4nothing.cevios.ui.DashedButton
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListRow
 import io.github.sorry4nothing.cevios.ui.CeviDialog
 import io.github.sorry4nothing.cevios.ui.ChipKind
 import io.github.sorry4nothing.cevios.ui.DialogText
@@ -110,7 +117,8 @@ fun MinutesScreen(
 
     CampPage(
         title = stringResource(R.string.minutes_title),
-        subtitle = meeting?.let { it.title + ", " + formatMeetingDay(it.date) },
+        subtitle = meeting?.let { it.title + ", " + formatMeetingShortDay(it.date) },
+        titleStyle = MaterialTheme.typography.headlineSmall,
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
         back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_meetings), onBack),
     ) {
@@ -126,26 +134,27 @@ fun MinutesScreen(
                     contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = Spacing.s6),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s3),
                 ) {
+                    // Board L12 (mit L13): Das Protokoll ist ein Link auf die Datei im SharePoint, eine Zeile mit «öffnen» und dem Zeichen für aussen.
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                            SectionTitle(stringResource(R.string.minutes_file))
                             when {
                                 minutesState == null -> Text(stringResource(R.string.minutes_loading), style = MaterialTheme.typography.bodyMedium)
                                 minutesState is ApiResult.Failure -> ErrorState((minutesState as ApiResult.Failure).error, { vm.loadMinutes() })
                                 minutes == null -> {
-                                    Text(stringResource(R.string.minutes_none), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (rights.editMinutes) OutlinedPillButton(stringResource(R.string.minutes_link), { linking = true }, Modifier.fillMaxWidth())
+                                    ListGroup { ListRow(R.drawable.ic_file, stringResource(R.string.agenda_minutes_none), subtitle = stringResource(R.string.minutes_none_where)) }
+                                    if (rights.editMinutes) DashedButton(stringResource(R.string.minutes_link), { linking = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_plus)
                                 }
-                                else -> CeviCard {
-                                    Text(minutes.title, style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        minutes.file?.name ?: stringResource(R.string.minutes_file_gone),
-                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                                        minutes.file?.let { file -> OutlinedPillButton(stringResource(R.string.minutes_open), { open(file.link) }) }
-                                        if (rights.editMinutes) TextActionButton(stringResource(R.string.minutes_rename), { renaming = minutes })
+                                else -> {
+                                    val file = minutes.file
+                                    ListGroup {
+                                        ListRow(
+                                            R.drawable.ic_file, minutes.title,
+                                            subtitle = stringResource(if (file != null) R.string.minutes_open_row else R.string.minutes_file_gone),
+                                            onClick = file?.let { f -> { open(f.link) } }, clickLabel = stringResource(R.string.minutes_open),
+                                            trailing = if (file != null) ({ Icon(painterResource(R.drawable.ic_external), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }) else null,
+                                        )
                                     }
+                                    if (rights.editMinutes) TextActionButton(stringResource(R.string.minutes_rename), { renaming = minutes })
                                 }
                             }
                         }
@@ -311,6 +320,7 @@ fun MeetingModeScreen(
     CampPage(
         title = stringResource(R.string.mode_title),
         subtitle = mode?.let { m -> if (total > 0) stringResource(R.string.mode_subtitle, m.meeting.title, position, total) else m.meeting.title },
+        titleStyle = MaterialTheme.typography.headlineSmall,
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
         back = HeaderButton(R.drawable.ic_cross, stringResource(R.string.mode_end), onEnd),
     ) {
@@ -335,23 +345,24 @@ fun MeetingModeScreen(
                             item.decision?.takeIf { it.isNotBlank() }?.let { Text(stringResource(R.string.agenda_decision, renderMentions(it, names, unknown)), style = MaterialTheme.typography.bodyMedium) }
                             if (item.status == AgendaStatus.DONE) StatusChip(ChipKind.YES, stringResource(R.string.agenda_done))
                             if (rights.editMeetings) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                                    OutlinedPillButton(stringResource(R.string.mode_decision), { decisionEdit = item })
-                                    OutlinedPillButton(
-                                        stringResource(if (item.status == AgendaStatus.DONE) R.string.agenda_mark_open else R.string.agenda_mark_done),
-                                        {
-                                            val status = if (item.status == AgendaStatus.DONE) AgendaStatus.OPEN else AgendaStatus.DONE
-                                            vm.changeItem(item, mapOf("status" to JsonPrimitive(status.wire)), item.title)
-                                        },
-                                    )
-                                }
+                                // Untereinander, damit nichts abgeschnitten wird (grosse Schrift); beide gleichrangig (Board L14).
+                                OutlinedPillButton(stringResource(R.string.mode_decision), { decisionEdit = item }, Modifier.fillMaxWidth(), icon = R.drawable.ic_edit)
+                                OutlinedPillButton(
+                                    stringResource(if (item.status == AgendaStatus.DONE) R.string.agenda_mark_open else R.string.agenda_mark_done),
+                                    {
+                                        val status = if (item.status == AgendaStatus.DONE) AgendaStatus.OPEN else AgendaStatus.DONE
+                                        vm.changeItem(item, mapOf("status" to JsonPrimitive(status.wire)), item.title)
+                                    },
+                                    Modifier.fillMaxWidth(), icon = R.drawable.ic_check,
+                                )
                             }
                         }
                     }
+                    // Zurück und Weiter sind beide Nebenaktionen (Board L14): Das Weiterschalten ist keine einmalige Hauptaktion.
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
                             if (index > 0) OutlinedPillButton(stringResource(R.string.mode_previous), { vm.goTo(index - 1) }, Modifier.weight(1f), icon = R.drawable.ic_back)
-                            if (index < items.lastIndex) PrimaryButton(stringResource(R.string.mode_next), { vm.goTo(index + 1) }, Modifier.weight(1f))
+                            if (index < items.lastIndex) OutlinedPillButton(stringResource(R.string.mode_next), { vm.goTo(index + 1) }, Modifier.weight(1f), icon = R.drawable.ic_arrow_right)
                         }
                     }
                 } else {
@@ -361,8 +372,13 @@ fun MeetingModeScreen(
                     val here = MeetingRules.presentCount(result.value.members)
                     SectionTitle(stringResource(R.string.mode_present, here, result.value.members.size))
                 }
-                items(result.value.members, key = { it.id }) { member ->
-                    PresenceRow(member, enabled = rights.editMeetings) { vm.setPresent(meetingId, member.id, !member.present) }
+                item {
+                    ListGroup {
+                        result.value.members.forEachIndexed { index, member ->
+                            if (index > 0) ListDivider()
+                            PresenceRow(member, enabled = rights.editMeetings) { vm.setPresent(meetingId, member.id, !member.present) }
+                        }
+                    }
                 }
                 result.value.ressortRound?.let { round ->
                     item { SectionTitle(stringResource(R.string.mode_ressort_round)) }
@@ -385,42 +401,14 @@ fun MeetingModeScreen(
     }
 }
 
-/** Eine Zeile mit Haken: Die ganze Zeile ist das Kästchen (mindestens 48 dp), der Zustand steht als Haken und für den Screenreader als Wort. */
+/** Eine Zeile mit Kästchen (Baustein `CheckRow`): Die ganze Zeile ist das Kästchen, der Screenreader hört «anwesend» oder «nicht abgehakt». */
 @Composable
 private fun PresenceRow(member: MemberPresence, enabled: Boolean, onToggle: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
     val stateText = stringResource(if (member.present) R.string.mode_is_present else R.string.mode_is_absent)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget)
-            .focusRing(shape)
-            .toggleable(value = member.present, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
-            .semantics { stateDescription = stateText; contentDescription = member.display }
-            .padding(horizontal = Spacing.s2),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s3),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(28.dp)
-                .androidBorder(member.present),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (member.present) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.cevi.onAccent, modifier = Modifier.size(18.dp))
-        }
-        Text(member.display, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun Modifier.androidBorder(checked: Boolean): Modifier {
-    val shape = MaterialTheme.shapes.extraSmall
-    return if (checked) {
-        this.then(Modifier.background(MaterialTheme.cevi.accent, shape))
-    } else {
-        this.then(Modifier.border(2.dp, MaterialTheme.colorScheme.outline, shape))
-    }
+    CheckRow(
+        member.display, null, member.present, onToggle, enabled = enabled,
+        modifier = Modifier.semantics { stateDescription = stateText; contentDescription = member.display },
+    )
 }
 
 @Composable
@@ -485,15 +473,18 @@ fun MentionsScreen(
     onOpenQueue: () -> Unit,
     onOpenTask: (String) -> Unit,
     onBack: () -> Unit,
+    /** Der Weg zurück in Worten: «Zurück zu Mehr», wenn die Seite aus «Mehr» kam (Board L15). */
+    backLabel: String = LocalMoreBack.current ?: stringResource(R.string.back_to_start),
 ) {
     val state by vm.mentions.collectAsState()
     val notice by vm.notice.collectAsState()
     val unknown = stringResource(R.string.mention_unknown)
+    var acting by remember { mutableStateOf<Mention?>(null) }
     LaunchedEffect(camp?.id) { vm.loadMentions() }
     CampPage(
         title = stringResource(R.string.mentions_title),
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_start), onBack),
+        back = HeaderButton(R.drawable.ic_back, backLabel, onBack),
         banners = {
             notice?.takeIf { it.kind == MeetingNotice.Kind.TASK_CREATED }?.let { n ->
                 ActionBanner(
@@ -510,30 +501,36 @@ fun MentionsScreen(
             is ApiResult.Ok -> if (result.value.isEmpty()) {
                 StatePage(R.drawable.ic_info, stringResource(R.string.mentions_empty_title), stringResource(R.string.mentions_empty_text))
             } else {
+                // Board L15: eine Liste mit einer Zeile je Erwähnung. Der Punkt heisst «noch offen» (mit Wort), «Erledigt» steht als Etikett.
+                // Die Aktionen (Als Aufgabe, Erledigt) öffnen mit dem Tipp auf die Zeile; ohne Recht ist die Zeile nur Anzeige.
+                val now = remember(result.value) { java.time.Instant.now() }
                 LazyColumn(
                     Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = Spacing.s6),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s2),
                 ) {
-                    items(result.value, key = { it.id }) { mention ->
-                        val text = renderMentions(mention.title, names, unknown)
-                        val source = stringResource(mentionSourceText(mention.sourceType), mentionDay(mention.createdAt))
-                        CeviCard {
-                            Text(source, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(text, style = MaterialTheme.typography.bodyLarge)
-                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                                if (mention.taskId != null) {
-                                    val openTask = stringResource(R.string.task_open)
-                                    OutlinedPillButton(openTask, { onOpenTask(mention.taskId) }, Modifier.rowAction(openTask, mention.title))
-                                } else if (rights.mentionToTask) {
-                                    val asTask = stringResource(R.string.mention_as_task)
-                                    OutlinedPillButton(asTask, { vm.mentionToTask(mention) }, Modifier.rowAction(asTask, mention.title))
-                                }
-                                if (rights.markMention) {
-                                    val mark = stringResource(if (mention.done) R.string.mention_reopen else R.string.mention_mark_done)
-                                    TextActionButton(mark, { vm.setMentionDone(mention, !mention.done) }, Modifier.rowAction(mark, mention.title))
-                                }
-                                if (mention.done) StatusChip(ChipKind.YES, stringResource(R.string.mention_done))
+                    item {
+                        ListGroup {
+                            result.value.forEachIndexed { index, mention ->
+                                if (index > 0) ListDivider()
+                                val text = renderMentions(mention.title, names, unknown)
+                                val kind = stringResource(mentionKindText(mention.sourceType))
+                                val subtitle = stringResource(R.string.mention_row_sub, kind, text, mentionAgeText(mentionAge(mention.createdAt, now)))
+                                val actions = rights.markMention || mention.taskId != null || rights.mentionToTask
+                                val open = stringResource(R.string.mention_open_actions)
+                                ListRow(
+                                    R.drawable.ic_at, stringResource(R.string.mention_row_title), subtitle = subtitle,
+                                    onClick = if (actions) ({ acting = mention }) else null, clickLabel = open,
+                                    trailing = {
+                                        if (mention.done) {
+                                            StatusChip(ChipKind.YES, stringResource(R.string.mention_done))
+                                        } else {
+                                            val openWord = stringResource(R.string.mention_is_open)
+                                            DotMark(Modifier.semantics { contentDescription = openWord })
+                                        }
+                                    },
+                                    chevron = actions,
+                                )
                             }
                         }
                     }
@@ -541,14 +538,35 @@ fun MentionsScreen(
             }
         }
     }
+    acting?.let { mention ->
+        val entries = buildList {
+            if (mention.taskId != null) {
+                add(stringResource(R.string.task_open) to { acting = null; onOpenTask(mention.taskId) })
+            } else if (rights.mentionToTask) {
+                add(stringResource(R.string.mention_as_task) to { acting = null; vm.mentionToTask(mention) })
+            }
+            if (rights.markMention) {
+                add(stringResource(if (mention.done) R.string.mention_reopen else R.string.mention_mark_done) to { acting = null; vm.setMentionDone(mention, !mention.done) })
+            }
+        }
+        ActionSheet(renderMentions(mention.title, names, unknown), entries, onDismiss = { acting = null })
+    }
 }
 
-private fun mentionSourceText(type: String): Int = when (type) {
-    "traktandum" -> R.string.mention_source_agenda
-    "beschluss" -> R.string.mention_source_decision
-    "pinnwand" -> R.string.mention_source_post
-    else -> R.string.mention_source_task
+@androidx.annotation.StringRes
+private fun mentionKindText(type: String): Int = when (type) {
+    "traktandum" -> R.string.mention_kind_agenda
+    "beschluss" -> R.string.mention_kind_decision
+    "pinnwand" -> R.string.mention_kind_post
+    else -> R.string.mention_kind_task
 }
 
-/** «18. November» aus dem Zeitpunkt der Erwähnung (Zeit des Lagers). */
-private fun mentionDay(iso: String): String = instantToDay(iso)?.let(::formatDay) ?: iso
+/** «vor 1 Std.», «gestern», «18. November» (Board L15). */
+@Composable
+private fun mentionAgeText(age: MentionAge): String = when (age) {
+    MentionAge.JustNow -> stringResource(R.string.mention_ago_now)
+    is MentionAge.Minutes -> stringResource(R.string.mention_ago_minutes, age.count)
+    is MentionAge.Hours -> stringResource(R.string.mention_ago_hours, age.count)
+    MentionAge.Yesterday -> stringResource(R.string.mention_ago_yesterday)
+    is MentionAge.Day -> formatDay(age.iso)
+}

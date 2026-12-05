@@ -23,7 +23,7 @@ fun ArchivePage(
         title = title,
         subtitle = subtitle,
         camp = frame.camp, queue = frame.queue, online = frame.online, onOpenQueue = frame.onOpenQueue, writer = archive.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), frame.onBack),
+        back = HeaderButton(R.drawable.ic_back, LocalMoreBack.current ?: stringResource(R.string.back_to_camp), frame.onBack),
         action = action,
         banners = { ArchiveNoticeBanner(archive) },
         content = content,

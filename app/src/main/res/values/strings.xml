@@ -357,7 +357,6 @@
     <!-- Lager: Warteschlange und Konflikt -->
     <string name="queue_title">Warteschlange</string>
     <string name="back_to_camp">Zurück zum Lager</string>
-    <string name="back_to_queue">Zurück zur Warteschlange</string>
     <string name="queue_offline_title">Ohne Netz</string>
     <string name="queue_offline_stale">Du siehst den zuletzt geladenen Stand.</string>
     <string name="queue_offline_stale_at">Du siehst den Stand von %1$s.</string>
@@ -397,7 +396,7 @@
     <string name="change_reason_invalid">Der Server hat die Änderung nicht angenommen.</string>
     <string name="change_reason_unknown">Die Änderung wurde abgelehnt.</string>
     <string name="conflict_title">Jemand hat das gerade geändert</string>
-    <string name="conflict_intro">Wähle, welche Fassung gilt. Unterschiede sind markiert.</string>
+    <string name="conflict_intro">Jemand hat das geändert, bevor deine Änderung ankam. Wähle, welche Fassung gilt.</string>
     <string name="conflict_mine">Deine Fassung</string>
     <string name="conflict_current">Aktuelle Fassung</string>
     <string name="conflict_keep_mine">Meine behalten</string>
@@ -721,7 +720,7 @@
     <string name="ressort_subtitle">Ressort %1$s</string>
     <string name="ressort_people">Personen</string>
     <string name="ressort_quiet">Ruhiges Ressort</string>
-    <string name="ressort_quiet_hint">Hat gerade nichts zu tun. Die Liste zeigt es blasser, der Zeitplan nennt es.</string>
+    <string name="ressort_quiet_hint">Hat gerade nichts zu tun. Die Liste zeigt es zurückhaltend.</string>
     <string name="ressort_quiet_label">Ruhig</string>
     <string name="ressort_no_people">Noch niemand eingetragen.</string>
     <string name="ressort_role_deputy">Stellvertretung</string>
@@ -732,7 +731,7 @@
     <string name="ressort_note_label">Notiz</string>
     <string name="ressort_links">Links</string>
     <string name="ressort_tips">Tipps</string>
-    <string name="ressort_tasks">Aufgaben</string>
+    <string name="ressort_tasks_count">Aufgaben, %1$d</string>
     <string name="note_expand">Aufklappen</string>
     <string name="note_collapse">Zuklappen</string>
 

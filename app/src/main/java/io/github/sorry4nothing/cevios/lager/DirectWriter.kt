@@ -131,6 +131,6 @@ class DirectWriter(private val scope: CoroutineScope, private val labels: () -> 
 
 /** Die 409-Codes der Programme (Anmeldeschluss, Programmbeginn) gelten im Lager nicht: Dort steht der Code, der Text ist allgemein. */
 fun domainError(error: ApiError): ApiError = when (error) {
-    ApiError.REGISTRATION_CLOSED, ApiError.PROGRAM_STARTED -> ApiError.UNKNOWN
+    ApiError.REGISTRATION_CLOSED, ApiError.PROGRAM_STARTED, ApiError.CONFLICT -> ApiError.UNKNOWN
     else -> error
 }

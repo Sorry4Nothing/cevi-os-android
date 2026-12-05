@@ -216,7 +216,7 @@ class ShopApiTest {
         server.enqueue(json(409, """{"code":"STATUS_UNGUELTIG","message":"x"}"""))
         val failure = runBlocking { api.cancel(orderId) } as ApiResult.Failure
         assertEquals("STATUS_UNGUELTIG", failure.code)
-        assertEquals(ApiError.REGISTRATION_CLOSED, failure.error) // 409 ohne bekannten Code; die App liest `code`, nicht den Fehlertyp
+        assertEquals(ApiError.CONFLICT, failure.error) // 409 ohne bekannten Code: neutraler Satz; die App liest `code`, nicht den Fehlertyp
     }
 
     @Test

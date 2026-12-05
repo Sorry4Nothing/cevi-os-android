@@ -38,6 +38,9 @@ fun ActionBar(
     onSecondary: (() -> Unit)? = null,
     /** Die einzige Aktion der Leiste ist keine Hauptaktion der Seite (Einteilung: «Zimmer anlegen»): ruhiger Knopf mit Rand. */
     quiet: Boolean = false,
+    /** Eine dritte, leise Textaktion unter den Knöpfen («Abmelden», «Mit Passwort anmelden»). */
+    textLabel: String? = null,
+    onText: (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -49,6 +52,7 @@ fun ActionBar(
                 PrimaryButton(label, onClick, button, icon = icon, enabled = enabled, loading = loading, loadingText = loadingText)
             }
             if (secondaryLabel != null && onSecondary != null) OutlinedPillButton(secondaryLabel, onSecondary, Modifier.fillMaxWidth())
+            if (textLabel != null && onText != null) TextActionButton(textLabel, onText, Modifier.fillMaxWidth())
             note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }

@@ -375,7 +375,10 @@ fun ChatConversationScreen(
             Column(Modifier.weight(1f)) {
                 when (state) {
                     null -> Loading()
-                    is ApiResult.Failure -> ErrorState(state.error, onRetry, notFoundText = R.string.state_chat_not_found_text)
+                    is ApiResult.Failure -> ErrorState(
+                        state.error, onRetry, onToPrograms = onBack, homeLabel = R.string.chat_back_to_list,
+                        notFoundTitle = R.string.state_chat_not_found_title, notFoundText = R.string.state_chat_not_found_text,
+                    )
                     is ApiResult.Ok -> Messages(state.value, outbox, chat, heading, profile, loadingOlder, onOlder, onDirectChat, onRetryMessage, onDiscard)
                 }
             }

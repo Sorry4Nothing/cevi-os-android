@@ -89,6 +89,10 @@ import io.github.sorry4nothing.cevios.ui.Docks
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.AreaErrorTexts
 import io.github.sorry4nothing.cevios.ui.LocalAreaErrorTexts
+import io.github.sorry4nothing.cevios.ui.LocalMaintenance
+import io.github.sorry4nothing.cevios.ui.LocalOpenQueue
+import io.github.sorry4nothing.cevios.ui.LocalOpenStore
+import io.github.sorry4nothing.cevios.ui.openPlayStore
 import io.github.sorry4nothing.cevios.ui.LocalAreaSubtitle
 import io.github.sorry4nothing.cevios.ui.LocalProfileEntry
 import io.github.sorry4nothing.cevios.ui.LocalReselect
@@ -175,6 +179,8 @@ import io.github.sorry4nothing.cevios.auth.AuthState
 import io.github.sorry4nothing.cevios.auth.AuthViewModel
 import io.github.sorry4nothing.cevios.auth.FormState
 import io.github.sorry4nothing.cevios.auth.CropImageScreen
+import io.github.sorry4nothing.cevios.auth.BiometricChangedScreen
+import io.github.sorry4nothing.cevios.auth.StartFailedScreen
 import io.github.sorry4nothing.cevios.auth.LoginScreen
 import io.github.sorry4nothing.cevios.auth.PasswordScreen
 import io.github.sorry4nothing.cevios.auth.AppearanceScreen
@@ -367,9 +373,21 @@ private fun Root(client: ApiClient, lock: AppLock, prompter: BiometricPrompter, 
     // Ein anderer Anmeldestand schliesst die Seite: Sie gehörte zum Bildschirm davor.
     LaunchedEffect(state::class) { info.close() }
     val motion = rememberMotionEnabled()
+    // Nach dem Entsperren bleiben Eingaben und der Ort in der App erhalten (F-62): Der Zustand der Seiten liegt hier, solange die
+    // Person angemeldet bleibt; mit dem Ende der Sitzung erbt die nächste Person nichts davon.
+    val saveable = rememberSaveableStateHolder()
+    LaunchedEffect(state) {
+        if (state is AuthState.SignedOut) {
+            saveable.removeState(SESSION_STATE_KEY)
+            saveable.removeState(OFFLINE_STATE_KEY)
+        }
+    }
+    val maintenance by client.maintenance.collectAsState()
+    val openStore = remember(context) { { openPlayStore(context) } }
+    CompositionLocalProvider(LocalMaintenance provides maintenance, LocalOpenStore provides openStore) {
     Surface(Modifier.fillMaxSize()) {
-        // Über dem Start gibt es keinen zweiten Ladekreis.
-        BusyOverlay(busy = pending > 0 && state !is AuthState.Loading) {
+        // Über dem Start gibt es keinen zweiten Ladekreis; Anmelden und Passwort zeigen den Lauf im Knopf (Boards AU4, AU5).
+        BusyOverlay(busy = pending > 0 && state !is AuthState.Loading && state !is AuthState.SignedOut && state !is AuthState.MustChangePassword) {
             AnimatedContent(
                 state,
                 transitionSpec = { loginTransition(initialState, motion) },
@@ -392,25 +410,26 @@ private fun Root(client: ApiClient, lock: AppLock, prompter: BiometricPrompter, 
                         },
                         onUsePassword = auth::signOut,
                     )
-                    is AuthState.Failed -> Box(Modifier.safeDrawingPadding()) { ErrorState(current.error, onRetry = auth::start) }
+                    is AuthState.Failed -> StartFailedScreen(current, onRetry = auth::start, onOpenCamp = auth::openOfflineCamp)
                     is AuthState.SignedOut -> {
                         var loginRequested by rememberSaveable { mutableStateOf(false) }
-                        if (current.expired && !loginRequested) {
-                            Box(Modifier.safeDrawingPadding()) {
+                        when {
+                            current.biometricChanged && !loginRequested -> BiometricChangedScreen(onSignIn = { loginRequested = true })
+                            current.expired && !loginRequested -> Box(Modifier.safeDrawingPadding()) {
                                 ErrorState(ApiError.NOT_SIGNED_IN, onRetry = {}, onSignIn = { loginRequested = true })
                             }
-                        } else {
-                            LoginScreen(form, onSignIn = auth::signIn)
+                            else -> LoginScreen(form, onSignIn = auth::signIn)
                         }
                     }
                     AuthState.MustChangePassword -> PasswordScreen(
                         first = true, form, onSave = auth::changePassword, startPasswordKnown = auth.startPasswordKnown.collectAsState().value,
+                        onSignOut = auth::signOut,
                     )
                     is AuthState.Welcome -> if (infoStack.isNotEmpty()) {
                         InfoHost(info, stringResource(R.string.back_to_welcome))
                     } else {
                         WelcomeScreen(
-                            name = current.profile.name,
+                            profile = current.profile,
                             passwordSaved = passwordSaved,
                             form = form,
                             onReadPrivacy = { info.open(InfoPage.PRIVACY) },
@@ -420,20 +439,28 @@ private fun Root(client: ApiClient, lock: AppLock, prompter: BiometricPrompter, 
                             onLockChange = onLockChange,
                         )
                     }
-                    is AuthState.SignedIn -> SessionContent(
-                        client, current.profile, current.scope, offlineCamp = null, offlineStart,
-                        passwordSaved, form, imageForm, auth, pushTarget, onPushTargetHandled, info, lockAvailable, lockEnabled, onLockChange,
-                    )
+                    is AuthState.SignedIn -> saveable.SaveableStateProvider(SESSION_STATE_KEY) {
+                        SessionContent(
+                            client, current.profile, current.scope, offlineCamp = null, offlineStart,
+                            passwordSaved, form, imageForm, auth, pushTarget, onPushTargetHandled, info, lockAvailable, lockEnabled, onLockChange, resumed = current.resumed,
+                        )
+                    }
                     // Ohne Netz: nur das gespeicherte Lager, bis das Netz zurück ist (die App fragt im Hintergrund).
-                    is AuthState.Offline -> SessionContent(
-                        client, current.profile, current.scope, offlineCamp = current.campId, offlineStart,
-                        passwordSaved, form, imageForm, auth, null, {}, info, lockAvailable, lockEnabled, onLockChange,
-                    )
+                    is AuthState.Offline -> saveable.SaveableStateProvider(OFFLINE_STATE_KEY) {
+                        SessionContent(
+                            client, current.profile, current.scope, offlineCamp = current.campId, offlineStart,
+                            passwordSaved, form, imageForm, auth, null, {}, info, lockAvailable, lockEnabled, onLockChange,
+                        )
+                    }
                 }
             }
         }
     }
+    }
 }
+
+private const val SESSION_STATE_KEY = "sitzung"
+private const val OFFLINE_STATE_KEY = "ohne-netz"
 
 /**
  * Die App einer angemeldeten Person. `offlineCamp` ist gesetzt, wenn die App ohne Netz gestartet ist (F-45): Dann zeigt sie nur
@@ -456,6 +483,7 @@ private fun SessionContent(
     lockAvailable: Boolean,
     lockEnabled: Boolean,
     onLockChange: (Boolean) -> Unit,
+    resumed: Boolean = false,
 ) {
     CompositionLocalProvider(LocalViewModelStoreOwner provides scope) {
         // Die Bilder der Sitzung liegen im Speicher der Sitzung und verschwinden mit ihr.
@@ -476,6 +504,7 @@ private fun SessionContent(
                 shopApi = ShopApi(client),
                 offlineCamp = offlineCamp,
                 offlineStart = offlineStart,
+                resumed = resumed,
             )
         }
     }
@@ -617,6 +646,7 @@ private fun MainContent(
     /** Ohne Netz gestartet (F-45): Die App zeigt nur dieses Lager aus dem Zwischenspeicher, ohne Programme, Profil und Einteilung. */
     offlineCamp: String? = null,
     offlineStart: OfflineStart? = null,
+    resumed: Boolean = false,
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -846,6 +876,13 @@ private fun MainContent(
     }
     LaunchedEffect(openedRessort) { openedRessort?.let(tasks::openRessort) ?: tasks.closeRessort() }
     // Auch nach Drehen oder Prozess-Ende lädt das Offene neu: Daten bleiben nur im Arbeitsspeicher.
+    // Nach dem Entsperren sind die Listen die von vorher (F-62: Eingaben bleiben, Daten vom Server laden neu).
+    LaunchedEffect(resumed) {
+        if (resumed) {
+            programs.refreshList()
+            if (kid == null || ChildRules.hasChat(childChat)) chat.loadList(silent = true)
+        }
+    }
     LaunchedEffect(openedProgram) { openedProgram?.let(programs::loadDetail) }
     LaunchedEffect(openedEvent) { openedEvent?.let(eventForm::load) }
     LaunchedEffect(notificationsOpen) { if (notificationsOpen) comms.loadSettings() }
@@ -1900,6 +1937,7 @@ private fun MainContent(
             ) { screen ->
                 CompositionLocalProvider(
                     LocalAreaErrorTexts provides (if (inCampArea) CampErrorTexts else null),
+                    LocalOpenQueue provides (if (inCampArea) ({ queueOpen = true }) else null),
                     // Der Avatar steht im Kopf der Seiten im Lager (Boards L11 bis U6); er öffnet das Profil über der Seite.
                     LocalProfileEntry provides (if (inCampArea && screen.showsProfile()) profileEntry else null),
                     LocalMoreBack provides (if (inCampArea && moreActive) moreBack else null),

@@ -18,7 +18,10 @@ class ApiErrorTest {
     fun conflictCodeDecidesTheText() {
         assertEquals(ApiError.PROGRAM_STARTED, ApiError.from(409, "PROGRAMM_BEGONNEN"))
         assertEquals(ApiError.REGISTRATION_CLOSED, ApiError.from(409, "PROGRAMM_GESCHLOSSEN"))
-        assertEquals(ApiError.REGISTRATION_CLOSED, ApiError.from(409, null))
+        assertEquals(ApiError.REGISTRATION_CLOSED, ApiError.from(409, "ANMELDUNG_GESCHLOSSEN"))
+        // Jeder andere 409 zeigt einen neutralen Satz, nicht «Die Anmeldung ist geschlossen».
+        assertEquals(ApiError.CONFLICT, ApiError.from(409, null))
+        assertEquals(ApiError.CONFLICT, ApiError.from(409, "STATUS_UNGUELTIG"))
     }
 
     @Test

@@ -2,6 +2,8 @@
 <resources>
     <!-- Lädeli: Artikel, Warenkorb, Bestellen und Meine Bestellungen (Boards LA1, LA3, LA4, LA5) -->
     <string name="store_title">Lädeli</string>
+    <string name="store_no_access_title">Das Lädeli ist für dich nicht offen</string>
+    <string name="store_no_access_text">Bestellen können Eltern und Leitende der Abteilung. Fragen beantwortet die Stufenleitung.</string>
     <string name="store_back">Zurück zum Lädeli</string>
     <string name="store_back_cart">Zurück zum Warenkorb</string>
     <string name="store_loading">Lädeli wird geladen</string>

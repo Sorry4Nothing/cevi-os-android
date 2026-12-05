@@ -10,7 +10,11 @@ enum class ApiError(@StringRes val text: Int) {
     NOT_FOUND(R.string.error_not_found),
     APP_OUTDATED(R.string.error_app_outdated),
     TOO_MANY_REQUESTS(R.string.error_too_many_requests),
+    /** 409 `PROGRAMM_GESCHLOSSEN` oder `ANMELDUNG_GESCHLOSSEN`: Die Anmeldung zu einem Programm oder Anlass ist zu. */
     REGISTRATION_CLOSED(R.string.error_registration_closed),
+
+    /** Jeder andere 409, den die App nicht kennt: ein neutraler Satz statt «Die Anmeldung ist geschlossen». */
+    CONFLICT(R.string.error_conflict),
 
     /** 409 `PROGRAMM_BEGONNEN`: Die Leitung kann sich nach dem Beginn nicht mehr ändern (abgesagte Programme gehen noch). */
     PROGRAM_STARTED(R.string.error_program_started),
@@ -75,7 +79,8 @@ enum class ApiError(@StringRes val text: Int) {
                 "PROGRAMM_BEGONNEN" -> PROGRAM_STARTED
                 "LAGER_GESCHLOSSEN" -> LAGER_CLOSED
                 "VERSION_KONFLIKT" -> VERSION_CONFLICT
-                else -> REGISTRATION_CLOSED // sonst PROGRAMM_GESCHLOSSEN
+                "PROGRAMM_GESCHLOSSEN", "ANMELDUNG_GESCHLOSSEN" -> REGISTRATION_CLOSED
+                else -> CONFLICT
             }
             410 -> FEED_RELOAD
             423 -> LOCKED
@@ -107,6 +112,23 @@ data class ErrorDetails(
     val positions: List<ErrorPosition> = emptyList(),
 )
 
+/** Welcher Bereich in Wartung ist. Der 503-Body nennt ihn nicht; die App schliesst ihn aus der Route, die gescheitert ist. */
+enum class MaintenanceArea {
+    CHAT, CAMP, PROGRAMS, OTHER;
+
+    companion object {
+        fun forPath(path: String): MaintenanceArea = when {
+            path.startsWith("/api/v1/chats") -> CHAT
+            path.startsWith("/api/v1/lager") -> CAMP
+            listOf("/api/v1/programme", "/api/v1/anlaesse", "/api/v1/termin-vorschlaege", "/api/v1/raeume").any(path::startsWith) -> PROGRAMS
+            else -> OTHER
+        }
+    }
+}
+
+/** Die Wartung, die der Server mit 503 `IN_WARTUNG` meldet: Text der Abteilung (`hinweis`), geplantes Ende (`ende`) und Bereich. */
+data class Maintenance(val area: MaintenanceArea, val hint: String? = null, val end: java.time.Instant? = null)
+
 /** Der Stand, den der Server bei `VERSION_KONFLIKT` mitliefert (`aktuell`, `abweichend`). */
 data class VersionConflict(val current: kotlinx.serialization.json.JsonObject, val differing: List<String>)
 
@@ -125,6 +147,8 @@ sealed interface ApiResult<out T> {
         val conflict: VersionConflict? = null,
         /** Nur beim Lädeli (409): was der Server zur Meldung mitschickt. */
         val details: ErrorDetails? = null,
+        /** Nur bei 503 `IN_WARTUNG`: was der Server zur Wartung sagt. */
+        val maintenance: Maintenance? = null,
     ) : ApiResult<Nothing> {
         /** Der HTTP-Status der Antwort; `null`, wenn es keine gab. Bewusst ausserhalb von `equals` und `copy`. */
         var status: Int? = null

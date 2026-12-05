@@ -70,7 +70,8 @@ internal fun noticeColors(kind: NoticeKind): Pair<Color, Color> {
  * Teil des Inhalts (zum Beispiel ein Hinweis, der gilt, solange der Zustand gilt).
  */
 @Composable
-fun NoticeBanner(kind: NoticeKind, text: String, modifier: Modifier = Modifier) = BannerRow(kind, text, modifier, null, null, null)
+fun NoticeBanner(kind: NoticeKind, text: String, modifier: Modifier = Modifier, title: String? = null) =
+    BannerRow(kind, text, modifier, null, null, null, title)
 
 /**
  * Banner mit einer Aktion («Rückgängig», «Prüfen», «Nochmals versuchen») und einem Knopf zum Schliessen. Er verschwindet nie von
@@ -107,6 +108,7 @@ private fun BannerRow(
     actionLabel: String?,
     onAction: (() -> Unit)?,
     onClose: (() -> Unit)?,
+    title: String? = null,
 ) {
     val (surfaceColor, contentColor) = noticeColors(kind)
     val closeLabel = stringResource(R.string.notice_close)
@@ -123,6 +125,7 @@ private fun BannerRow(
         val topInset = if (onClose != null) Spacing.s3 else 0.dp
         Icon(painterResource(kind.icon), contentDescription = null, tint = contentColor, modifier = Modifier.padding(top = topInset).size(Metrics.icon.dp()))
         Column(Modifier.weight(1f).padding(top = topInset), verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
+            if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = contentColor)
             Text(text, style = MaterialTheme.typography.bodyMedium, color = contentColor)
             if (actionLabel != null && onAction != null) {
                 val source = remember { MutableInteractionSource() }

@@ -206,10 +206,13 @@ fun CampStartScreen(
                 CardSkeleton(stringResource(R.string.camp_loading), count = 2)
             }
             is ApiResult.Failure -> {
-                // Das Lager gibt es für die Person nicht, auch wenn es existiert: Der Server verrät es nicht (404).
-                val error = if (detail.error == ApiError.NOT_FOUND) ApiError.FORBIDDEN else detail.error
+                // 403: Die Person ist nicht (mehr) im Lager (U1). 404: Das Lager gibt es nicht mehr, der Server sagt nicht mehr (U2).
                 Header(title = stringResource(title), focusOnTitle = true)
-                ErrorState(error, onRetry, onToPrograms = onToCamps, noAccessText = R.string.state_camp_access_text, homeLabel = R.string.to_camps)
+                ErrorState(
+                    detail.error, onRetry, onToPrograms = onToCamps, homeLabel = R.string.to_camps,
+                    noAccessTitle = R.string.state_camp_access_title, noAccessText = R.string.state_camp_access_text,
+                    notFoundTitle = R.string.state_camp_gone_title, notFoundText = R.string.state_camp_gone_text,
+                )
             }
             is ApiResult.Ok -> {
                 val camp = detail.value

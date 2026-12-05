@@ -33,7 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.runtime.remember
+import java.time.Instant
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,7 +44,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
-import io.github.sorry4nothing.cevios.auth.waitTime
+import io.github.sorry4nothing.cevios.net.MaintenanceArea
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.ui.theme.Pill
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
@@ -83,7 +84,7 @@ enum class ErrorPage(val tone: StateTone, val hasRetry: Boolean) {
             ApiError.SECOND_FACTOR_MISSING -> SECOND_FACTOR
             ApiError.TOO_MANY_REQUESTS -> RATE_LIMITED
             ApiError.LOCKED -> LOCKED
-            ApiError.REGISTRATION_CLOSED, ApiError.PROGRAM_STARTED, ApiError.DIRECT_CHAT_UNAVAILABLE,
+            ApiError.REGISTRATION_CLOSED, ApiError.CONFLICT, ApiError.PROGRAM_STARTED, ApiError.DIRECT_CHAT_UNAVAILABLE,
             ApiError.MESSAGE_TOO_FAST, ApiError.CHILD_CHAT_READ_ONLY, ApiError.LAGER_CLOSED, ApiError.VERSION_CONFLICT, ApiError.FEED_RELOAD, ApiError.APP_PROOF_INVALID,
             ApiError.APP_PROOF_UNREACHABLE, ApiError.INTEGRITY_UNAVAILABLE, ApiError.UNKNOWN -> ERROR
         }
@@ -149,6 +150,9 @@ fun ErrorState(
     onSignIn: (() -> Unit)? = null,
     @StringRes notFoundText: Int? = null,
     @StringRes noAccessText: Int? = null,
+    /** Eigene Titel für «nicht gefunden» und «kein Zugriff» (Boards: «Diesen Chat gibt es nicht mehr», «Du bist in diesem Lager nicht dabei»). */
+    @StringRes notFoundTitle: Int? = null,
+    @StringRes noAccessTitle: Int? = null,
     /** Beschriftung des Knopfs `onToPrograms` (im Lager «Zu deinen Lagern»). */
     @StringRes homeLabel: Int = R.string.to_programs,
     onUpdate: (() -> Unit)? = null,
@@ -172,11 +176,11 @@ fun ErrorState(
             PrimaryButton(retry, onRetry, icon = R.drawable.ic_refresh)
         }
 
-        ErrorPage.NOT_FOUND -> StatePage(R.drawable.ic_not_found, stringResource(R.string.state_404_title), stringResource(notFoundText), modifier, page.tone) {
+        ErrorPage.NOT_FOUND -> StatePage(R.drawable.ic_not_found, stringResource(notFoundTitle ?: R.string.state_404_title), stringResource(notFoundText), modifier, page.tone) {
             onToPrograms?.let { OutlinedPillButton(stringResource(homeLabel), it) }
         }
 
-        ErrorPage.NO_ACCESS -> StatePage(R.drawable.ic_lock, stringResource(R.string.state_access_title), stringResource(noAccessText), modifier, page.tone) {
+        ErrorPage.NO_ACCESS -> StatePage(R.drawable.ic_lock, stringResource(noAccessTitle ?: R.string.state_access_title), stringResource(noAccessText), modifier, page.tone) {
             onToPrograms?.let { OutlinedPillButton(stringResource(homeLabel), it) }
         }
 
@@ -184,16 +188,30 @@ fun ErrorState(
             onSignIn?.let { PrimaryButton(stringResource(R.string.login_submit), it) }
         }
 
-        ErrorPage.OUTDATED -> StatePage(R.drawable.ic_download, stringResource(R.string.state_outdated_title), stringResource(R.string.state_outdated_text), modifier, page.tone) {
-            onUpdate?.let { PrimaryButton(stringResource(R.string.state_outdated_action), it) }
+        ErrorPage.OUTDATED -> {
+            // Der Weg zum Store braucht nichts vom Server: Die App kennt ihr Paket (F-54). Mindestversion und Adresse im 426-Body fehlen noch.
+            val store = onUpdate ?: LocalOpenStore.current
+            StatePage(R.drawable.ic_download, stringResource(R.string.state_outdated_title), stringResource(R.string.state_outdated_text), modifier, page.tone) {
+                store?.let { PrimaryButton(stringResource(R.string.state_outdated_action), it, icon = R.drawable.ic_external) }
+            }
         }
 
         ErrorPage.SECOND_FACTOR -> StatePage(R.drawable.ic_device, stringResource(R.string.state_second_factor_title), stringResource(R.string.state_second_factor_text), modifier, page.tone) {
-            onToPrograms?.let { OutlinedPillButton(stringResource(homeLabel), it) }
+            // Board AU10: einfach «Zurück»; die Aktion gibt es in der App nicht, der Weg ist der Computer.
+            onToPrograms?.let { OutlinedPillButton(stringResource(R.string.back_label_plain), it) }
         }
 
-        ErrorPage.MAINTENANCE -> StatePage(R.drawable.ic_settings, stringResource(R.string.state_maintenance_title), stringResource(maintenanceText ?: R.string.state_maintenance_text), modifier, page.tone) {
-            OutlinedPillButton(retry, onRetry, icon = R.drawable.ic_refresh)
+        ErrorPage.MAINTENANCE -> {
+            // Bereich, Ende und Text der Abteilung kommen vom Server (503); die Seite sagt, was geht («lesen») und bis wann.
+            val maintenance = LocalMaintenance.current
+            val (sentence, args) = remember(maintenance) { maintenanceSentence(maintenanceUntil(maintenance?.end, Instant.now())) }
+            val queue = LocalOpenQueue.current
+            val lead = maintenanceText?.let { stringResource(it) } ?: stringResource(sentence, *args.toTypedArray())
+            val body = listOfNotNull(lead, maintenance?.hint).joinToString("\n\n")
+            StatePage(R.drawable.ic_settings, stringResource(maintenanceTitle(maintenance?.area)), body, modifier, page.tone) {
+                OutlinedPillButton(retry, onRetry, icon = R.drawable.ic_refresh)
+                if (maintenance?.area == MaintenanceArea.CAMP) queue?.let { TextActionButton(stringResource(R.string.state_maint_queue_action), it) }
+            }
         }
 
         ErrorPage.ERROR -> StatePage(R.drawable.ic_warning, stringResource(R.string.state_error_title), stringResource(R.string.state_error_text), modifier, page.tone) {
@@ -202,16 +220,15 @@ fun ErrorState(
         }
 
         ErrorPage.RATE_LIMITED -> {
-            val wait = retryAfterSeconds?.let {
-                val time = waitTime(it)
-                pluralStringResource(if (time.minutes) R.plurals.wait_minutes else R.plurals.wait_seconds, time.amount, time.amount)
-            }
+            // Die Wartezeit läuft sichtbar ab; bei 0 geht «Nochmals versuchen».
+            val left = rememberCountdown(retryAfterSeconds)
+            val waiting = retryAfterSeconds != null && left > 0
             StatePage(
                 R.drawable.ic_hourglass, stringResource(R.string.state_rate_title),
-                if (wait != null) stringResource(R.string.state_rate_text, wait) else stringResource(R.string.state_rate_text_plain),
+                if (retryAfterSeconds != null) stringResource(R.string.state_rate_text, countdownText(retryAfterSeconds)) else stringResource(R.string.state_rate_text_plain),
                 modifier, page.tone,
             ) {
-                if (wait != null) PrimaryButton(stringResource(R.string.state_rate_wait, wait), onRetry, enabled = false)
+                if (waiting) PrimaryButton(stringResource(R.string.state_rate_wait, countdownText(left)), onRetry, enabled = false)
                 else PrimaryButton(retry, onRetry, icon = R.drawable.ic_refresh)
             }
         }

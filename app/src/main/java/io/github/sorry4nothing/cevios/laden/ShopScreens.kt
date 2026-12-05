@@ -109,7 +109,7 @@ fun ShopScreen(
         )
         when (view) {
             null -> CardSkeleton(stringResource(R.string.store_loading))
-            is ApiResult.Failure -> ErrorState(view.error, onRetry)
+            is ApiResult.Failure -> ErrorState(view.error, onRetry, noAccessTitle = R.string.store_no_access_title, noAccessText = R.string.store_no_access_text)
             is ApiResult.Ok -> {
                 val shop = view.value
                 stale?.let { StandBar(stringResource(R.string.stand_offline_at, standTime(it)), R.drawable.ic_cloud_off, Modifier.padding(horizontal = Spacing.s5, vertical = Spacing.s1)) }

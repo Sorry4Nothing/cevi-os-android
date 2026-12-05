@@ -110,7 +110,7 @@ class ApiClientTest {
             401 to ApiError.NOT_SIGNED_IN,
             403 to ApiError.FORBIDDEN,
             404 to ApiError.NOT_FOUND,
-            409 to ApiError.REGISTRATION_CLOSED,
+            409 to ApiError.CONFLICT,
             426 to ApiError.APP_OUTDATED,
             429 to ApiError.TOO_MANY_REQUESTS,
             500 to ApiError.UNKNOWN,

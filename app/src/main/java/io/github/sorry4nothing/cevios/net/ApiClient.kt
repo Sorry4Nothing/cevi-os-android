@@ -75,6 +75,11 @@ class ApiClient(
     /** Ob ein Sitzungs-Cookie da ist; ohne eins gibt es nichts zu entsperren. */
     fun hasSession(): Boolean = storage?.read() != null
 
+    private val _maintenance = MutableStateFlow<Maintenance?>(null)
+
+    /** Die Wartung, die der Server zuletzt gemeldet hat; die Zustandsseite «in Wartung» liest sie (Bereich, Ende, Text der Abteilung). */
+    val maintenance: StateFlow<Maintenance?> = _maintenance.asStateFlow()
+
     private val _staleSince = MutableStateFlow<Long?>(null)
 
     /** Wann der Stand ist, den die App zuletzt aus dem Zwischenspeicher zeigte (das Netz fehlte); `null`, sobald eine Antwort wieder frisch vom Server kommt. */
@@ -307,8 +312,17 @@ class ApiClient(
         val conflict = if (code == VERSION_CONFLICT_CODE && body?.current != null) VersionConflict(body.current, body.differing) else null
         val details = body?.takeIf { it.totalCents != null || it.minimumCents != null || it.itemIds.isNotEmpty() || it.positions.isNotEmpty() }
             ?.let { ErrorDetails(it.totalCents, it.minimumCents, it.itemIds, it.positions) }
-        return ApiResult.Failure(ApiError.from(response.code, code), code, retryAfter, conflict, details).also { it.status = response.code }
+        val error = ApiError.from(response.code, code)
+        val maintenance = if (error == ApiError.MAINTENANCE) maintenanceOf(path, body) else null
+        if (maintenance != null) _maintenance.value = maintenance
+        return ApiResult.Failure(error, code, retryAfter, conflict, details, maintenance).also { it.status = response.code }
     }
+
+    private fun maintenanceOf(path: String, body: ErrorBody?): Maintenance = Maintenance(
+        MaintenanceArea.forPath(path),
+        body?.hint?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_HINT),
+        body?.end?.let { try { java.time.OffsetDateTime.parse(it).toInstant() } catch (e: java.time.format.DateTimeParseException) { null } },
+    )
 
     private fun <T> evaluate(response: Response, accept: (Response) -> Boolean, decode: (Response) -> T): ApiResult<T> {
         if (!accept(response)) return failure(response)
@@ -335,6 +349,9 @@ class ApiClient(
     @Serializable
     private class ErrorBody(
         val code: String? = null,
+        // Wartung (503): Text der Abteilung und geplantes Ende.
+        @kotlinx.serialization.SerialName("hinweis") val hint: String? = null,
+        @kotlinx.serialization.SerialName("ende") val end: String? = null,
         @kotlinx.serialization.SerialName("aktuell") val current: kotlinx.serialization.json.JsonObject? = null,
         @kotlinx.serialization.SerialName("abweichend") val differing: List<String> = emptyList(),
         // Lädeli: `summeRappen` bei `PREIS_GEAENDERT`, `mindestRappen` bei `MINDESTBESTELLUNG`, `artikelIds` bei `ARTIKEL_NICHT_VERFUEGBAR`,
@@ -374,6 +391,9 @@ class ApiClient(
         /** Wartezeit in Sekunden bei 429; eine Stunde ist die Obergrenze, was der Server schickt, ist nicht vertrauenswürdig. */
         private const val RETRY_AFTER = "X-Retry-After"
         private const val MAX_RETRY_AFTER = 3600
+
+        /** Der Server begrenzt den Hinweis auf 500 Zeichen; mehr ist nicht vertrauenswürdig. */
+        private const val MAX_HINT = 500
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
 
         /** Ohne Weiterleitungen: OkHttp würde den Cookie-Header sonst auch an fremde Hosts mitschicken. */

@@ -166,7 +166,11 @@ fun writeErrorRes(error: ActionError): Int = when (error.code) {
     "IN_VERWENDUNG" -> R.string.error_in_use
     "VORLAGE_UNGUELTIG" -> R.string.error_template_invalid
     else -> when (error.error) {
-        ApiError.NETWORK, ApiError.LAGER_CLOSED, ApiError.FORBIDDEN, ApiError.TOO_MANY_REQUESTS, ApiError.VERSION_CONFLICT, ApiError.NOT_FOUND -> error.error.text
+        // U8: «Speichern ging nicht: Dieses Lager ist abgeschlossen. Deine Eingabe ist noch da.»
+        ApiError.LAGER_CLOSED -> R.string.write_error_lager_closed
+        ApiError.NETWORK, ApiError.FORBIDDEN, ApiError.TOO_MANY_REQUESTS, ApiError.VERSION_CONFLICT, ApiError.NOT_FOUND,
+        ApiError.MAINTENANCE, ApiError.LOCKED, ApiError.CONFLICT,
+        -> error.error.text
         else -> R.string.task_error
     }
 }

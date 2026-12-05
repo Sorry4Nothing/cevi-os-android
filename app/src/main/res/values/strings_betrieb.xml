@@ -8,7 +8,7 @@
     <string name="state_no_net_plan">Die Einteilung speichert die App nicht auf dem Telefon, weil sie Namen enthält. Mit Netz siehst du sie wieder.</string>
     <string name="state_no_net_attendance">Die Anwesenheit speichert die App nicht auf dem Telefon, weil sie Namen enthält. Mit Netz siehst du sie wieder.</string>
     <string name="state_no_net_list">Diese Liste liegt noch nicht auf dem Telefon. Mit Netz siehst du sie wieder.</string>
-    <string name="state_maintenance_direct">Das Lager-Modul ist gerade nicht erreichbar. Versuche es später nochmals.</string>
+    <string name="state_maintenance_direct">Änderungen an der Einteilung gehen erst nach der Wartung. Die App merkt sie sich nicht.</string>
 
     <!-- Rückgängig -->
     <string name="plan_undo_taken_out">%1$s ist aus %2$s genommen.</string>

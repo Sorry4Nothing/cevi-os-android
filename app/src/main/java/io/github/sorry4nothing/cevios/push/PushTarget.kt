@@ -51,6 +51,34 @@ sealed interface PushTarget {
     }
 }
 
+/**
+ * Alle 14 Werte von `PushTyp` im Vertrag, ihr Kanal auf dem Gerät und ob das Tippen ein Ziel in der App öffnet (Board PU1, N0).
+ * `opens = false` heisst: Die App öffnet sich dort, wo die Person zuletzt war, und zeigt sonst nichts. Das gilt für `mitteilung` (der
+ * Text der Abteilungsleitung steht in der Mitteilung selbst, `id` ist leer), `plattform` (nur für Entwickler, die Sperre schaltet das
+ * Web) und `termin_vorschlag` (entschieden wird im Web, die App hat dafür keinen Eintrag).
+ */
+enum class PushType(val wire: String, val channel: String, val opens: Boolean) {
+    CHAT("chat", Notifications.CHAT_CHANNEL, true),
+    PROGRAM("programm", Notifications.PROGRAMS_CHANNEL, true),
+    MESSAGE("mitteilung", Notifications.MESSAGES_CHANNEL, false),
+    PLATFORM("plattform", Notifications.MESSAGES_CHANNEL, false),
+    CAMP_TASK("lager_aufgabe", Notifications.CAMP_TASKS_CHANNEL, true),
+    CAMP_MENTION("lager_erwaehnung", Notifications.CAMP_MESSAGES_CHANNEL, true),
+    CAMP_PINBOARD("lager_pinnwand", Notifications.CAMP_MESSAGES_CHANNEL, true),
+    CAMP_INBOX("lager_eingang", Notifications.CAMP_MESSAGES_CHANNEL, true),
+    CAMP_PLAN("lager_einteilung", Notifications.CAMP_PLANNING_CHANNEL, true),
+    CAMP_ATTENDANCE("lager_anwesenheit", Notifications.CAMP_PLANNING_CHANNEL, true),
+    PROPOSAL("termin_vorschlag", Notifications.TERMS_CHANNEL, false),
+    PROPOSAL_DECISION("termin_entscheid", Notifications.TERMS_CHANNEL, true),
+    ROOM_REQUEST("raum_anfrage", Notifications.ROOMS_CHANNEL, true),
+    ROOM_DECISION("raum_entscheid", Notifications.ROOMS_CHANNEL, true),
+    ;
+
+    companion object {
+        fun of(wire: String?): PushType? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
 /** Die Seiten, die nur Widgets öffnen (`typ` im Intent); sie tragen höchstens die Kennung des Lagers. */
 enum class WidgetArea(val wire: String) {
     PROGRAMS("widget_programme"),

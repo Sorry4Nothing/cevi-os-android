@@ -28,12 +28,11 @@ class WidgetContrastTest {
         return (hi + 0.05) / (lo + 0.05)
     }
 
-    // Vordergrund auf Hintergrund, wie sie in den Layouts vorkommen.
+    // Vordergrund auf Hintergrund, wie sie in den Layouts vorkommen: Text und gedämpfter Text auf der Karte, die Chips, die Zeilen zum
+    // Anrufen (Fehlerrolle und ruhige Fläche).
     private val pairs = listOf(
-        "widget_text" to "widget_card", "widget_muted" to "widget_card", "widget_accent" to "widget_card",
-        "widget_stage_text" to "widget_stage_bg", "widget_yes_text" to "widget_yes_bg", "widget_no_text" to "widget_no_bg",
-        "widget_open_text" to "widget_open_bg", "widget_warn_text" to "widget_warn_bg", "widget_on_primary" to "widget_primary",
-        "widget_text" to "widget_open_bg",
+        "widget_text" to "widget_card", "widget_muted" to "widget_card", "widget_yes_text" to "widget_yes_bg", "widget_no_text" to "widget_no_bg",
+        "widget_open_text" to "widget_open_bg", "widget_warn_text" to "widget_warn_bg", "widget_text" to "widget_open_bg",
     )
 
     @Test

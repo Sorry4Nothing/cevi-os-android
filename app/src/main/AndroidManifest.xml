@@ -110,7 +110,7 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/chat_widget_info" />
         </receiver>
-        <!-- Auswahl beim Hinzufügen eines Widgets (W1 Stufe, W3 Lager); das System ruft sie auf, darum exportiert. -->
+        <!-- Einrichtung beim Hinzufügen eines Widgets (W4: W1 Stufe, W3, W6 und W7 Lager); das System ruft sie auf, darum exportiert. -->
         <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true"

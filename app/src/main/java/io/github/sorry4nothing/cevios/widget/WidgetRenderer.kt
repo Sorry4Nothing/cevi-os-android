@@ -1,27 +1,38 @@
 package io.github.sorry4nothing.cevios.widget
 
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.DrawableRes
-import androidx.annotation.LayoutRes
 import androidx.annotation.StringRes
 import io.github.sorry4nothing.cevios.MainActivity
 import io.github.sorry4nothing.cevios.R
+import io.github.sorry4nothing.cevios.contacts.PhoneRules
+import io.github.sorry4nothing.cevios.lager.SwissEmergency
+import io.github.sorry4nothing.cevios.programs.SWISS_ZONE
 import io.github.sorry4nothing.cevios.programs.weekdayLong
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
 private val STAND_TIME = DateTimeFormatter.ofPattern("HH:mm")
 
+/** Die Hauptzeile wächst bei grosser Schrift nur bis 34 statt 56 (Board, «Mittel bei 200 %»): 28 sp mal 1,21. */
+private const val BIG_SP = 28f
+private const val BIG_SMALL_SP = 22f
+private const val BIG_MAX_GROWTH = 34f / 28f
+
 /**
  * Baut aus einem [WidgetScreen] die RemoteViews. Alle Texte stammen aus Ressourcen, alle Farben aus den Layouts (sie folgen so dem Thema
- * des Systems), nichts ist als Farbwert eingebrannt. Jede Fläche mit Ziel trägt eine Beschreibung als ganzer Satz.
+ * des Systems), nichts ist als Farbwert eingebrannt. Jede Fläche mit Ziel trägt eine Beschreibung als ganzer Satz. Titel von Aufgaben,
+ * Texte aus dem Lager und Namen von Personen gibt es im Modell nicht, also auch hier nicht.
  */
 class WidgetRenderer(private val context: Context) {
     fun render(kind: WidgetKind, screen: WidgetScreen, plan: LayoutPlan, widgetId: Int): RemoteViews {
@@ -29,48 +40,25 @@ class WidgetRenderer(private val context: Context) {
         views.setTextViewText(R.id.widget_name, context.getString(nameOf(kind)))
         views.removeAllViews(R.id.widget_content)
         views.removeAllViews(R.id.widget_stand)
-        var describe = ""
-        var target: WidgetTarget? = null
-        when (screen) {
-            is WidgetScreen.Showing -> {
-                describe = showing(views, kind, screen, plan, widgetId)
-                target = headerTarget(screen.content, kind)
-            }
+        val name = context.getString(nameOf(kind))
+        val describe = when (screen) {
+            is WidgetScreen.Showing -> showing(views, kind, screen, plan, widgetId)
+            is WidgetScreen.LockScreen -> lockScreen(views, screen, plan)
             WidgetScreen.Placeholder -> {
                 views.addView(R.id.widget_content, RemoteViews(context.packageName, R.layout.widget_bars))
-                describe = context.getString(R.string.widget_loading)
+                context.getString(R.string.widget_loading)
             }
-            is WidgetScreen.NeverOpened -> {
-                message(views, if (screen.offline) R.string.widget_offline_no_data else R.string.widget_never_opened, if (screen.offline) R.drawable.ic_offline else R.drawable.ic_info)
-                describe = context.getString(if (screen.offline) R.string.widget_offline_no_data else R.string.widget_never_opened)
-                target = WidgetTarget.Programs.takeIf { kind == WidgetKind.PROGRAM }
-            }
-            WidgetScreen.SignedOut -> {
-                message(views, R.string.widget_signed_out, R.drawable.ic_profile)
-                describe = context.getString(R.string.widget_signed_out)
-            }
-            is WidgetScreen.Locked -> {
-                locked(views, screen.redacted, plan)
-                describe = context.getString(R.string.widget_locked)
-            }
-            WidgetScreen.NoCamp -> {
-                message(views, R.string.widget_no_camp, R.drawable.ic_tent)
-                describe = context.getString(R.string.widget_no_camp)
-            }
-            WidgetScreen.Failed -> {
-                message(views, R.string.widget_error, R.drawable.ic_warning)
-                describe = context.getString(R.string.widget_error)
-            }
+            is WidgetScreen.NeverOpened -> message(views, R.string.widget_offline_no_data)
+            WidgetScreen.SignedOut -> message(views, signedOutText(kind), foot = R.string.widget_foot_open_app to R.drawable.ic_info)
+            WidgetScreen.Locked -> message(views, R.string.widget_locked, foot = R.string.widget_foot_locked to R.drawable.ic_lock)
+            WidgetScreen.NoCamp -> message(views, R.string.widget_no_camp, foot = R.string.widget_foot_open_app to R.drawable.ic_info)
+            WidgetScreen.NoAccess -> message(views, R.string.widget_no_access)
+            WidgetScreen.Failed -> message(views, R.string.widget_error, foot = R.string.widget_foot_retry to R.drawable.ic_refresh)
         }
-        views.setContentDescription(R.id.widget_root, describe)
-        // Die ganze Fläche öffnet das Ziel; ohne Ziel die App.
-        views.setOnClickPendingIntent(R.id.widget_root, open(widgetId, target))
-        if (screen is WidgetScreen.Showing && plan.size != SizeClass.SMALL && kind != WidgetKind.EMERGENCY && kind != WidgetKind.CHAT) {
-            // Ab «mittel» öffnet die Kopfzeile die Liste, jede Zeile ihr eigenes Ziel (siehe `showing`).
-            views.setViewVisibility(R.id.widget_head_chevron, View.VISIBLE)
-            views.setOnClickPendingIntent(R.id.widget_head, open(widgetId, listTarget(kind, screen.content)))
-            views.setContentDescription(R.id.widget_head, context.getString(R.string.widget_a11y_open, context.getString(nameOf(kind))))
-        }
+        // Die Fläche trägt den ganzen Satz (Name und Inhalt); Zeilen mit eigenem Ziel haben ihren eigenen.
+        views.setContentDescription(R.id.widget_root, if (describe.startsWith(name) || screen is WidgetScreen.Placeholder) describe else "$name. $describe")
+        // Die ganze Fläche öffnet das Ziel; «Fehler» lädt neu; ohne Ziel die App.
+        views.setOnClickPendingIntent(R.id.widget_root, open(kind, widgetId, screenTarget(kind, screen)))
         return views
     }
 
@@ -78,308 +66,367 @@ class WidgetRenderer(private val context: Context) {
 
     private fun showing(views: RemoteViews, kind: WidgetKind, screen: WidgetScreen.Showing, plan: LayoutPlan, widgetId: Int): String {
         val content = screen.content
-        val small = plan.size == SizeClass.SMALL
-        var description = when (content) {
-            is WidgetContent.Programs -> programs(views, content, plan, widgetId)
+        if (content is WidgetContent.Emergency) return emergency(views, content, plan, widgetId)
+        // Ohne Netz oder veraltet: der Satz und die Zeit statt des Inhalts. Nie ein alter Stand, der wie ein frischer aussieht.
+        if (screen.stand.freshness != Freshness.FRESH) {
+            val text = if (screen.stand.freshness == Freshness.OFFLINE) R.string.widget_offline else R.string.widget_stale
+            return message(views, text, stand = screen.stand)
+        }
+        val sentence = when (content) {
+            is WidgetContent.Programs -> programs(views, content, plan)
             is WidgetContent.Calendar -> calendar(views, content, plan, widgetId)
-            is WidgetContent.CampToday -> campToday(views, content, plan)
-            is WidgetContent.Tasks -> tasks(views, content, plan, widgetId)
-            is WidgetContent.Emergency -> emergency(views, content, plan, screen.stand)
+            is WidgetContent.CampToday -> campToday(views, content, plan, widgetId)
+            is WidgetContent.Tasks -> tasks(views, content, plan)
             is WidgetContent.Chat -> chat(views, content, plan)
+            is WidgetContent.Emergency -> ""
         }
-        val standSentence = when (screen.stand.freshness) {
-            Freshness.FRESH -> ""
-            Freshness.OFFLINE -> " " + context.getString(R.string.widget_stand_offline, screen.stand.at.format(STAND_TIME))
-            Freshness.STALE -> " " + context.getString(R.string.widget_stand_stale_spoken, screen.stand.hours)
-        }
-        if (kind != WidgetKind.EMERGENCY) stand(views, screen.stand, always = !small)
-        description += standSentence
-        return description
+        foot(views, standText(screen.stand), standIcon(screen.stand))
+        return sentence
     }
 
-    private fun programs(views: RemoteViews, content: WidgetContent.Programs, plan: LayoutPlan, widgetId: Int): String {
-        if (content.isEmpty) {
-            message(views, R.string.widget_empty_programs, R.drawable.ic_calendar)
-            return context.getString(R.string.widget_empty_programs)
+    private fun programs(views: RemoteViews, content: WidgetContent.Programs, plan: LayoutPlan): String {
+        val program = content.rows.firstOrNull() ?: return empty(views, R.string.widget_empty_programs)
+        val hero = hero(plan)
+        hero.setTextViewText(R.id.hero_big, whenBig(program.date, program.time))
+        hero.setViewVisibility(R.id.hero_title, View.VISIBLE)
+        hero.setTextViewText(R.id.hero_title, program.title)
+        if (plan.showOptions) {
+            if (plan.showPlace && program.place != null) optionText(hero, program.place, muted = true)
+            program.status?.let { status -> chips(hero, listOf(statusChip(status))) }
         }
-        val small = plan.size == SizeClass.SMALL
-        val rows = content.rows.take(plan.rows)
-        rows.forEachIndexed { i, program ->
-            val row = RemoteViews(context.packageName, R.layout.widget_row)
-            row.setTextViewText(R.id.row_title, program.title)
-            row.setTextViewText(R.id.row_line, whenLong(program.date, program.time, context.getString(R.string.time_list_all_day)))
-            if (plan.showPlace && program.place != null) {
-                row.setViewVisibility(R.id.row_place, View.VISIBLE)
-                row.setTextViewText(R.id.row_place_text, program.place)
-            }
-            if (plan.showGroups) program.groups.take(MAX_GROUPS).forEach { group(row, R.id.row_groups, it) }
-            val status = program.status
-            if (status != null) {
-                val (layout, text) = statusChip(status, long = !small)
-                // Auf der schmalen Kachel steht der Stand unter den Gruppen, sonst daneben.
-                chip(row, if (small) R.id.row_status else R.id.row_groups, layout, text)
-            }
-            val spoken = programSentence(program, status, plan.showPlace)
-            rowTarget(row, widgetId, small, WidgetTarget.Program(program.id), spoken, divider = i > 0)
-            views.addView(R.id.widget_content, row)
-        }
-        return programSentence(rows.first(), rows.first().status, plan.showPlace)
-    }
-
-    private fun programSentence(row: ProgramRow, status: ProgramStatus?, withPlace: Boolean): String {
-        val place = if (withPlace && row.place != null) context.getString(R.string.widget_a11y_program_place, row.place) else ""
-        val statusText = status?.let { statusSpoken(it) + "." }.orEmpty()
-        return context.getString(R.string.widget_a11y_program, row.title, spokenWhen(row.date, row.time), place, if (statusText.isEmpty()) "" else " $statusText")
+        views.addView(R.id.widget_content, hero)
+        val place = if (program.place != null && plan.showPlace) context.getString(R.string.widget_a11y_program_place, program.place) else ""
+        val status = program.status?.let { " " + statusText(it) + "." }.orEmpty()
+        return context.getString(R.string.widget_a11y_program, program.title, spokenWhen(program.date, program.time), place, status)
     }
 
     private fun calendar(views: RemoteViews, content: WidgetContent.Calendar, plan: LayoutPlan, widgetId: Int): String {
-        if (content.isEmpty) {
-            message(views, R.string.widget_empty_calendar, R.drawable.ic_calendar)
-            return context.getString(R.string.widget_empty_calendar)
-        }
+        if (content.isEmpty) return empty(views, R.string.widget_empty_programs)
         val rows = content.rows.take(plan.rows)
         rows.forEachIndexed { i, entry ->
-            val sentence = context.getString(R.string.widget_a11y_row, "${entry.title}, ${spokenWhen(entry.date, entry.time)}")
-            when (plan.size) {
-                SizeClass.MEDIUM -> {
-                    val row = RemoteViews(context.packageName, R.layout.widget_row_inline)
-                    row.setTextViewText(R.id.row_line, whenShort(entry.date, entry.time, withTime = false))
-                    row.setTextViewText(R.id.row_title, entry.title)
-                    row.setContentDescription(R.id.row_root, sentence)
-                    row.setOnClickPendingIntent(R.id.row_root, open(widgetId, WidgetTarget.Program(entry.id)))
-                    views.addView(R.id.widget_content, row)
-                }
-                else -> {
-                    val row = RemoteViews(context.packageName, R.layout.widget_row)
-                    row.setTextViewText(R.id.row_title, entry.title)
-                    row.setTextViewText(R.id.row_line, whenShort(entry.date, entry.time, withTime = true))
-                    if (plan.showGroups) entry.groups.take(MAX_GROUPS).forEach { group(row, R.id.row_groups, it) }
-                    rowTarget(row, widgetId, plan.size == SizeClass.SMALL, WidgetTarget.Program(entry.id), sentence, divider = i > 0)
-                    views.addView(R.id.widget_content, row)
-                }
-            }
+            val row = RemoteViews(context.packageName, R.layout.widget_row_when)
+            row.setTextViewText(R.id.row_day, entry.date?.let(::dayShort).orEmpty())
+            row.setTextViewText(R.id.row_time, entry.time ?: context.getString(R.string.time_list_all_day))
+            row.setTextViewText(R.id.row_title, entry.title)
+            if (i > 0) row.setViewVisibility(R.id.row_divider, View.VISIBLE)
+            row.setContentDescription(R.id.row_root, context.getString(R.string.widget_a11y_row, "${entry.title}, ${spokenWhen(entry.date, entry.time)}"))
+            row.setOnClickPendingIntent(R.id.row_root, open(WidgetKind.CALENDAR, widgetId, WidgetTarget.Program(entry.id)))
+            views.addView(R.id.widget_content, row)
         }
         val first = rows.first()
-        val groups = if (first.groups.isEmpty()) "" else ", " + first.groups.joinToString(", ")
         val count = context.resources.getQuantityString(R.plurals.widget_a11y_calendar_count, content.total, content.total)
-        return context.getString(R.string.widget_a11y_calendar, count, first.title, spokenWhen(first.date, first.time, weekdayOnly = true), groups)
+        return context.getString(R.string.widget_a11y_calendar, count, first.title, spokenWhen(first.date, first.time))
     }
 
-    private fun campToday(views: RemoteViews, content: WidgetContent.CampToday, plan: LayoutPlan): String {
-        val dayText = content.day?.let { context.getString(R.string.widget_day_of, it, content.days) }
-        if (dayText != null) {
-            val row = RemoteViews(context.packageName, R.layout.widget_row)
-            row.setTextViewText(R.id.row_title, dayText)
-            views.addView(R.id.widget_content, row)
-            if (plan.size == SizeClass.LARGE) {
-                val progress = RemoteViews(context.packageName, R.layout.widget_day_progress)
-                progress.setProgressBar(R.id.widget_progress_bar, 100, content.day!! * 100 / content.days.coerceAtLeast(1), false)
-                views.addView(R.id.widget_content, progress)
+    private fun campToday(views: RemoteViews, content: WidgetContent.CampToday, plan: LayoutPlan, widgetId: Int): String {
+        val day = content.day
+        if (day == null) {
+            val text = when {
+                content.daysToStart > 1 -> context.getString(R.string.widget_camp_in_days, content.daysToStart)
+                content.daysToStart == 1 -> context.getString(R.string.widget_camp_tomorrow)
+                else -> context.getString(R.string.widget_camp_over)
+            }
+            views.addView(R.id.widget_content, messageView(text))
+            return text
+        }
+        val dayText = context.getString(R.string.widget_day_of, day, content.days)
+        val hero = hero(plan)
+        hero.setTextViewText(R.id.hero_big, dayText)
+        val weather = content.weather?.let { warning ->
+            context.getString(weatherText(warning))
+        }
+        val dutyText = content.duty?.let { duty ->
+            if (duty.time != null) context.getString(R.string.widget_duty_line, duty.title, duty.time) else context.getString(R.string.widget_duty_line_plain, duty.title)
+        }
+        val importantText = content.important?.takeIf { it > 0 }?.let { context.getString(R.string.widget_important_count, it) }
+        if (plan.showOptions) {
+            weather?.let { chips(hero, listOf(R.layout.widget_chip_warn to it)) }
+            if (plan.showExtras) {
+                dutyText?.let { optionText(hero, it) }
+                importantText?.let { optionText(hero, it) }
             }
         }
+        views.addView(R.id.widget_content, hero)
+        if (plan.showExtras) {
+            // Der Weg zum Notfall ist ein eigener Knopf; er öffnet die Notfall-Seite des Lagers.
+            val button = RemoteViews(context.packageName, R.layout.widget_dial_row)
+            button.setTextViewText(R.id.dial_label, context.getString(R.string.widget_emergency_button))
+            button.setImageViewResource(R.id.dial_icon, R.drawable.ic_warning)
+            button.setContentDescription(R.id.dial_root, context.getString(R.string.widget_a11y_emergency_button))
+            button.setOnClickPendingIntent(R.id.dial_root, open(WidgetKind.CAMP_TODAY, widgetId, WidgetTarget.CampEmergency(content.campId)))
+            views.addView(R.id.widget_content, button)
+        }
+        val parts = listOfNotNull(weather, dutyText, importantText).joinToString("") { context.getString(R.string.widget_a11y_camp_part, it) }
+        return context.getString(R.string.widget_a11y_camp, dayText, parts)
+    }
+
+    private fun tasks(views: RemoteViews, content: WidgetContent.Tasks, plan: LayoutPlan): String {
         if (content.isEmpty) {
-            message(views, R.string.widget_empty_camp, R.drawable.ic_tent)
-            return listOfNotNull(dayText, context.getString(R.string.widget_empty_camp)).joinToString(". ") + "."
+            empty(views, R.string.widget_empty_tasks, title = true)
+            return context.getString(R.string.widget_a11y_tasks_empty)
         }
-        content.duty?.let { duty ->
-            val row = RemoteViews(context.packageName, R.layout.widget_row)
-            row.setViewVisibility(R.id.row_label, View.VISIBLE)
-            row.setTextViewText(R.id.row_label, context.getString(R.string.widget_your_duty))
-            row.setTextViewText(R.id.row_title, dutyText(duty))
-            if (duty.time != null) row.setTextViewText(R.id.row_line, duty.time) else row.setViewVisibility(R.id.row_line, View.GONE)
-            views.addView(R.id.widget_content, row)
-        }
-        content.important.take(plan.rows).forEachIndexed { i, title ->
-            val row = RemoteViews(context.packageName, R.layout.widget_row)
-            if (i == 0) {
-                row.setViewVisibility(R.id.row_label, View.VISIBLE)
-                row.setTextViewText(R.id.row_label, context.getString(R.string.widget_important_today))
+        val hero = hero(plan)
+        hero.setTextViewText(R.id.hero_big, context.getString(R.string.widget_tasks_open, content.open))
+        if (plan.showOptions && content.overdue > 0) chips(hero, listOf(R.layout.widget_chip_error to context.getString(R.string.widget_overdue, content.overdue)))
+        views.addView(R.id.widget_content, hero)
+        if (plan.showExtras) {
+            // Nur Zahlen und ein Datum, nie ein Aufgabentitel (F-53): Titel könnten Namen enthalten.
+            val lines = listOfNotNull(
+                content.dueToday.takeIf { it > 0 }?.let { context.getString(R.string.widget_tasks_today, it) },
+                content.nextDue?.let { context.getString(R.string.widget_tasks_next, dayShort(it)) },
+            )
+            lines.forEach { line ->
+                val row = RemoteViews(context.packageName, R.layout.widget_row_text)
+                row.setTextViewText(R.id.row_text, line)
+                row.setViewVisibility(R.id.row_divider, View.VISIBLE)
+                views.addView(R.id.widget_content, row)
             }
-            row.setTextViewText(R.id.row_title, title)
-            row.setViewVisibility(R.id.row_line, View.GONE)
-            // Der Zeileninhalt ist für Bedienhilfen verborgen: ohne Satz hörte TalkBack nichts.
-            row.setContentDescription(R.id.row_root, context.getString(R.string.widget_a11y_important, title))
-            views.addView(R.id.widget_content, row)
         }
-        val duty = content.duty?.let { context.getString(R.string.widget_a11y_camp_duty, dutyText(it)) }.orEmpty()
-        return context.getString(R.string.widget_a11y_camp, dayText ?: context.getString(R.string.widget_name_camp), duty)
-    }
-
-    private fun dutyText(duty: DutyLine) =
-        if (duty.section != null) context.getString(R.string.widget_duty_line, duty.title, duty.section) else duty.title
-
-    private fun tasks(views: RemoteViews, content: WidgetContent.Tasks, plan: LayoutPlan, widgetId: Int): String {
-        if (content.isEmpty) {
-            message(views, R.string.widget_empty_tasks, R.drawable.ic_list_check)
-            return context.getString(R.string.widget_empty_tasks)
-        }
-        counter(views, content.overdue, R.string.widget_overdue, if (plan.size == SizeClass.SMALL) context.getString(R.string.widget_open_for_you, content.open) else null)
-        val rows = if (plan.size == SizeClass.SMALL) emptyList() else content.rows.take(plan.rows)
-        rows.forEachIndexed { i, task ->
-            val row = RemoteViews(context.packageName, R.layout.widget_row)
-            row.setTextViewText(R.id.row_title, task.title)
-            val due = task.due?.let { context.getString(R.string.widget_due, dueLong(it)) }
-            if (due != null) row.setTextViewText(R.id.row_line, due) else row.setViewVisibility(R.id.row_line, View.GONE)
-            urgencyChip(task.urgency)?.let { (layout, text) -> chip(row, R.id.row_groups, layout, text) }
-            val spoken = listOfNotNull(task.title, due, urgencyChip(task.urgency)?.second).joinToString(", ")
-            rowTarget(row, widgetId, small = false, WidgetTarget.CampTask(task.id), context.getString(R.string.widget_a11y_row, spoken), divider = i > 0)
-            views.addView(R.id.widget_content, row)
-        }
-        val next = rows.firstOrNull()?.let { task ->
-            context.getString(R.string.widget_a11y_tasks_next, task.title, task.due?.let(::dueLong) ?: "")
-        }.orEmpty()
-        return context.getString(R.string.widget_a11y_tasks, content.overdue, next)
-    }
-
-    private fun emergency(views: RemoteViews, content: WidgetContent.Emergency, plan: LayoutPlan, stand: Stand): String {
-        val button = RemoteViews(context.packageName, R.layout.widget_sos)
-        button.setTextViewText(R.id.sos_text, context.getString(R.string.widget_emergency_button))
-        if (plan.size != SizeClass.SMALL) {
-            button.setViewVisibility(R.id.sos_hint, View.VISIBLE)
-            button.setTextViewText(R.id.sos_hint, context.getString(R.string.widget_emergency_hint))
-        }
-        views.addView(R.id.widget_content, button)
-        // Der Knopf gilt auch ohne Netz: Der Hinweis ersetzt dort den Stand.
-        if (stand.freshness != Freshness.FRESH) standLine(views, R.layout.widget_stand_normal, R.string.widget_emergency_offline, R.drawable.ic_offline)
-        return context.getString(R.string.widget_a11y_emergency)
+        return context.getString(R.string.widget_a11y_tasks, content.open, content.overdue)
     }
 
     private fun chat(views: RemoteViews, content: WidgetContent.Chat, plan: LayoutPlan): String {
-        val sentence = when {
-            content.isEmpty -> context.getString(R.string.widget_empty_chat)
-            plan.size == SizeClass.SMALL -> null
-            else -> context.resources.getQuantityString(R.plurals.widget_chat_messages, content.unread, content.unread) + " " +
-                context.resources.getQuantityString(R.plurals.widget_chat_chats, content.chats, content.chats)
+        if (content.isEmpty) {
+            empty(views, R.string.widget_empty_chat, title = true)
+            return context.getString(R.string.widget_a11y_chat_none)
         }
-        counter(views, content.unread, R.string.widget_unread, sentence)
-        return if (content.isEmpty) context.getString(R.string.widget_a11y_chat_none)
-        else context.resources.getQuantityString(R.plurals.widget_a11y_chat, content.unread, content.unread)
+        val hero = hero(plan)
+        hero.setTextViewText(R.id.hero_big, content.unread.toString())
+        hero.setViewVisibility(R.id.hero_sub, View.VISIBLE)
+        val unit = context.resources.getQuantityString(R.plurals.widget_chat_messages, content.unread)
+        val chats = context.resources.getQuantityString(R.plurals.widget_chat_chats, content.chats, content.chats)
+        hero.setTextViewText(R.id.hero_sub, "$unit $chats")
+        views.addView(R.id.widget_content, hero)
+        return context.resources.getQuantityString(R.plurals.widget_a11y_chat, content.unread, content.unread)
     }
 
-    /** Redigiert: Art, Zeit und Zähler bleiben, alles andere ersetzt ein Satz. */
-    private fun locked(views: RemoteViews, redacted: Redacted?, plan: LayoutPlan) {
-        if (redacted != null) {
-            redacted.whens.take(plan.rows.coerceAtLeast(1)).forEach { (date, time) ->
-                val row = RemoteViews(context.packageName, R.layout.widget_row)
-                row.setTextViewText(R.id.row_title, whenLong(date, time, context.getString(R.string.time_list_all_day)))
-                row.setViewVisibility(R.id.row_line, View.GONE)
-                views.addView(R.id.widget_content, row)
+    /** Der Notfall: jede Zeile ein Anruf; die Nummern stehen nur in der Beschriftung der festen Zeilen und werden sonst nie gezeigt. */
+    private fun emergency(views: RemoteViews, content: WidgetContent.Emergency, plan: LayoutPlan, widgetId: Int): String {
+        val lines = buildList {
+            add(DialSpec(context.getString(R.string.widget_call_ambulance), SwissEmergency.AMBULANCE, strong = true))
+            add(DialSpec(context.getString(R.string.widget_call_rega), SwissEmergency.RESCUE_FLIGHT, strong = true))
+            content.extra.forEach { add(DialSpec(it.role, it.number, strong = false)) }
+        }.take(plan.rows)
+        lines.forEach { line ->
+            val row = RemoteViews(context.packageName, R.layout.widget_dial_row)
+            row.setTextViewText(R.id.dial_label, line.label)
+            if (!line.strong) {
+                row.setInt(R.id.dial_root, "setBackgroundResource", R.drawable.widget_sos_neutral)
             }
-            redacted.day?.let { day ->
-                val row = RemoteViews(context.packageName, R.layout.widget_row)
-                row.setTextViewText(R.id.row_title, context.getString(R.string.widget_day_of, day, redacted.days ?: day))
-                if (redacted.dutyTime != null) row.setTextViewText(R.id.row_line, context.getString(R.string.widget_your_duty) + " " + redacted.dutyTime) else row.setViewVisibility(R.id.row_line, View.GONE)
-                views.addView(R.id.widget_content, row)
-            }
-            if (redacted.kind == WidgetKind.TASKS || redacted.kind == WidgetKind.CHAT) {
-                redacted.counter?.let { counter(views, it, if (redacted.kind == WidgetKind.TASKS) R.string.widget_overdue else R.string.widget_unread, null) }
+            val ink = context.getColor(if (line.strong) R.color.widget_no_text else R.color.widget_text)
+            row.setTextColor(R.id.dial_label, ink)
+            row.setInt(R.id.dial_icon, "setColorFilter", ink)
+            row.setContentDescription(R.id.dial_root, context.getString(R.string.widget_a11y_call, line.label))
+            row.setOnClickPendingIntent(R.id.dial_root, open(WidgetKind.EMERGENCY, widgetId, WidgetTarget.Call(line.number)))
+            views.addView(R.id.widget_content, row)
+        }
+        if (!plan.compact) {
+            when (content.note) {
+                EmergencyNote.OFFLINE -> foot(views, context.getString(R.string.widget_foot_emergency_offline), R.drawable.ic_offline)
+                EmergencyNote.NO_CAMP -> foot(views, context.getString(R.string.widget_foot_emergency_no_camp), R.drawable.ic_info)
+                EmergencyNote.NONE -> Unit
             }
         }
-        message(views, R.string.widget_locked, R.drawable.ic_lock)
+        return context.getString(R.string.widget_a11y_emergency)
+    }
+
+    /** Auf dem Sperrbildschirm: nur Art, Zeit und Zähler; der Satz zum Öffnen steht in der Beschreibung. */
+    private fun lockScreen(views: RemoteViews, screen: WidgetScreen.LockScreen, plan: LayoutPlan): String {
+        val redacted = screen.redacted
+        val hero = hero(plan)
+        val sentence: String
+        when (redacted.kind) {
+            WidgetKind.PROGRAM -> {
+                val (date, time) = redacted.whens.firstOrNull() ?: return empty(views, R.string.widget_empty_programs)
+                val text = whenBig(date, time)
+                hero.setTextViewText(R.id.hero_big, text)
+                sentence = context.getString(R.string.widget_a11y_program_lock, spokenWhen(date, time))
+            }
+            WidgetKind.CALENDAR -> {
+                val count = redacted.counter ?: 0
+                hero.setTextViewText(R.id.hero_big, count.toString())
+                val label = context.resources.getQuantityString(R.plurals.widget_calendar_30, count)
+                hero.setViewVisibility(R.id.hero_sub, View.VISIBLE)
+                hero.setTextViewText(R.id.hero_sub, label)
+                sentence = context.getString(R.string.widget_a11y_calendar_lock, "$count $label")
+            }
+            WidgetKind.CAMP_TODAY -> {
+                val day = redacted.day ?: return empty(views, R.string.widget_camp_over)
+                val text = context.getString(R.string.widget_day_of, day, redacted.days ?: day)
+                hero.setTextViewText(R.id.hero_big, text)
+                val important = redacted.counter?.takeIf { it > 0 }?.let { context.getString(R.string.widget_important_count, it) }
+                important?.let { hero.setViewVisibility(R.id.hero_sub, View.VISIBLE); hero.setTextViewText(R.id.hero_sub, it) }
+                sentence = listOfNotNull(text, important).joinToString(". ") + ". " + context.getString(R.string.widget_locked)
+            }
+            WidgetKind.TASKS -> {
+                val open = redacted.counter ?: 0
+                if (open == 0) return empty(views, R.string.widget_empty_tasks, title = true)
+                hero.setTextViewText(R.id.hero_big, context.getString(R.string.widget_tasks_open, open))
+                val overdue = redacted.secondary?.takeIf { it > 0 }?.let { context.getString(R.string.widget_overdue, it) }
+                overdue?.let { hero.setViewVisibility(R.id.hero_sub, View.VISIBLE); hero.setTextViewText(R.id.hero_sub, it) }
+                sentence = context.getString(R.string.widget_a11y_tasks, open, redacted.secondary ?: 0)
+            }
+            WidgetKind.CHAT -> {
+                val unread = redacted.counter ?: 0
+                if (unread == 0) return empty(views, R.string.widget_empty_chat, title = true)
+                hero.setTextViewText(R.id.hero_big, unread.toString())
+                hero.setViewVisibility(R.id.hero_sub, View.VISIBLE)
+                hero.setTextViewText(R.id.hero_sub, context.getString(R.string.widget_unread))
+                sentence = context.getString(R.string.widget_a11y_chat_lock, unread)
+            }
+            WidgetKind.EMERGENCY -> return ""
+        }
+        views.addView(R.id.widget_content, hero)
+        foot(views, standText(screen.stand), standIcon(screen.stand))
+        return sentence
     }
 
     // ---- Bausteine ----
 
-    private fun message(views: RemoteViews, @StringRes text: Int, @DrawableRes icon: Int) {
-        val message = RemoteViews(context.packageName, R.layout.widget_message)
-        message.setTextViewText(R.id.msg_text, context.getString(text))
-        message.setImageViewResource(R.id.msg_icon, icon)
-        views.addView(R.id.widget_content, message)
+    /** Die Hauptzeile in der Grösse des Entwurfs: klein 22 sp, sonst 28 sp, bei grosser Schrift höchstens 34. */
+    private fun hero(plan: LayoutPlan): RemoteViews {
+        val hero = RemoteViews(context.packageName, R.layout.widget_hero)
+        val base = if (plan.size == SizeClass.SMALL) BIG_SMALL_SP else BIG_SP
+        val scale = context.resources.configuration.fontScale.coerceIn(1f, 2f)
+        hero.setTextViewTextSize(R.id.hero_big, TypedValue.COMPLEX_UNIT_DIP, base * minOf(scale, BIG_MAX_GROWTH))
+        return hero
     }
 
-    private fun counter(views: RemoteViews, number: Int, @StringRes word: Int, sentence: String?) {
-        val counter = RemoteViews(context.packageName, R.layout.widget_counter)
-        counter.setTextViewText(R.id.counter_num, number.toString())
-        counter.setTextViewText(R.id.counter_word, context.getString(word))
-        if (sentence != null) {
-            counter.setViewVisibility(R.id.counter_sentence, View.VISIBLE)
-            counter.setTextViewText(R.id.counter_sentence, sentence)
+    private fun optionText(hero: RemoteViews, text: String, muted: Boolean = false) {
+        val line = RemoteViews(context.packageName, R.layout.widget_option_text)
+        line.setTextViewText(R.id.option_text, text)
+        if (muted) line.setTextColor(R.id.option_text, context.getColor(R.color.widget_muted))
+        hero.addView(R.id.hero_option, line)
+    }
+
+    private fun chips(hero: RemoteViews, chips: List<Pair<Int, String>>) {
+        val row = RemoteViews(context.packageName, R.layout.widget_option_chips)
+        chips.forEach { (layout, text) ->
+            val chip = RemoteViews(context.packageName, layout)
+            chip.setTextViewText(R.id.chip_text, text)
+            row.addView(R.id.chips, chip)
         }
-        views.addView(R.id.widget_content, counter)
+        hero.addView(R.id.hero_option, row)
     }
 
-    private fun group(row: RemoteViews, container: Int, name: String) {
-        val chip = RemoteViews(context.packageName, R.layout.widget_chip_stage)
-        chip.setTextViewText(R.id.chip_text, name)
-        row.setViewVisibility(container, View.VISIBLE)
-        row.addView(container, chip)
+    private fun messageView(text: String): RemoteViews {
+        val message = RemoteViews(context.packageName, R.layout.widget_message)
+        message.setTextViewText(R.id.msg_text, text)
+        return message
     }
 
-    private fun chip(row: RemoteViews, container: Int, @LayoutRes layout: Int, text: String) {
-        val chip = RemoteViews(context.packageName, layout)
-        chip.setTextViewText(R.id.chip_text, text)
-        row.setViewVisibility(container, View.VISIBLE)
-        row.addView(container, chip)
+    /** «Leer»: ein Satz in Titelschrift (Boards W6 und W8) oder in Fliesschrift (W1, W2 und W3); der Stand steht in der Fusszeile. */
+    private fun empty(views: RemoteViews, @StringRes text: Int, title: Boolean = false): String {
+        if (title) {
+            val hero = RemoteViews(context.packageName, R.layout.widget_hero)
+            hero.setViewVisibility(R.id.hero_big, View.GONE)
+            hero.setViewVisibility(R.id.hero_title, View.VISIBLE)
+            hero.setTextViewText(R.id.hero_title, context.getString(text))
+            views.addView(R.id.widget_content, hero)
+        } else {
+            views.addView(R.id.widget_content, messageView(context.getString(text)))
+        }
+        return context.getString(text)
     }
 
-    private fun statusChip(status: ProgramStatus, long: Boolean): Pair<Int, String> = when (status.state) {
-        ProgramState.CHILDREN_OPEN -> R.layout.widget_chip_open to
-            if (long) countText(R.string.widget_status_open_one_long, R.string.widget_status_open_many_long, status.count)
-            else countText(R.string.widget_status_open_one, R.string.widget_status_open_many, status.count)
-        ProgramState.YOU_OPEN -> R.layout.widget_chip_open to context.getString(R.string.widget_status_you_open)
-        ProgramState.CHILDREN_NO -> R.layout.widget_chip_no to countText(R.string.widget_status_no_one, R.string.widget_status_no_many, status.count)
-        ProgramState.YOU_NO -> R.layout.widget_chip_no to context.getString(R.string.widget_status_you_no)
-        ProgramState.ALL_YES -> R.layout.widget_chip_yes to context.getString(R.string.widget_status_all_yes)
-        ProgramState.YOU_YES -> R.layout.widget_chip_yes to context.getString(R.string.widget_status_you_yes)
+    /** Ein Satz statt des Inhalts; `foot` oder `stand` sagen darunter, was das Tippen tut oder von wann der Stand ist. */
+    private fun message(views: RemoteViews, @StringRes text: Int, foot: Pair<Int, Int>? = null, stand: Stand? = null): String {
+        views.addView(R.id.widget_content, messageView(context.getString(text)))
+        foot?.let { (label, icon) -> foot(views, context.getString(label), icon) }
+        stand?.let { foot(views, standText(it), standIcon(it)) }
+        val sentence = context.getString(text)
+        return if (stand != null) sentence + " " + standText(stand) + "." else sentence
     }
 
-    private fun statusSpoken(status: ProgramStatus): String = when (status.state) {
+    private fun foot(views: RemoteViews, text: String, @DrawableRes icon: Int) {
+        val line = RemoteViews(context.packageName, R.layout.widget_foot)
+        line.setTextViewText(R.id.foot_text, text)
+        line.setImageViewResource(R.id.foot_icon, icon)
+        views.addView(R.id.widget_stand, line)
+    }
+
+    private fun standIcon(stand: Stand): Int = when (stand.freshness) {
+        Freshness.FRESH -> R.drawable.ic_clock
+        Freshness.OFFLINE -> R.drawable.ic_offline
+        Freshness.STALE -> R.drawable.ic_warning
+    }
+
+    /** «Stand 14:05», ohne Netz «Stand von 09:12», von gestern «Stand von gestern, 18:40»: nie ein alter Stand, der frisch wirkt. */
+    private fun standText(stand: Stand): String {
+        val time = stand.at.format(STAND_TIME)
+        if (stand.freshness == Freshness.FRESH) return context.getString(R.string.widget_stand, time)
+        return when (standDay(stand.at, ZonedDateTime.now(SWISS_ZONE))) {
+            StandDay.TODAY -> context.getString(R.string.widget_stand_since, time)
+            StandDay.YESTERDAY -> context.getString(R.string.widget_stand_yesterday, time)
+            StandDay.EARLIER -> context.getString(R.string.widget_stand_earlier, dayShort(stand.at.toLocalDate()), time)
+        }
+    }
+
+    private fun statusChip(status: ProgramStatus): Pair<Int, String> = when (status.state) {
+        ProgramState.CHILDREN_OPEN -> R.layout.widget_chip_open to statusText(status)
+        ProgramState.YOU_OPEN -> R.layout.widget_chip_open to statusText(status)
+        ProgramState.CHILDREN_NO, ProgramState.YOU_NO -> R.layout.widget_chip_no to statusText(status)
+        ProgramState.ALL_YES, ProgramState.YOU_YES -> R.layout.widget_chip_yes to statusText(status)
+    }
+
+    private fun statusText(status: ProgramStatus): String = when (status.state) {
         ProgramState.CHILDREN_OPEN -> countText(R.string.widget_status_open_one_long, R.string.widget_status_open_many_long, status.count)
-        else -> statusChip(status, long = true).second
+        ProgramState.YOU_OPEN -> context.getString(R.string.widget_status_you_open)
+        ProgramState.CHILDREN_NO -> countText(R.string.widget_status_no_one, R.string.widget_status_no_many, status.count)
+        ProgramState.YOU_NO -> context.getString(R.string.widget_status_you_no)
+        ProgramState.ALL_YES -> context.getString(R.string.widget_status_all_yes)
+        ProgramState.YOU_YES -> context.getString(R.string.widget_status_you_yes)
     }
 
     private fun countText(@StringRes one: Int, @StringRes many: Int, count: Int) =
         if (count == 1) context.getString(one) else context.getString(many, count)
 
-    private fun urgencyChip(urgency: Urgency): Pair<Int, String>? = when (urgency) {
-        Urgency.OVERDUE -> R.layout.widget_chip_error to context.getString(R.string.widget_urgency_overdue)
-        Urgency.SOON -> R.layout.widget_chip_warn to context.getString(R.string.widget_urgency_soon)
-        Urgency.LATER -> R.layout.widget_chip_open to context.getString(R.string.widget_urgency_later)
-        Urgency.NONE -> null
+    private fun weatherText(warning: WeatherWarning): Int = when (warning) {
+        WeatherWarning.THUNDER -> R.string.weather_thunder
+        WeatherWarning.GUSTS -> R.string.weather_gusts
+        WeatherWarning.HEAT -> R.string.weather_heat
+        WeatherWarning.RAIN -> R.string.weather_rain
     }
 
-    /** Die Stand-Zeile: auf der kleinen Kachel nur, wenn der Stand nicht frisch ist (nie ein stiller alter Stand). */
-    private fun stand(views: RemoteViews, stand: Stand, always: Boolean) {
-        val time = stand.at.format(STAND_TIME)
-        when (stand.freshness) {
-            Freshness.FRESH -> if (always) standLine(views, R.layout.widget_stand_normal, R.string.widget_stand, null, time)
-            Freshness.OFFLINE -> standLine(views, R.layout.widget_stand_normal, R.string.widget_stand_offline, R.drawable.ic_offline, time)
-            Freshness.STALE -> standLine(views, R.layout.widget_stand_warn, R.string.widget_stand_stale, R.drawable.ic_warning, stand.hours)
-        }
+    @StringRes
+    private fun signedOutText(kind: WidgetKind): Int = when (kind) {
+        WidgetKind.PROGRAM -> R.string.widget_signed_out_programs
+        WidgetKind.CALENDAR -> R.string.widget_signed_out_calendar
+        WidgetKind.CAMP_TODAY -> R.string.widget_signed_out_camp
+        WidgetKind.TASKS -> R.string.widget_signed_out_tasks
+        WidgetKind.EMERGENCY -> R.string.widget_signed_out_programs
+        WidgetKind.CHAT -> R.string.widget_signed_out_chat
     }
 
-    private fun standLine(views: RemoteViews, @LayoutRes layout: Int, @StringRes text: Int, @DrawableRes icon: Int?, vararg args: Any) {
-        val line = RemoteViews(context.packageName, layout)
-        line.setTextViewText(R.id.stand_text, context.getString(text, *args))
-        if (icon != null) {
-            line.setViewVisibility(R.id.stand_icon, View.VISIBLE)
-            line.setImageViewResource(R.id.stand_icon, icon)
-        }
-        views.addView(R.id.widget_stand, line)
-    }
-
-    /** Ab «mittel» hat jede Zeile ihr Ziel und den Pfeil; die kleine Kachel öffnet über die ganze Fläche. */
-    private fun rowTarget(row: RemoteViews, widgetId: Int, small: Boolean, target: WidgetTarget, sentence: String, divider: Boolean) {
-        if (divider) row.setViewVisibility(R.id.row_divider, View.VISIBLE)
-        if (small) return
-        row.setViewVisibility(R.id.row_chevron, View.VISIBLE)
-        row.setContentDescription(R.id.row_root, sentence)
-        row.setOnClickPendingIntent(R.id.row_root, open(widgetId, target))
-    }
-
-    private fun listTarget(kind: WidgetKind, content: WidgetContent): WidgetTarget = when (kind) {
-        WidgetKind.PROGRAM, WidgetKind.CALENDAR -> WidgetTarget.Programs
-        else -> headerTarget(content, kind)
-    }
-
-    private fun spokenWhen(date: LocalDate?, time: String?, weekdayOnly: Boolean = false): String {
+    private fun spokenWhen(date: LocalDate?, time: String?): String {
         date ?: return ""
-        val day = if (weekdayOnly) weekdayLong(date) else "${weekdayLong(date)}, ${date.dayOfMonth}. ${date.month.getDisplayName(TextStyle.FULL, Locale.GERMAN)}"
+        val day = "${weekdayLong(date)}, ${date.dayOfMonth}. ${date.month.getDisplayName(TextStyle.FULL, Locale.GERMAN)}"
         return if (time != null) "$day, $time" else day
     }
 
-    /** Öffnet die App; mit Ziel gleich dort (derselbe Weg wie das Tippen auf einen Push, auch beim Kaltstart). */
-    private fun open(widgetId: Int, target: WidgetTarget?): PendingIntent {
+    /**
+     * Öffnet die App mit dem Ziel (derselbe Weg wie das Tippen auf einen Push, auch beim Kaltstart), wählt eine Nummer (die Person tippt
+     * in der Telefon-App selbst auf «Anrufen»), lädt das Widget neu oder öffnet die App dort, wo die Person zuletzt war.
+     */
+    private fun open(kind: WidgetKind, widgetId: Int, target: WidgetTarget?): PendingIntent = when (target) {
+        is WidgetTarget.Call -> PendingIntent.getActivity(
+            context,
+            0,
+            Intent(Intent.ACTION_DIAL, Uri.parse(PhoneRules.dialUri(target.number))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        WidgetTarget.Retry -> PendingIntent.getBroadcast(
+            context,
+            widgetId,
+            Intent(context, WidgetProvider.providerOf(kind))
+                .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(widgetId)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        else -> openApp(widgetId, target as WidgetTarget.InApp?)
+    }
+
+    private fun openApp(widgetId: Int, target: WidgetTarget.InApp?): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         var key = "app"
         if (target != null) {
@@ -402,7 +449,5 @@ class WidgetRenderer(private val context: Context) {
         WidgetKind.CHAT -> R.string.widget_name_chat
     }
 
-    private companion object {
-        const val MAX_GROUPS = 2
-    }
+    private class DialSpec(val label: String, val number: String, val strong: Boolean)
 }

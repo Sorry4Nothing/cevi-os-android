@@ -129,6 +129,11 @@ fun StatePage(
     }
 }
 
+/** Die Sätze für «nicht gefunden» und «kein Zugriff» eines Bereichs; im Lager sprechen sie vom Lager. */
+class AreaErrorTexts(@StringRes val notFound: Int, @StringRes val noAccess: Int)
+
+val LocalAreaErrorTexts = androidx.compose.runtime.compositionLocalOf<AreaErrorTexts?> { null }
+
 /**
  * Die Zustandsseite zu einem [ApiError]. Eine Aktion, die es nicht gibt, fehlt auch als Knopf: «Anmelden» erscheint nur, wo
  * `onSignIn` gesetzt ist (nach abgelaufener Sitzung), «Zu den Programmen» nur, wo `onToPrograms` gesetzt ist, «Im Play Store öffnen»
@@ -142,8 +147,8 @@ fun ErrorState(
     modifier: Modifier = Modifier,
     onToPrograms: (() -> Unit)? = null,
     onSignIn: (() -> Unit)? = null,
-    @StringRes notFoundText: Int = R.string.state_404_text,
-    @StringRes noAccessText: Int = R.string.state_access_text,
+    @StringRes notFoundText: Int? = null,
+    @StringRes noAccessText: Int? = null,
     /** Beschriftung des Knopfs `onToPrograms` (im Lager «Zu deinen Lagern»). */
     @StringRes homeLabel: Int = R.string.to_programs,
     onUpdate: (() -> Unit)? = null,
@@ -151,6 +156,10 @@ fun ErrorState(
     page: ErrorPage = ErrorPage.from(error),
 ) {
     val retry = stringResource(R.string.retry)
+    // Ohne eigenen Satz gilt der des Bereichs: Im Lager steht nichts von «Programm» (Boards U1 bis U5).
+    val area = LocalAreaErrorTexts.current
+    val notFoundText = notFoundText ?: area?.notFound ?: R.string.state_404_text
+    val noAccessText = noAccessText ?: area?.noAccess ?: R.string.state_access_text
     when (page) {
         ErrorPage.OFFLINE -> StatePage(R.drawable.ic_offline, stringResource(R.string.state_offline_title), stringResource(R.string.state_offline_text), modifier, page.tone) {
             PrimaryButton(retry, onRetry, icon = R.drawable.ic_refresh)

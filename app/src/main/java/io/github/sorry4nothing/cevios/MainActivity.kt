@@ -84,6 +84,8 @@ import io.github.sorry4nothing.cevios.ui.LocalModeSwitch
 import io.github.sorry4nothing.cevios.ui.Area
 import io.github.sorry4nothing.cevios.ui.Docks
 import io.github.sorry4nothing.cevios.ui.HeaderButton
+import io.github.sorry4nothing.cevios.ui.AreaErrorTexts
+import io.github.sorry4nothing.cevios.ui.LocalAreaErrorTexts
 import io.github.sorry4nothing.cevios.ui.LocalAreaSubtitle
 import io.github.sorry4nothing.cevios.ui.LocalProfileEntry
 import io.github.sorry4nothing.cevios.ui.LocalReselect
@@ -432,6 +434,8 @@ private fun Root(client: ApiClient, lock: AppLock, prompter: BiometricPrompter, 
 }
 
 /** Der Bildschirm, den `MainContent` zeigt; `depth` bestimmt die Richtung des Übergangs (tiefer: von rechts herein). */
+private val CampErrorTexts = AreaErrorTexts(R.string.state_camp_404_text, R.string.state_camp_forbidden_text)
+
 internal sealed interface Screen {
     val depth: Int
 
@@ -1431,6 +1435,7 @@ private fun MainContent(
                             onOpenDay = { liveDay = it; liveArea = LiveArea.DAY },
                             onOpenTask = { openedTask = it },
                             onOpenShifts = { liveArea = null; planArea = PlanArea.SHIFTS },
+                            onOpenMeeting = if (campPermissions.may("hoecks.lesen_alle")) ({ liveArea = null; openedMeeting = it }) else null,
                             quietRessorts = if (rights.readRessorts) recipientRessorts.orEmpty().filter { it.quiet }.map { it.name } else emptyList(),
                             onOpenRessorts = if (rights.readRessorts) ({ liveArea = null; ressortsOpen = true }) else null,
                             onOpenSearchHit = { hit ->
@@ -1804,10 +1809,12 @@ private fun MainContent(
                 transitionSpec = { screenTransition(initialState.depth, targetState.depth, motion) },
                 label = "bildschirm",
             ) { screen ->
-                if (screen.hasDock()) {
-                    MainScaffold(active = dockActive, onDestination = onDock, unread = chatUnread, destinations = dockList) { screenContent(screen) }
-                } else {
-                    screenContent(screen)
+                CompositionLocalProvider(LocalAreaErrorTexts provides (if (inCampArea) CampErrorTexts else null)) {
+                    if (screen.hasDock()) {
+                        MainScaffold(active = dockActive, onDestination = onDock, unread = chatUnread, destinations = dockList) { screenContent(screen) }
+                    } else {
+                        screenContent(screen)
+                    }
                 }
             }
         }

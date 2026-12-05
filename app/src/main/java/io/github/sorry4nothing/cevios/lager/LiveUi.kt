@@ -53,6 +53,8 @@ class LiveNav(
     val onOpenDay: (String) -> Unit,
     val onOpenTask: (String) -> Unit,
     val onOpenShifts: () -> Unit,
+    /** Öffnet die Traktanden eines Höcks; `null` ohne Recht auf alle Höcks (dann steht die Zeile ohne Weg). */
+    val onOpenMeeting: ((String) -> Unit)? = null,
     val onOpenSearchHit: (SearchDestination) -> Unit,
     /** Die Namen der ruhigen Ressorts für den Hinweis im Zeitplan; leer ohne das Recht, Ressorts zu lesen. */
     val quietRessorts: List<String> = emptyList(),

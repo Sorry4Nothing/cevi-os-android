@@ -376,6 +376,8 @@ data class TodayView(
     @SerialName("wetter") val weather: TodayWeather? = null,
     @SerialName("anwesenheit") val attendance: AttendanceSummary? = null,
     @SerialName("schichten") val shifts: TodayShiftPlan? = null,
+    /** Die Höcks des heutigen Tages (F-38); `null` ohne ein Höck-Recht. Wer nur Team-Höcks liest, bekommt nur Datum, Zeit, Titel und Ort. */
+    @SerialName("hoecks") val meetings: List<MeetingEntry>? = null,
 )
 
 @Serializable

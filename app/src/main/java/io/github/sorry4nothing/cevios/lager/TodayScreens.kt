@@ -36,6 +36,9 @@ import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListRow
 import io.github.sorry4nothing.cevios.ui.ActionSheet
 import io.github.sorry4nothing.cevios.ui.CheckRow
 import io.github.sorry4nothing.cevios.ui.ConfirmDialog
@@ -138,6 +141,21 @@ fun TodayScreen(frame: LiveFrame, nav: LiveNav, taskList: List<CampTask>, tasks:
                             LiveSection(stringResource(R.string.today_important)) {
                                 important.forEach { block ->
                                     CeviCard(description = block.text) { Text(block.text, style = MaterialTheme.typography.bodyLarge) }
+                                }
+                            }
+                        }
+                        view.meetings?.takeIf { it.isNotEmpty() }?.let { meetings ->
+                            LiveSection(stringResource(R.string.today_meetings)) {
+                                ListGroup {
+                                    meetings.forEachIndexed { index, meeting ->
+                                        if (index > 0) ListDivider()
+                                        ListRow(
+                                            R.drawable.ic_calendar, meeting.title,
+                                            subtitle = listOfNotNull(meeting.time?.takeIf { it.isNotBlank() }, meeting.place?.takeIf { it.isNotBlank() }).joinToString(", ").ifBlank { null },
+                                            onClick = nav.onOpenMeeting?.let { open -> { open(meeting.id) } }, clickLabel = stringResource(R.string.meetings_open),
+                                            chevron = nav.onOpenMeeting != null,
+                                        )
+                                    }
                                 }
                             }
                         }

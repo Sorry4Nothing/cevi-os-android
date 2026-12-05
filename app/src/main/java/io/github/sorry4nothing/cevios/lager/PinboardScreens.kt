@@ -293,13 +293,17 @@ fun formatSize(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** Die fünf Reaktionen: Wer reagieren darf, tippt; die eigene ist gewählt. Alle anderen sehen nur die Zahlen als Satz. */
+/** Zwei Reaktionen stehen zur Wahl (Board L16). */
+private val OFFERED_REACTIONS = setOf(Reaction.THUMBS_UP, Reaction.THANKS)
+
+/** Wer reagieren darf, tippt; die eigene ist gewählt. Alle anderen sehen nur die Zahlen als Satz. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReactionRow(post: Post, canReact: Boolean, vm: CommsViewModel) {
     if (canReact) {
         FlowRow(Modifier.pickGroup(stringResource(R.string.group_reaction)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-            Reaction.entries.forEach { reaction ->
+            // Zwei Reaktionen zum Wählen (Board L16); was sonst schon gegeben wurde, bleibt sichtbar.
+            Reaction.entries.filter { it in OFFERED_REACTIONS || post.reactions.count(it) > 0 || post.reactions.own == it.wire }.forEach { reaction ->
                 val count = post.reactions.count(reaction)
                 val label = stringResource(reactionText(reaction))
                 PickPill(if (count > 0) "$label $count" else label, post.reactions.own == reaction.wire, { vm.react(post, reaction) })

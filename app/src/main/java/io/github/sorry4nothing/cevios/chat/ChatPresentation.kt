@@ -18,6 +18,8 @@ data class ChatListSections(val groups: List<Chat>, val withLeaders: List<Chat>,
 }
 
 fun chatListSections(chats: List<Chat>, profile: Profile?): ChatListSections {
+    // Ein Kind hat nie einen Einzelchat (K0): Was die API trotzdem liefern sollte, zeigt die App nicht.
+    if (profile?.isChild == true) return ChatListSections(chats.filter { it.isGroup }, emptyList(), emptyList())
     val direct = chats.filterNot { it.isGroup }
     return ChatListSections(
         groups = chats.filter { it.isGroup },

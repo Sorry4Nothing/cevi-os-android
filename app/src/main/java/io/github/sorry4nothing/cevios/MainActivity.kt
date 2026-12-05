@@ -160,6 +160,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import io.github.sorry4nothing.cevios.auth.AuthApi
+import io.github.sorry4nothing.cevios.auth.ChildProfileLinks
+import io.github.sorry4nothing.cevios.auth.ChildProfileScreen
+import io.github.sorry4nothing.cevios.child.ChildChat
+import io.github.sorry4nothing.cevios.child.ChildInactiveScreen
+import io.github.sorry4nothing.cevios.child.ChildRules
 import io.github.sorry4nothing.cevios.auth.PlayIntegrity
 import io.github.sorry4nothing.cevios.auth.AuthState
 import io.github.sorry4nothing.cevios.auth.AuthViewModel
@@ -428,7 +433,7 @@ private fun Root(client: ApiClient, lock: AppLock, prompter: BiometricPrompter, 
 }
 
 /** Der Bildschirm, den `MainContent` zeigt; `depth` bestimmt die Richtung des Übergangs (tiefer: von rechts herein). */
-private sealed interface Screen {
+internal sealed interface Screen {
     val depth: Int
 
     data object Home : Screen { override val depth = 0 }
@@ -477,6 +482,18 @@ private sealed interface Screen {
 }
 
 /**
+ * Die Seiten, die das Konto eines Kindes öffnen darf (K0): die Reiter, ein Programm, der Gruppenchat (nur wenn er an ist), das Profil
+ * mit Darstellung und die Rechtsseiten. Alles andere gehört dem Kind nicht: Anfragen, Räume, Mitteilungen, Telefon, Lädeli, Lager.
+ */
+internal fun Screen.allowedForChild(chat: ChildChat): Boolean = when (this) {
+    Screen.Home, is Screen.Program, Screen.Profile, Screen.Appearance, is Screen.Info -> true
+    is Screen.Chat -> ChildRules.hasChat(chat)
+    // Die Erklärung vor der Frage des Systems nach Mitteilungen steht nur mit Chat (siehe `LaunchedEffect(account.id)`).
+    Screen.PermissionExplain -> ChildRules.hasChat(chat)
+    else -> false
+}
+
+/**
  * Ob unter dem Bildschirm das Dock steht (Board N0): auf allen Ebenen eines Reiters, auch in Details und Unterseiten. Nicht auf
  * Formularen mit fester Aktionsleiste, im Gespräch, bei Konflikt und Warteschlange, im Höck-Modus, bei Foto, Rechtsseiten und Sperre.
  */
@@ -518,10 +535,13 @@ private fun MainContent(
     val context = LocalContext.current
     val resolver = context.contentResolver
     val appContext = context.applicationContext
-    val programs = viewModel { ProgramsViewModel(programsApi) { WidgetProvider.refreshAll(appContext) } }
-    val chat = viewModel { ChatViewModel(chatApi) }
+    // Das Konto eines Kindes (`teilnehmer` in `GET /ich`) bekommt die eigene Oberfläche (K0): Programme, Anlässe und je nach Einstellung der Chat.
+    val kid = account.child
+    val childChat = kid?.chat ?: ChildChat.OFF
+    val programs = viewModel { ProgramsViewModel(programsApi, child = kid != null) { WidgetProvider.refreshAll(appContext) } }
+    val chat = viewModel { ChatViewModel(chatApi, enabled = kid == null || ChildRules.hasChat(childChat)) }
     val push = viewModel { PushViewModel(pushApi, account) }
-    val camp = viewModel { CampViewModel(campApi) }
+    val camp = viewModel { CampViewModel(campApi, autoLoad = kid == null) }
     val downloads = viewModel { DownloadsViewModel(Downloads.create(appContext), LinkDownloader(Downloads.create(appContext))) }
     val tasks = viewModel { TasksViewModel(tasksApi, camp, TaskPerson(account.id, account.name, account.ceviName), AndroidTaskTexts(appContext)) }
     val meetings = viewModel { MeetingsViewModel(meetingsApi, camp, AndroidCommsTexts(appContext)) }
@@ -548,9 +568,12 @@ private fun MainContent(
     val remembered = remember { navStore.read() }
     // Bereich Lager: `campArea` schaltet das Dock um, `campId` ist das offene Lager (ohne eins zeigt Start die Lagerwahl). Jeder Bereich
     // behält seinen Reiter und seinen Stapel (Board N0): Beim Wechsel zu Programme bleibt `campId` stehen.
-    var campArea by rememberSaveable { mutableStateOf(remembered.area == Area.CAMP) }
-    var campId by rememberSaveable { mutableStateOf(remembered.campId) }
-    var programsTab by rememberSaveable { mutableStateOf(remembered.tab.takeIf { remembered.area == Area.PROGRAMS } ?: Destination.PROGRAMS) }
+    var campArea by rememberSaveable { mutableStateOf(kid == null && remembered.area == Area.CAMP) }
+    var campId by rememberSaveable { mutableStateOf(remembered.campId.takeIf { kid == null }) }
+    var programsTab by rememberSaveable {
+        val tab = remembered.tab.takeIf { remembered.area == Area.PROGRAMS } ?: Destination.PROGRAMS
+        mutableStateOf(if (kid != null) Docks.keep(tab, ChildRules.dock(childChat)) else tab)
+    }
     var campTab by rememberSaveable { mutableStateOf(remembered.tab.takeIf { remembered.area == Area.CAMP } ?: Destination.START) }
     val destination = if (campArea) campTab else programsTab
     fun go(to: Destination) { if (campArea) campTab = to else programsTab = to }
@@ -630,7 +653,8 @@ private fun MainContent(
     LaunchedEffect(account.id) {
         push.registerDevice { PushToken.fetch(context) }
         // Erst erklärt die App, wofür sie Mitteilungen braucht; danach fragt das System (Board PR5, F-14).
-        if (Notifications.shouldExplain(context)) permissionExplainOpen = true
+        // Ein Kind braucht Mitteilungen nur für den Chat.
+        if (Notifications.shouldExplain(context) && (kid == null || ChildRules.hasChat(childChat))) permissionExplainOpen = true
     }
     // Ein Ziel im Lager, das erst gilt, wenn das Lager offen ist: Wechselt es, setzt der Effekt für `campId` zuerst alles zurück.
     var pendingCamp by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -663,6 +687,8 @@ private fun MainContent(
     // Das Tippen auf einen Push oder ein Widget öffnet das Ziel und schliesst, was davor offen war (Board N0, «Einstiege von aussen»).
     LaunchedEffect(pushTarget) {
         val target = pushTarget ?: return@LaunchedEffect
+        // Ein Kind landet nie in einem Bereich, der ihm nicht gehört (K0): Was nicht erlaubt ist, öffnet nichts.
+        if (kid != null && !ChildRules.allows(target, childChat)) { onPushTargetHandled(); return@LaunchedEffect }
         profileOpen = false; notificationsOpen = false; changingPassword = false; phoneOpen = false; viewingRegistrations = false; openedEvent = null
         appearanceOpen = false; lockCalendarOpen = false
         proposalOpen = false; requestsOpen = false; roomRequestOpen = false; shopCartOpen = false; shopOrdersOpen = false; roomDecideOpen = false
@@ -752,7 +778,7 @@ private fun MainContent(
     LaunchedEffect(lockCalendarOpen) { if (lockCalendarOpen) calendarLink.load() }
     // Im Profil: ob die Person Termine vorschlagen darf, und die eigenen Anfragen (für den Zähler und «Meine Anfragen»).
     LaunchedEffect(profileOpen) {
-        if (profileOpen) {
+        if (profileOpen && kid == null) {
             proposals.loadOptions()
             proposals.loadMine()
             rooms.refreshMine()
@@ -762,7 +788,7 @@ private fun MainContent(
     // Der Punkt am Avatar: offene Raumanfragen, über die diese Person entscheidet (nur wer zuständig ist, fragt).
     LaunchedEffect(account.decidesRoomRequests, campArea) { if (account.decidesRoomRequests) roomDecisions.check() }
     // Das Dock braucht früh zu wissen, ob es Artikel im Lädeli gibt (`GET /laden`): Der Reiter fehlt ohne Artikel.
-    LaunchedEffect(Unit) { shop.refresh() }
+    LaunchedEffect(Unit) { if (kid == null) shop.refresh() }
     // «Wer kommt?»: Die Seite lädt mit Skelett; im Detail lesen die Zahlen unter dem Knopf still, nur wenn die Person die Anmeldungen sehen darf.
     val openedProgramDetail = (programs.detail.collectAsState().value as? ApiResult.Ok)?.value?.takeIf { it.id == openedProgram }
     val mayOpenRegistrations = openedProgramDetail?.let { RegistrationsRules.maySee(it, (programs.profile.collectAsState().value as? ApiResult.Ok)?.value) } == true
@@ -808,7 +834,7 @@ private fun MainContent(
         }
     }
     // Die Lagerliste und die Zähler lesen still neu, wenn der Bereich wechselt.
-    LaunchedEffect(campArea) { camp.refreshCamps() }
+    LaunchedEffect(campArea) { if (kid == null) camp.refreshCamps() }
     // Ein Ziel von aussen gilt erst, wenn das Lager offen ist und seine Seiten zurückgesetzt sind (der Effekt für `campId` steht davor).
     LaunchedEffect(pendingCamp, campId) { pendingCamp?.let { it(); pendingCamp = null } }
     // Die Liste der heruntergeladenen Dateien gehört zum offenen Lager. Gibt es ein Lager nicht mehr offen (aus der Liste verschwunden,
@@ -817,7 +843,7 @@ private fun MainContent(
     val campList by camp.camps.collectAsState()
     LaunchedEffect(campList) { (campList as? ApiResult.Ok)?.let { list -> downloads.retainOnly(list.value.filterNot { it.readOnly }.map { it.id }.toSet()) } }
     // Kaltstart im Lager (Board N0): Gibt es das Lager nicht mehr oder ist es nicht mehr aktiv, geht die App zu Programme.
-    var verifyRestore by remember { mutableStateOf(remembered.area == Area.CAMP) }
+    var verifyRestore by remember { mutableStateOf(kid == null && remembered.area == Area.CAMP) }
     LaunchedEffect(campList, verifyRestore) {
         val list = (campList as? ApiResult.Ok)?.value ?: return@LaunchedEffect
         if (!verifyRestore) return@LaunchedEffect
@@ -835,8 +861,8 @@ private fun MainContent(
     // (`GET /chats/ungelesen`, kein Inhalt), auf dem Chat-Reiter die Liste, die dort ohnehin steht. Im Takt fragt nur die sichtbare Liste.
     LaunchedEffect(destination, openedChat, phoneOpen, campChatOpen) {
         // Der Punkt an der Pille veraltet sonst auf den anderen Reitern: einmal still neu bei jedem Wechsel, ohne eigenen Takt.
-        launch { camp.refreshNews() }
-        if (openedChat == null && !phoneOpen) {
+        if (kid == null) launch { camp.refreshNews() }
+        if (openedChat == null && !phoneOpen && (kid == null || ChildRules.hasChat(childChat))) {
             val listOpen = destination == Destination.CHAT || campChatOpen
             if (!listOpen) chat.refreshUnread() else chat.loadList(silent = true)
             if (listOpen) {
@@ -923,7 +949,7 @@ private fun MainContent(
         }
         // Die Pille nennt nur den Bereich; der Name des Lagers steht als Untertitel (`areaSubtitle`). Der Punkt: Neues im anderen Bereich.
         // Im Bereich Lager steht die Pille auch ohne Lager in der Liste (Zugriff verloren): Sonst gäbe es keinen Weg zurück zu Programme.
-        val modeSwitch = if (camps.isEmpty() && !campArea) null else {
+        val modeSwitch = if (kid != null || (camps.isEmpty() && !campArea)) null else {
             val programsWord = stringResource(R.string.mode_area_programs)
             val campWord = stringResource(R.string.mode_area_camp)
             if (campArea) {
@@ -935,7 +961,8 @@ private fun MainContent(
         val areaSubtitle = if (campArea) openedCamp?.title else null
         val toDecide = (roomDecisions.open.collectAsState().value as? ApiResult.Ok)?.value?.requests?.size ?: 0
         // Der Punkt am Avatar: Neues bei «Raumanfragen entscheiden». «Antwort neu» bei «Meine Anfragen» kennt die API nicht (kein «gesehen»).
-        val profileEntry = ProfileEntry(account.name, account.imageUrl, news = toDecide > 0) { profileOpen = true }
+        // Ein Kind hat kein Profilbild und keine Anfragen: Der Avatar zeigt den Anfangsbuchstaben, ohne Punkt.
+        val profileEntry = ProfileEntry(account.name, account.imageUrl.takeIf { kid == null }, news = toDecide > 0 && kid == null) { profileOpen = true }
         // Ein Ziel aus einer Benachrichtigung, «Neu für dich» oder einem Push: derselbe Weg überall.
         val openTarget: (CampTarget) -> Unit = { goal ->
             when (goal) {
@@ -951,7 +978,7 @@ private fun MainContent(
         }
         val infoPage = info.stack.collectAsState().value.lastOrNull()
         val inCampArea = campArea && campId != null
-        val target = when {
+        val wanted = when {
             permissionExplainOpen -> Screen.PermissionExplain
             cropping != null -> Screen.CropImage(cropping)
             infoPage != null -> Screen.Info(infoPage)
@@ -993,6 +1020,8 @@ private fun MainContent(
             campArea && campChatOpen -> Screen.CampChat
             else -> Screen.Home
         }
+        // Ein Kind sieht nur die Seiten, die ihm gehören (K0); alles andere führt zurück auf den Reiter.
+        val target = if (kid != null && !wanted.allowedForChild(childChat)) Screen.Home else wanted
         // Wer vom Reiter zurückkommt, hat keine Seite aus «Mehr» mehr offen.
         val atHome = target == Screen.Home
         LaunchedEffect(atHome) { if (atHome) moreActive = false }
@@ -1013,7 +1042,7 @@ private fun MainContent(
         val motion = rememberMotionEnabled()
         // Der Punkt am Reiter «Anlässe»: Er liest die Liste der Programme mit, es gibt keine eigene Anfrage.
         val eventsOpen = openEventCount(programs.list.collectAsState().value)
-        val eventsMark = if (eventsOpen > 0) DockMark(null, pluralStringResource(R.plurals.events_open_mark, eventsOpen, eventsOpen)) else null
+        val eventsMark = if (kid == null && eventsOpen > 0) DockMark(null, pluralStringResource(R.plurals.events_open_mark, eventsOpen, eventsOpen)) else null
         // Der Punkt an «Mehr»: Es gibt Neues im Lager (ungelesene Benachrichtigungen). Am Reiter «Lädeli» steht keine Marke: Die Zahl im
         // Warenkorb steht als Wort im Knopf (Board LA1), die rote Zahl bedeutet nur «ungelesen».
         val moreNews = if (campArea && campId != null && (campUnread[campId] ?: 0) > 0) DockMark(null, stringResource(R.string.dock_more_news)) else null
@@ -1024,7 +1053,7 @@ private fun MainContent(
         val shopView = (shop.view.collectAsState().value as? ApiResult.Ok)?.value
         val hasShop = shopView?.items?.isNotEmpty() ?: true
         val hasPlan = PlanOverviewRules.showTab(openedCamp != null, campPermissions)
-        val dockList = Docks.of(if (campArea) Area.CAMP else Area.PROGRAMS, hasShop, hasPlan)
+        val dockList = if (kid != null) ChildRules.dock(childChat) else Docks.of(if (campArea) Area.CAMP else Area.PROGRAMS, hasShop, hasPlan)
         LaunchedEffect(dockList) { if (destination !in dockList) go(Docks.keep(destination, dockList)) }
         // Aktiv ist der Reiter; mit einer Seite aus «Mehr» ist es «Mehr»; in der Lagerwahl wirkt nichts ausser «Mehr», darum ist nichts aktiv.
         val dockActive = when {
@@ -1269,6 +1298,8 @@ private fun MainContent(
                             onBack = { openedProgram = null },
                             onRetry = { programs.loadDetail(programId) },
                             calendarFile = programs::calendarFile,
+                            child = kid != null,
+                            backLabel = if (destination == Destination.EVENTS) stringResource(R.string.back_to_place, stringResource(R.string.tab_events)) else null,
                         )
                     }
                 }
@@ -1565,6 +1596,7 @@ private fun MainContent(
                         ) { tab ->
                             // Der Reiter behält seine Scroll-Position, auch wenn er zwischendurch aus der Komposition fällt.
                             tabState.SaveableStateProvider(tab.name) {
+                                if (kid != null && !kid.active) { ChildInactiveScreen(stringResource(tab.text)); return@SaveableStateProvider }
                                 when (tab) {
                                     Destination.PROGRAMS -> ProgramListScreen(
                                         programs.list.collectAsState().value,
@@ -1573,15 +1605,18 @@ private fun MainContent(
                                         onOpen = { openedProgram = it },
                                         onRetry = programs::loadList,
                                         onRefresh = programs::refreshList,
+                                        child = kid != null,
                                     )
                                     // Die Anlässe lesen die Liste der Programme (eine Anfrage für beide Reiter).
                                     Destination.EVENTS -> EventsScreen(
                                         programs.list.collectAsState().value,
                                         programs.refreshing.collectAsState().value,
                                         programs.staleSince.collectAsState().value,
-                                        onOpen = { openedEvent = it; eventFromProgram = false },
+                                        // Im Konto eines Kindes öffnet die Karte das Programm (`it` ist dessen ID), nie die Anmeldung.
+                                        onOpen = { if (kid != null) openedProgram = it else { openedEvent = it; eventFromProgram = false } },
                                         onRetry = programs::loadList,
                                         onRefresh = programs::refreshList,
+                                        child = kid != null,
                                     )
                                     // Das Lädeli darf jede angemeldete Person lesen und bestellen (Vertrag `holeLaden`, `bestelleImLaden`).
                                     Destination.SHOP -> ShopScreen(
@@ -1619,7 +1654,23 @@ private fun MainContent(
                         }
                     }
                 }
-                Screen.Profile -> {
+                Screen.Profile -> if (kid != null) {
+                    val leave = { profileOpen = false }
+                    BackHandler(onBack = leave)
+                    ChildProfileScreen(
+                        profile = account,
+                        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_place, stringResource(destination.text)), leave),
+                        form = form,
+                        links = ChildProfileLinks(
+                            appearance = AppearanceStore(appContext).read(),
+                            onOpenAppearance = { appearanceOpen = true },
+                            onOpenPrivacy = { info.open(InfoPage.PRIVACY) },
+                            onOpenSupport = { info.open(InfoPage.SUPPORT) },
+                            onSignOut = auth::signOut,
+                            version = BuildConfig.VERSION_NAME,
+                        ),
+                    )
+                } else {
                     val leave = { profileOpen = false }
                     BackHandler(onBack = leave)
                     // Das Profil des Chats ist neuer, sobald die Nummer gespeichert ist; bis dahin gilt das der Anmeldung.

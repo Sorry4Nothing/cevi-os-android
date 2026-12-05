@@ -69,6 +69,20 @@ fun eventSections(programs: List<Program>, now: ZonedDateTime = ZonedDateTime.no
     )
 }
 
+/** Die Anlässe im Konto eines Kindes (Board T1-K): wo es angemeldet ist, und alles Übrige als «Bald». Nur Stand, das Kind meldet nichts an. */
+data class ChildEventSections(val registered: List<EventEntry>, val soon: List<EventEntry>) {
+    val isEmpty get() = registered.isEmpty() && soon.isEmpty()
+}
+
+fun childEventSections(programs: List<Program>, now: ZonedDateTime = ZonedDateTime.now(SWISS_ZONE)): ChildEventSections {
+    val shown = programs.mapNotNull { program -> program.event?.let { EventEntry(program, it) } }
+        .filter { it.program.notOver(now) && (it.event.registered || !it.program.cancelled) }
+    return ChildEventSections(shown.filter { it.event.registered }, shown.filterNot { it.event.registered })
+}
+
+/** Das Etikett im Konto eines Kindes: ohne Zahlen von Kindern, es ist ein einziges Kind (dieses). */
+fun childEventChip(event: ProgramEvent): EventChip = eventChip(event.copy(registrations = null, participantCount = null))
+
 /** Welcher Satz im Etikett einer Anlass-Karte steht. */
 enum class EventChipText { REGISTERED, ALL_REGISTERED, PARTLY, NOT_REGISTERED, NOT_YET_FROM, NOT_YET, CLOSED }
 

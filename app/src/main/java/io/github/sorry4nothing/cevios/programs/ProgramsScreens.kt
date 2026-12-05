@@ -94,6 +94,8 @@ fun ProgramListScreen(
     onOpen: (String) -> Unit,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
+    /** Konto eines Kindes (P1-K): ohne Filter, der Chip nennt die Antwort der Eltern für das Kind selbst. */
+    child: Boolean = false,
 ) {
     val refreshLabel = stringResource(R.string.refresh)
     // Das Herunterziehen erreichen nicht alle; für TalkBack und Schalterzugriff gibt es dieselbe Aktion als Menüeintrag.
@@ -112,7 +114,7 @@ fun ProgramListScreen(
                         if (staleSince != null) {
                             StandBar(stringResource(R.string.stand_offline_at, standTime(staleSince)), R.drawable.ic_cloud_off, Modifier.padding(horizontal = Spacing.s5))
                         }
-                        PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.weight(1f)) { ProgramTimeline(state.value.programs, onOpen) }
+                        PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.weight(1f)) { ProgramTimeline(state.value.programs, onOpen, child) }
                     }
                 }
         }
@@ -122,7 +124,7 @@ fun ProgramListScreen(
 /** Filter und Zeitleiste: links das Datum an einer Linie, rechts die Programme dieses Tages als Karten; vor jedem neuen Monat steht seine Überschrift. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProgramTimeline(all: List<Program>, onOpen: (String) -> Unit) {
+private fun ProgramTimeline(all: List<Program>, onOpen: (String) -> Unit, child: Boolean) {
     val today = remember { LocalDate.now() }
     val listState = rememberLazyListState()
     ReselectToTop(listState)
@@ -131,7 +133,7 @@ private fun ProgramTimeline(all: List<Program>, onOpen: (String) -> Unit) {
     val shown = filterPrograms(all, chosen, groups)
     val days = groupByDay(shown)
     LazyColumn(state = listState, contentPadding = PaddingValues(start = Spacing.s5, end = Spacing.s5, bottom = Spacing.s4)) {
-        if (showsFilter(groups)) {
+        if (showsFilter(groups) && !child) {
             item(key = "filter") {
                 val label = stringResource(R.string.programs_filter)
                 FlowRow(
@@ -153,7 +155,7 @@ private fun ProgramTimeline(all: List<Program>, onOpen: (String) -> Unit) {
                 spokenDate = date?.let { "${weekdayLong(it)}, ${dayAndMonth(it)}" },
                 isLast = index == days.lastIndex,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s3)) { day.programs.forEach { ProgramCard(it, onOpen) } }
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s3)) { day.programs.forEach { ProgramCard(it, onOpen, child) } }
             }
         }
     }
@@ -174,9 +176,9 @@ internal fun answerText(answer: Answer): String = when (answer.text) {
 /** Zeit, Titel, Ort; darunter höchstens zwei Etiketten (Gruppe und Antwort). TalkBack liest die Karte als einen Satz. Namen der Kinder stehen nie darauf. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProgramCard(program: Program, onOpen: (String) -> Unit) {
+private fun ProgramCard(program: Program, onOpen: (String) -> Unit, child: Boolean = false) {
     val time = listTime(program)
-    val chips = cardChips(program)
+    val chips = cardChips(program, child)
     val chipTexts = chips.map { chip ->
         when (chip) {
             is CardChip.Group -> chip.chip.name
@@ -246,8 +248,12 @@ fun ProgramDetailScreen(
     onRetry: () -> Unit,
     /** Die Kalenderdatei des Termins vom Server (`GET /termine/{id}.ics`); `null`, wenn es sie nicht gibt: Dann trägt die App über den Kalender des Geräts ein. */
     calendarFile: suspend (String) -> ByteArray? = { null },
+    /** Konto eines Kindes (P2-K): keine Zusage-Pillen, ein Satz zur Antwort der Eltern; kein Kontakt, kein Anlass, keine Leitungsansicht. */
+    child: Boolean = false,
+    /** Wohin Zurück führt, wenn nicht zu «Programme» (zum Beispiel «Anlässe»). */
+    backLabel: String? = null,
 ) {
-    val back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_programs), onBack)
+    val back = HeaderButton(R.drawable.ic_back, backLabel ?: stringResource(R.string.back_to_programs), onBack)
     Column(Modifier.fillMaxSize()) {
         when (state) {
             null -> {
@@ -264,7 +270,8 @@ fun ProgramDetailScreen(
                     ErrorState(state.error, onRetry, onToPrograms = onBack)
                 }
             }
-            is ApiResult.Ok -> ProgramContent(state.value, rsvp, canSeeRegistrations, summary, contacts, account, back, onChild, onLeader, onDismissRsvpError, onRegistrations, onEvent, calendarFile)
+            is ApiResult.Ok ->
+                if (child) ChildProgramContent(state.value, back) else ProgramContent(state.value, rsvp, canSeeRegistrations, summary, contacts, account, back, onChild, onLeader, onDismissRsvpError, onRegistrations, onEvent, calendarFile)
         }
     }
 }
@@ -305,6 +312,47 @@ private fun ProgramContent(
             program.event?.let { EventCard(it, program.cancelled, onEvent) }
             ContactSection(contacts)
             LeaderSection(canSeeRegistrations, summary, onRegistrations)
+            Box(Modifier.height(Spacing.s4))
+        }
+    }
+}
+
+/**
+ * P2-K: das Programm im Konto eines Kindes. Eine Karte sagt «Du kommst» und wer es ändern kann (die Eltern); es gibt keine Pillen zum
+ * Antworten, keinen Kontakt mit Telefonnummer, keinen Kalenderknopf, keinen Anlass und nichts für Leitende.
+ */
+@Composable
+private fun ChildProgramContent(program: Program, back: HeaderButton) {
+    val date = program.startDay()?.let { "${weekdayLong(it)}, ${dayAndMonth(it)}" }
+    val subtitle = listOfNotNull(date, detailTime(program)).joinToString(", ").ifEmpty { null }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Header(
+            title = program.title,
+            subtitle = subtitle,
+            groups = groupChips(program).takeUnless { program.cancelled }.orEmpty(),
+            back = back,
+            titleStyle = MaterialTheme.typography.headlineSmall,
+            focusOnTitle = true,
+        )
+        Column(Modifier.padding(horizontal = Spacing.s5), verticalArrangement = Arrangement.spacedBy(Spacing.s3)) {
+            ProgramStatus(program)
+            val answer = childAnswer(program)
+            if (answer != null) {
+                val title = answerText(answer)
+                val note = stringResource(
+                    when (answer.text) {
+                        AnswerText.OWN_YES -> R.string.child_rsvp_yes
+                        AnswerText.OWN_NO -> R.string.child_rsvp_no
+                        else -> R.string.child_rsvp_open
+                    },
+                )
+                CeviCard(description = "$title. $note") {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Tiles(program, child = true)
+            Facts(program, child = true)
             Box(Modifier.height(Spacing.s4))
         }
     }
@@ -490,7 +538,7 @@ private fun LeaderSection(canSeeRegistrations: Boolean, summary: RegistrationSum
 
 /** Zwei Kacheln, die Eltern am häufigsten suchen: wann und wo man sich trifft, wann und wo es endet. */
 @Composable
-private fun Tiles(program: Program) {
+private fun Tiles(program: Program, child: Boolean = false) {
     val closing = program.closingTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
     val meeting = parseMeetingPoint(program.meetingPoint)
     // Nennt die Webseite eine Zeit, gilt sie; sonst der Beginn aus dem Kalender.
@@ -500,7 +548,8 @@ private fun Tiles(program: Program) {
         null -> null
     }
     val meetingPoint = meeting.place
-    val closingLocation = program.closingLocation?.takeIf { it.isNotBlank() }
+    // Im Konto eines Kindes steht bei einem Schluss ohne eigenen Ort «Gleicher Ort» (P2-K).
+    val closingLocation = program.closingLocation?.takeIf { it.isNotBlank() } ?: if (child && closing != null) stringResource(R.string.child_same_place) else null
     Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
         if (meetingTime != null || meetingPoint != null) {
             Tile(stringResource(R.string.section_meeting_point), meetingTime, meetingPoint, Modifier.weight(1f).fillMaxHeight())
@@ -522,9 +571,11 @@ private fun Tile(label: String, time: String?, location: String?, modifier: Modi
 
 /** Ort und Mitnehmen, je mit Symbol. Felder ohne Inhalt fallen weg. */
 @Composable
-private fun Facts(program: Program) {
+private fun Facts(program: Program, child: Boolean = false) {
+    // Im Konto eines Kindes steht der Ort schon im Treffpunkt (P2-K).
+    val place = program.calendarLocation.takeUnless { child && parseMeetingPoint(program.meetingPoint).place != null }
     val rows = listOf(
-        Triple(R.drawable.ic_location, R.string.fact_location, program.calendarLocation),
+        Triple(R.drawable.ic_location, R.string.fact_location, place),
         Triple(R.drawable.ic_bring_along, R.string.section_bring_along, program.bringAlong?.takeIf { it.isNotBlank() }),
     ).filter { it.third != null }
     if (rows.isEmpty()) return

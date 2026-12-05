@@ -1,5 +1,6 @@
 package io.github.sorry4nothing.cevios.chat
 
+import io.github.sorry4nothing.cevios.child.ChildAccount
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -54,7 +55,12 @@ data class Profile(
     @SerialName("pushRaumEntscheid") val pushRoomDecision: Boolean = true,
     /** Cevi-Name (Spitzname); `null` oder leer ohne Angabe. */
     val ceviName: String? = null,
+    /** Nur beim eigenen Konto eines Kindes (`teilnehmer`); fehlt für alle anderen. Dann gilt die Oberfläche für Kinder (K0). */
+    @SerialName("teilnehmer") val child: ChildAccount? = null,
 ) {
+    /** Das Konto gehört einem Kind: Es sieht Programme, Anlässe und je nach Einstellung den Gruppenchat, nie mehr. */
+    val isChild get() = child != null
+
     /** Sieht, was die Abteilungsleitung sieht: Abteilungsleitung oder Entwickler. */
     val seesAll get() = departmentLead || developer
 
@@ -92,7 +98,8 @@ object ChatRules {
      * dort, und in der eigenen Stufenleitung-Stufe nimmt man nur als Stufenleitung teil.
      */
     fun ageGroupsForDirectChat(profile: Profile?, chats: List<Chat>): List<ProfileAgeGroup> {
-        if (profile == null) return emptyList()
+        // Ein Kind hat nie einen Einzelchat.
+        if (profile == null || profile.isChild) return emptyList()
         return profile.ageGroups.filter { ageGroup ->
             profile.children.any { it.ageGroupId == ageGroup.id } &&
                 !profile.isGroupLeader(ageGroup.id) &&

@@ -97,6 +97,7 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.pressedOverlay
 import io.github.sorry4nothing.cevios.ui.scaledWithFont
 import io.github.sorry4nothing.cevios.ui.standTime
+import io.github.sorry4nothing.cevios.child.ChildRules
 import io.github.sorry4nothing.cevios.ui.theme.Pill
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
@@ -140,7 +141,7 @@ fun ChatListScreen(
                     if (sections.isEmpty && startable.isEmpty()) {
                         ChatListEmpty(profile, onRetry)
                     } else {
-                        ChatSections(sections, startable, profile, action.running, onOpen, onDirectChat, Modifier.weight(1f))
+                        ChatSections(sections, startable, profile, action.running, onOpen, onDirectChat, Modifier.weight(1f), child = profile?.isChild == true)
                     }
                 }
             }
@@ -151,7 +152,8 @@ fun ChatListScreen(
 /** Leer: Eltern lesen, was hier hinkommt; wer keine Kinder hat, hört das allgemeine «Du bist in keinem Chat». */
 @Composable
 private fun ChatListEmpty(profile: Profile?, onRetry: () -> Unit) {
-    val parent = profile?.children?.isNotEmpty() == true
+    // Im Konto eines Kindes gibt es nur den Gruppenchat; die Sätze für Eltern gelten dort nicht.
+    val parent = profile?.children?.isNotEmpty() == true && !profile.isChild
     EmptyState(
         R.drawable.ic_chat,
         stringResource(if (parent) R.string.chat_empty_parent_title else R.string.chat_empty),
@@ -171,6 +173,7 @@ private fun ChatSections(
     onOpen: (String) -> Unit,
     onDirectChat: (ageGroupId: String) -> Unit,
     modifier: Modifier = Modifier,
+    child: Boolean = false,
 ) {
     // Welche Stufe gerade einen Einzelchat startet: nur dieser Knopf zeigt den Ladekreis, die anderen sind gesperrt.
     var starting by remember { mutableStateOf<String?>(null) }
@@ -183,7 +186,7 @@ private fun ChatSections(
         verticalArrangement = Arrangement.spacedBy(Spacing.s3),
     ) {
         if (sections.groups.isNotEmpty()) {
-            item(key = "title-groups") { SectionTitle(R.string.chat_section_groups) }
+            item(key = "title-groups") { SectionTitle(if (child) R.string.child_chat_section else R.string.chat_section_groups) }
             item(key = "groups") { ChatGroupList(sections.groups, profile, onOpen) }
         }
         if (sections.withParents.isNotEmpty()) {
@@ -384,7 +387,23 @@ fun ChatConversationScreen(
                 SendNotice(send, onReloadHistory, onDismissSend)
             }
         }
-        MessageInput(send, draft, onDraft, onSend)
+        // «lesen» im Konto eines Kindes (CH6): statt des Eingabefelds ein Satz.
+        if (profile?.child?.chat?.let { !ChildRules.mayWrite(it) } == true) ReadOnlyNote() else MessageInput(send, draft, onDraft, onSend)
+    }
+}
+
+/** CH6: Das Konto darf im Chat nur mitlesen; der Satz steht dort, wo sonst das Eingabefeld ist. */
+@Composable
+private fun ReadOnlyNote() {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().background(scheme.surfaceContainer)) {
+        HorizontalDivider(color = scheme.outlineVariant)
+        Text(
+            stringResource(R.string.child_chat_read_only),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Spacing.s5, vertical = Spacing.s4),
+        )
     }
 }
 

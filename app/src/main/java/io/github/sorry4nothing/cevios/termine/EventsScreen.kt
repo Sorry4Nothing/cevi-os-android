@@ -50,6 +50,8 @@ fun EventsScreen(
     onOpen: (String) -> Unit,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
+    /** Konto eines Kindes (T1-K): nur Stand; ein Tipp öffnet das Programm (`onOpen` bekommt dessen ID), nie die Anmeldung. */
+    child: Boolean = false,
 ) {
     val refreshLabel = stringResource(R.string.refresh)
     // Das Herunterziehen erreichen nicht alle; für TalkBack und Schalterzugriff gibt es dieselbe Aktion als Menüeintrag.
@@ -60,7 +62,8 @@ fun EventsScreen(
             is ApiResult.Failure -> ErrorState(state.error, onRetry)
             is ApiResult.Ok -> {
                 val sections = eventSections(state.value.programs)
-                if (sections.isEmpty) {
+                val childSections = if (child) childEventSections(state.value.programs) else null
+                if (if (childSections != null) childSections.isEmpty else sections.isEmpty) {
                     StatePage(R.drawable.ic_calendar_plus, stringResource(R.string.events_empty_title), stringResource(R.string.events_empty_text)) {
                         OutlinedPillButton(refreshLabel, onRefresh)
                     }
@@ -69,7 +72,7 @@ fun EventsScreen(
                         if (staleSince != null) {
                             StandBar(stringResource(R.string.stand_offline_at, standTime(staleSince)), R.drawable.ic_cloud_off, Modifier.padding(horizontal = Spacing.s5))
                         }
-                        PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.weight(1f)) { EventList(sections, onOpen) }
+                        PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.weight(1f)) { if (childSections != null) ChildEventList(childSections, onOpen) else EventList(sections, onOpen) }
                     }
                 }
             }
@@ -95,6 +98,29 @@ private fun EventList(sections: EventSections, onOpen: (String) -> Unit) {
     }
 }
 
+/** T1-K: ein Satz zum Anmelden, dann «Du bist angemeldet» und «Bald». */
+@Composable
+private fun ChildEventList(sections: ChildEventSections, onOpenProgram: (String) -> Unit) {
+    val listState = rememberLazyListState()
+    ReselectToTop(listState)
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(start = Spacing.s5, end = Spacing.s5, bottom = Spacing.s4),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s3),
+    ) {
+        item(key = "intro") { Text(stringResource(R.string.child_events_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        childSection(R.string.child_events_section_registered, sections.registered, onOpenProgram)
+        childSection(R.string.child_events_section_soon, sections.soon, onOpenProgram)
+    }
+}
+
+private fun LazyListScope.childSection(title: Int, entries: List<EventEntry>, onOpenProgram: (String) -> Unit) {
+    if (entries.isEmpty()) return
+    item(key = "section-$title") { SectionTitle(title, Modifier.padding(top = Spacing.s2)) }
+    items(entries, key = { "$title-${it.program.id}" }) { EventCard(it, onOpen = { _ -> onOpenProgram(it.program.id) }, child = true) }
+}
+
 private fun LazyListScope.section(title: Int, entries: List<EventEntry>, onOpen: (String) -> Unit) {
     if (entries.isEmpty()) return
     item(key = "section-$title") { SectionTitle(title, Modifier.padding(top = Spacing.s2)) }
@@ -116,17 +142,18 @@ internal fun eventChipText(chip: EventChip): String = when (chip.text) {
 /** Titel, Zeit, Ort, ein Etikett zum Stand der Anmeldung und der Anmeldeschluss. TalkBack liest die Karte als einen Satz. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EventCard(entry: EventEntry, onOpen: (String) -> Unit) {
+private fun EventCard(entry: EventEntry, onOpen: (String) -> Unit, child: Boolean = false) {
     val program = entry.program
     val event = entry.event
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val whenText = eventWhen(program, stringResource(R.string.word_until))
-    val chip = eventChip(event)
+    val chip = if (child) childEventChip(event) else eventChip(event)
     val chipText = eventChipText(chip)
     val cancelled = stringResource(R.string.status_cancelled)
-    val deadline = event.deadline?.takeIf { event.open || event.status == "noch_nicht_offen" }?.let { stringResource(R.string.event_deadline_short, eventDeadlineShort(it)) }
+    // Das Kind meldet nichts an: Der Anmeldeschluss ist Sache der Eltern.
+    val deadline = event.deadline?.takeIf { !child && (event.open || event.status == "noch_nicht_offen") }?.let { stringResource(R.string.event_deadline_short, eventDeadlineShort(it)) }
     val spoken = listOfNotNull(program.title, whenText.ifEmpty { null }, program.location, chipText, if (program.cancelled) cancelled else null, deadline).joinToString(", ")
-    CeviCard(description = spoken, onClick = { onOpen(event.id) }, onClickLabel = stringResource(R.string.events_open)) {
+    CeviCard(description = spoken, onClick = { onOpen(event.id) }, onClickLabel = stringResource(if (child) R.string.program_open else R.string.events_open)) {
         Text(program.title, style = MaterialTheme.typography.titleMedium)
         if (whenText.isNotEmpty()) Text(whenText, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = muted)
         program.location?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }

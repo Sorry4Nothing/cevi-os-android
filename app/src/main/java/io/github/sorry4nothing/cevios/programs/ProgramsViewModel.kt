@@ -36,7 +36,12 @@ const val LEADER_KEY = "leitung"
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
 
 /** `null` heisst: wird geladen. Die Daten bleiben nur im Arbeitsspeicher. */
-class ProgramsViewModel(private val api: ProgramsApi, private val onAnswered: () -> Unit = {}) : ViewModel() {
+class ProgramsViewModel(
+    private val api: ProgramsApi,
+    /** Das Konto eines Kindes sieht keine Kontakte (P2-K): Es fragt auch nicht danach. */
+    private val child: Boolean = false,
+    private val onAnswered: () -> Unit = {},
+) : ViewModel() {
     private val _list = MutableStateFlow<ApiResult<ProgramList>?>(null)
     val list: StateFlow<ApiResult<ProgramList>?> = _list.asStateFlow()
 
@@ -127,7 +132,7 @@ class ProgramsViewModel(private val api: ProgramsApi, private val onAnswered: ()
         val id = openedId ?: return
         viewModelScope.launch(Background()) {
             val program = api.read(id)
-            val contacts = api.contacts(id)
+            val contacts = if (child) null else api.contacts(id)
             if (openedId != id || _rsvp.value.running) return@launch
             if (program is ApiResult.Ok) _detail.value = program
             if (contacts is ApiResult.Ok) _contacts.value = contacts
@@ -151,6 +156,7 @@ class ProgramsViewModel(private val api: ProgramsApi, private val onAnswered: ()
         _contacts.value = null
         detailJob = viewModelScope.launch { _detail.value = api.read(id) }
         // Die Kontakte stören das Programm nicht: Ein Fehler dort zeigt nur keinen Abschnitt.
+        if (child) return
         viewModelScope.launch {
             val result = api.contacts(id)
             if (openedId == id) _contacts.value = result

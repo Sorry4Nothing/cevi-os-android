@@ -27,6 +27,8 @@ import kotlinx.serialization.json.JsonObject
 class CampViewModel(
     private val api: CampApi,
     private val store: QueueStore = MemoryQueueStore(),
+    /** Das Konto eines Kindes hat kein Lager: Es fragt auch nicht danach (K0). */
+    autoLoad: Boolean = true,
 ) : ViewModel() {
     private val _camps = MutableStateFlow<ApiResult<List<Camp>>?>(null)
     val camps: StateFlow<ApiResult<List<Camp>>?> = _camps.asStateFlow()
@@ -70,7 +72,7 @@ class CampViewModel(
     private val rightsReads = RightsReads()
 
     init {
-        loadCamps()
+        if (autoLoad) loadCamps()
     }
 
     fun loadCamps() {

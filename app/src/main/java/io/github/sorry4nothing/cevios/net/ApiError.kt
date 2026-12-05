@@ -41,6 +41,9 @@ enum class ApiError(@StringRes val text: Int) {
     /** 404 beim Einzelchat: Der Server sagt nicht, ob die Stufe, das Elternteil oder das Recht fehlt. */
     DIRECT_CHAT_UNAVAILABLE(R.string.error_direct_chat_unavailable),
 
+    /** 403 `KIND_CHAT_NUR_LESEN`: Das Konto eines Kindes darf im Gruppenchat nur mitlesen (Einstellung der Abteilung). */
+    CHILD_CHAT_READ_ONLY(R.string.child_chat_read_only),
+
     /** 429 beim Senden einer Nachricht: höchstens 20 pro Minute. */
     MESSAGE_TOO_FAST(R.string.error_message_too_fast),
 
@@ -62,7 +65,11 @@ enum class ApiError(@StringRes val text: Int) {
         /** `code` ist der Fehlercode des Servers (bei 409 und 400); er unterscheidet dort die Fälle. */
         fun from(status: Int, code: String? = null): ApiError = when (status) {
             401 -> if (code in APP_PROOF_CODES) APP_PROOF_INVALID else NOT_SIGNED_IN
-            403 -> if (code in SECOND_FACTOR_CODES) SECOND_FACTOR_MISSING else FORBIDDEN
+            403 -> when {
+                code in SECOND_FACTOR_CODES -> SECOND_FACTOR_MISSING
+                code == "KIND_CHAT_NUR_LESEN" -> CHILD_CHAT_READ_ONLY
+                else -> FORBIDDEN
+            }
             404 -> NOT_FOUND
             409 -> when (code) {
                 "PROGRAMM_BEGONNEN" -> PROGRAM_STARTED

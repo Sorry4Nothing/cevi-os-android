@@ -34,7 +34,12 @@ data class ActionState(val running: Boolean = false, val error: ApiError? = null
 fun isUnsure(error: ApiError): Boolean = error == ApiError.NETWORK || error == ApiError.UNKNOWN
 
 /** `null` heisst: wird geladen. Nachrichten und Namen bleiben nur im Arbeitsspeicher. */
-class ChatViewModel(private val api: ChatApi, private val clock: () -> Long = System::currentTimeMillis) : ViewModel() {
+class ChatViewModel(
+    private val api: ChatApi,
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Falsch im Konto eines Kindes mit Chat «aus»: Es fragt dann nichts beim Chat an (K0). */
+    enabled: Boolean = true,
+) : ViewModel() {
     private val _list = MutableStateFlow<ApiResult<ChatList>?>(null)
     val list: StateFlow<ApiResult<ChatList>?> = _list.asStateFlow()
 
@@ -93,8 +98,10 @@ class ChatViewModel(private val api: ChatApi, private val clock: () -> Long = Sy
     }
 
     init {
-        loadList()
-        loadProfile()
+        if (enabled) {
+            loadList()
+            loadProfile()
+        }
     }
 
     /** Das Profil entscheidet, welche Aktionen die App anbietet (Stufenleitung, Kinder). */

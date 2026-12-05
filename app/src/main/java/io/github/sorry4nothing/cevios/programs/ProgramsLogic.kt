@@ -52,6 +52,20 @@ fun programAnswer(program: Program): Answer? {
     return all.firstOrNull { it.kind == ChipKind.PENDING } ?: all.firstOrNull()
 }
 
+/**
+ * Was die Karte im Konto eines Kindes sagt (Board P1-K): die Antwort der Eltern für das Kind selbst, «Du kommst». Die API nennt im
+ * Konto eines Kindes nur dieses Kind in `kinder`; ohne Eintrag gibt es nichts zu sagen. Bei einem abgesagten Programm fehlt der Chip.
+ */
+fun childAnswer(program: Program): Answer? {
+    val own = program.children.firstOrNull()
+    if (program.cancelled || own == null) return null
+    return when (own.status) {
+        "ja" -> Answer(AnswerText.OWN_YES, ChipKind.YES)
+        "nein" -> Answer(AnswerText.OWN_NO, ChipKind.NO)
+        else -> Answer(AnswerText.OWN_OPEN, ChipKind.PENDING)
+    }
+}
+
 /** Was auf der Karte steht: die Gruppen und, falls es etwas zu sagen gibt, der Zustand; zusammen höchstens zwei Chips. */
 sealed interface CardChip {
     data class Group(val chip: GroupChip) : CardChip
@@ -60,12 +74,12 @@ sealed interface CardChip {
     data object Review : CardChip
 }
 
-fun cardChips(program: Program): List<CardChip> {
+fun cardChips(program: Program, child: Boolean = false): List<CardChip> {
     val groups = groupChips(program).map { CardChip.Group(it) }
     val state: CardChip? = when {
         program.cancelled -> CardChip.Cancelled
         program.inReview -> CardChip.Review
-        else -> programAnswer(program)?.let { CardChip.Status(it) }
+        else -> (if (child) childAnswer(program) else programAnswer(program))?.let { CardChip.Status(it) }
     }
     return if (state == null) groups.take(MAX_CHIPS_PER_CARD) else groups.take(MAX_CHIPS_PER_CARD - 1) + state
 }

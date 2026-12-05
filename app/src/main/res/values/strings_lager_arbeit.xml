@@ -31,4 +31,5 @@
     <string name="task_filter_ressort">Ressort</string>
     <string name="task_filter_all">Alle</string>
     <string name="task_select_many">Mehrere auswählen</string>
+    <string name="back_to_tasks">Zurück zu Aufgaben</string>
 </resources>

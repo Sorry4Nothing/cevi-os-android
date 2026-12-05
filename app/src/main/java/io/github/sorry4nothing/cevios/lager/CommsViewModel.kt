@@ -249,6 +249,8 @@ class CommsViewModel(
     private val postFiles = PostFiles()
 
     /** Legt eine Mitteilung an: erst die Dateien als Verknüpfung, dann den Beitrag, dann die Umfrage. */
+    private val postKeys = CreateKeys()
+
     fun createPost(draft: PostDraft, onDone: () -> Unit) {
         val id = campId ?: return
         // Ein zweiter Tipp während der Anfrage legte die Mitteilung doppelt an (die Route kennt keine Wiederholung).
@@ -261,8 +263,9 @@ class CommsViewModel(
                     is ApiResult.Ok -> linked.value
                     is ApiResult.Failure -> return@launch writer.fail(linked) { createPost(draft, onDone) }
                 }
-                val created = when (val result = api.createPost(id, postBody(draft, fileIds))) {
-                    is ApiResult.Ok -> result.value.also { postFiles.clear() }
+                val body = postBody(draft, fileIds)
+                val created = when (val result = api.createPost(id, body, postKeys.forBody(body.toString()))) {
+                    is ApiResult.Ok -> result.value.also { postFiles.clear(); postKeys.done() }
                     is ApiResult.Failure -> return@launch writer.fail(result) { createPost(draft, onDone) }
                 }
                 if (hasMentionMarks(draft.title, draft.text)) syncMentions(created.id)

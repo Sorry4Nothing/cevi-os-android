@@ -207,7 +207,8 @@ class LiveApi(private val api: ApiClient) {
 
     suspend fun todos(campId: String): ApiResult<CampTodoList> = api.get("/api/v1/lager/$campId/todos")
 
-    suspend fun addTodo(campId: String, text: String): ApiResult<CampTodo> = api.post("/api/v1/lager/$campId/todos", buildJsonObject { put("text", text.trim()) })
+    suspend fun addTodo(campId: String, text: String, idempotencyKey: String? = null): ApiResult<CampTodo> =
+        api.post("/api/v1/lager/$campId/todos", buildJsonObject { put("text", text.trim()) }, idempotencyKey)
 
     suspend fun changeTodo(campId: String, todoId: String, body: JsonObject): ApiResult<CampTodo> = api.patchJson("/api/v1/lager/$campId/todos/$todoId", body)
 

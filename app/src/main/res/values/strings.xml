@@ -615,19 +615,19 @@
     <string name="task_reopen">Wieder öffnen</string>
 
     <string name="quick_title">Schnell erfassen</string>
-    <string name="quick_label">Aufgabe</string>
+    <string name="quick_label">Aufgaben</string>
     <string name="quick_hint">Eine Aufgabe pro Zeile. Mit @Person, einem Datum wie «bis 15.3.» oder «morgen» und #Ressort.</string>
     <string name="quick_recognized">Erkannt, tippe zum Ändern</string>
     <string name="quick_offline_items">Ohne Netz bleibt jede Zeile ein Titel</string>
-    <string name="quick_offline">Ohne Netz. Die Aufgabe wird gespeichert und geht weg, sobald du wieder Netz hast. Person, Datum und Ressort erkennt die App erst mit Netz.</string>
+    <string name="quick_offline">Ohne Netz. Die Aufgaben warten und gehen weg, sobald du wieder Netz hast. Person, Frist und Ressort erkennt die App erst mit Netz.</string>
     <plurals name="quick_count">
         <item quantity="one">Aus %1$d Zeile wird %1$d Aufgabe</item>
         <item quantity="other">Aus %1$d Zeilen werden %1$d Aufgaben</item>
     </plurals>
-    <string name="quick_submit">Erfassen</string>
+    <string name="quick_submit">Aufgabe anlegen</string>
     <plurals name="quick_submit_many">
-        <item quantity="one">%d Aufgabe erfassen</item>
-        <item quantity="other">%d Aufgaben erfassen</item>
+        <item quantity="one">%d Aufgabe anlegen</item>
+        <item quantity="other">%d Aufgaben anlegen</item>
     </plurals>
     <string name="quick_check_fields">Bitte prüfe die markierten Angaben.</string>
     <string name="quick_change_person">Person ändern</string>

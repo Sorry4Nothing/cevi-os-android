@@ -50,7 +50,7 @@ import io.github.sorry4nothing.cevios.lager.permissions
 import io.github.sorry4nothing.cevios.lager.LeadershipStart
 import io.github.sorry4nothing.cevios.lager.RessortListScreen
 import io.github.sorry4nothing.cevios.lager.RessortScreen
-import io.github.sorry4nothing.cevios.lager.QuickCaptureSheet
+import io.github.sorry4nothing.cevios.lager.QuickCapturePage
 import io.github.sorry4nothing.cevios.lager.StartFab
 import io.github.sorry4nothing.cevios.lager.TaskDetailScreen
 import io.github.sorry4nothing.cevios.lager.TaskPerson
@@ -444,6 +444,9 @@ internal sealed interface Screen {
     data class Program(val programId: String) : Screen { override val depth = 1 }
     data class Chat(val chatId: String) : Screen { override val depth = 1 }
     data object Queue : Screen { override val depth = 1 }
+
+    /** L8: «Schnell erfassen» als ganze Seite. */
+    data object QuickCapture : Screen { override val depth = 2 }
     data class Task(val taskId: String) : Screen { override val depth = 1 }
     data object Ressorts : Screen { override val depth = 1 }
     data object Meetings : Screen { override val depth = 1 }
@@ -497,7 +500,7 @@ internal fun Screen.allowedForChild(chat: ChildChat): Boolean = when (this) {
  * Formularen mit fester Aktionsleiste, im Gespräch, bei Konflikt und Warteschlange, im Höck-Modus, bei Foto, Rechtsseiten und Sperre.
  */
 private fun Screen.hasDock(): Boolean = when (this) {
-    Screen.Home, is Screen.CropImage, is Screen.Info, Screen.DirectConflict, is Screen.Conflict, Screen.Queue, is Screen.Event,
+    Screen.Home, is Screen.CropImage, is Screen.Info, Screen.DirectConflict, Screen.QuickCapture, is Screen.Conflict, Screen.Queue, is Screen.Event,
     Screen.Proposal, Screen.RoomRequest, Screen.ShopCart, is Screen.PostEditor, is Screen.Chat, is Screen.MeetingMode,
     Screen.Password, Screen.Phone, Screen.PermissionExplain,
     -> false
@@ -977,12 +980,14 @@ private fun MainContent(
         }
         val infoPage = info.stack.collectAsState().value.lastOrNull()
         val inCampArea = campArea && campId != null
+        val quickOpen by tasks.quickOpen.collectAsState()
         val wanted = when {
             permissionExplainOpen -> Screen.PermissionExplain
             cropping != null -> Screen.CropImage(cropping)
             infoPage != null -> Screen.Info(infoPage)
             inCampArea && directConflict != null -> Screen.DirectConflict
             conflict != null -> Screen.Conflict(conflict.clientOpId)
+            inCampArea && quickOpen && rights.edit -> Screen.QuickCapture
             queueOpen && inCampArea -> Screen.Queue
             inCampArea && planArea != null -> Screen.Plan(planArea!!)
             inCampArea && openedRessort != null -> Screen.RessortPage(openedRessort!!)
@@ -1525,6 +1530,10 @@ private fun MainContent(
                         onBack = leave,
                     )
                 }
+                Screen.QuickCapture -> {
+                    BackHandler(onBack = tasks::closeQuick)
+                    QuickCapturePage(tasks)
+                }
                 is Screen.Task -> {
                     val leave = { openedTask = null }
                     BackHandler(onBack = leave)
@@ -1802,7 +1811,6 @@ private fun MainContent(
                 }
             }
         }
-        if (tasks.quickOpen.collectAsState().value && rights.edit) QuickCaptureSheet(tasks)
         if (modeMenuOpen) {
             ModeMenu(
                 inCamp = if (campArea) campId ?: "" else null,

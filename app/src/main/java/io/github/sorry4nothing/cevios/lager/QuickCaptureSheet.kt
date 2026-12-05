@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,7 +48,9 @@ import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
-import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
+import io.github.sorry4nothing.cevios.ui.ActionBar
+import io.github.sorry4nothing.cevios.ui.Header
+import io.github.sorry4nothing.cevios.ui.HeaderButton
 
 private sealed interface Chooser {
     data class ForPerson(val index: Int) : Chooser
@@ -56,13 +59,13 @@ private sealed interface Chooser {
 }
 
 /**
- * Das Blatt «Schnell erfassen» (Entwurf L8, L10). Jede Zeile wird eine Aufgabe; `@Person`, ein Datum in Worten und `#Ressort`
+ * Die Seite «Schnell erfassen» (Board L8, L10), ganz statt als Blatt: Der Nutzer hat Popups fürs Erfassen abgelehnt. Jede Zeile wird eine Aufgabe; `@Person`, ein Datum in Worten und `#Ressort`
  * erkennt der Server (die Regeln sind für alle Apps gleich), die App zeigt, was er erkannt hat, und lässt ändern. Ähnliche
  * Aufgaben meldet das Blatt vor dem Anlegen. Ohne Netz bleibt jede Zeile ein Titel.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun QuickCaptureSheet(vm: TasksViewModel) {
+fun QuickCapturePage(vm: TasksViewModel) {
     val state by vm.quick.collectAsState()
     val tasks by vm.tasks.collectAsState()
     val ressorts by vm.ressorts.collectAsState()
@@ -71,12 +74,17 @@ fun QuickCaptureSheet(vm: TasksViewModel) {
     val members by vm.members.collectAsState()
     val people = TaskRules.pickable((tasks as? ApiResult.Ok)?.value.orEmpty(), vm.self, members)
 
-    CeviSheetFrame(vm::closeQuick) {
+    Column(Modifier.fillMaxSize()) {
+        Header(
+            title = stringResource(R.string.quick_title),
+            back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_tasks), vm::closeQuick),
+            titleStyle = MaterialTheme.typography.headlineMedium,
+            focusOnTitle = true,
+        )
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s4),
             verticalArrangement = Arrangement.spacedBy(Spacing.s4),
         ) {
-            Text(stringResource(R.string.quick_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             if (state.showErrors && state.unresolved) {
                 NoticeBanner(NoticeKind.ERROR, stringResource(R.string.quick_check_fields), Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
             }
@@ -123,16 +131,16 @@ fun QuickCaptureSheet(vm: TasksViewModel) {
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                PrimaryButton(
-                    text = if (state.items.size > 1) pluralStringResource(R.plurals.quick_submit_many, state.items.size, state.items.size) else stringResource(R.string.quick_submit),
-                    onClick = vm::submitQuick,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = state.canSubmit,
-                    loading = state.saving,
-                    loadingText = stringResource(R.string.saving),
-                )
-                OutlinedPillButton(stringResource(R.string.cancel), vm::closeQuick, Modifier.fillMaxWidth())
             }
+        }
+        if (state.duplicate == null) {
+            ActionBar(
+                label = if (state.items.size > 1) pluralStringResource(R.plurals.quick_submit_many, state.items.size, state.items.size) else stringResource(R.string.quick_submit),
+                onClick = vm::submitQuick,
+                enabled = state.canSubmit,
+                loading = state.saving,
+                loadingText = stringResource(R.string.saving),
+            )
         }
     }
 

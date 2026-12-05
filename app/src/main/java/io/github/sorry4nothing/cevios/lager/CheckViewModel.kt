@@ -108,9 +108,12 @@ class CheckViewModel(
         }
     }
 
+    private val keys = CreateKeys()
+
     fun addPoint(title: String, onDone: () -> Unit) {
         val text = CheckRules.validTitle(title) ?: return
-        send({ addPoint(text, onDone) }, { api.addPoint(it, text) }) {
+        send({ addPoint(text, onDone) }, { api.addPoint(it, text, keys.forBody(text)) }) {
+            keys.done()
             _notice.value = CheckNotice.POINT_ADDED
             load(silent = true)
             onDone()

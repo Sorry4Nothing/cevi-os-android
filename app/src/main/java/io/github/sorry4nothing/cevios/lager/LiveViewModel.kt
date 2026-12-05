@@ -252,13 +252,15 @@ class LiveViewModel(
     fun loadTodos(silent: Boolean = false): Unit = launchLoad(_todos, silent, api::todos)
 
     private var addingTodo = false
+    private val todoKeys = CreateKeys()
 
     fun addTodo(text: String) {
         // Läuft das Anlegen schon, zählt ein zweiter Tipp nicht: Die Route kennt keine Wiederholung ohne Doppelanlage. Andere Aktionen sperren nicht.
         if (addingTodo || campId == null) return
         addingTodo = true
-        send({ addTodo(text) }, { api.addTodo(it, text) }, onFail = { addingTodo = false }) { todo ->
+        send({ addTodo(text) }, { api.addTodo(it, text, todoKeys.forBody(text)) }, onFail = { addingTodo = false }) { todo ->
             addingTodo = false
+            todoKeys.done()
             updateTodos { it + todo }
         }
     }

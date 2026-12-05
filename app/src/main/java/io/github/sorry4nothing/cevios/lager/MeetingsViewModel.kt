@@ -184,6 +184,8 @@ class MeetingsViewModel(
     /** Läuft schon eine Anlage, zählt ein zweiter Tipp nicht: Die Route nimmt keine Wiederholung ohne Doppelanlage an. */
     private var creatingMeeting = false
 
+    private val meetingKeys = CreateKeys()
+
     fun createMeeting(title: String, kind: MeetingKind, date: String, time: String?, place: String?, guests: String?, onCreated: (Meeting) -> Unit) {
         val id = campId ?: return
         if (creatingMeeting) return
@@ -198,10 +200,11 @@ class MeetingsViewModel(
                 place?.takeIf { it.isNotBlank() }?.let { put("ort", it.trim()) }
                 guests?.takeIf { it.isNotBlank() }?.let { put("gaeste", it.trim()) }
             }
-            val result = api.createMeeting(id, body)
+            val result = api.createMeeting(id, body, meetingKeys.forBody(body.toString()))
             creatingMeeting = false
             when (result) {
                 is ApiResult.Ok -> {
+                    meetingKeys.done()
                     loadMeetings(silent = true)
                     onCreated(result.value)
                 }

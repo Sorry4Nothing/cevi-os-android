@@ -21,6 +21,7 @@ data class ChildRegistration(
     @SerialName("vorname") val firstName: String,
     @SerialName("nachname") val lastName: String,
     val status: String,
+    @SerialName("stufeId") val ageGroupId: String? = null,
 ) {
     val name get() = "$firstName $lastName".trim()
 }
@@ -36,6 +37,7 @@ data class LeaderRegistration(
     val ceviName: String? = null,
     /** Pfad zum Profilbild (`GET /api/v1/personen/{id}/bild`); `null` ohne Bild. Kinder haben keins. */
     @SerialName("bildUrl") val imageUrl: String? = null,
+    @SerialName("stufeId") val ageGroupId: String? = null,
 ) {
     val isGroupLeader get() = role == "stufenleitung"
 
@@ -65,6 +67,8 @@ fun registrationChip(status: String): ChipKind = when (status) {
 object RegistrationsRules {
     /** Abteilungsleitung, Entwickler sowie Leitende und Stufenleitungen einer Stufe des Programms; gilt es für alle Stufen, jede Leitung mit einer Rolle. */
     fun maySee(program: Program, profile: Profile?): Boolean {
+        // Sagt das Backend es selbst, gilt das; ohne Angabe gilt die Regel der App.
+        program.mayOpenRegistrations?.let { return it }
         if (profile == null) return false
         if (profile.seesAll) return true
         return if (program.allAgeGroups) profile.roles.isNotEmpty() else profile.roles.any { role -> program.ageGroups.any { it.id == role.ageGroupId } }

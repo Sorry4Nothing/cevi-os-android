@@ -38,6 +38,13 @@ data class ProgramEvent(
     @SerialName("anmeldeschluss") val deadline: String? = null,
     @SerialName("anmeldungOffen") val open: Boolean = false,
     @SerialName("angemeldet") val registered: Boolean = false,
+    /** Feinerer Stand (`noch_nicht_offen`, `offen`, `frist_vorbei`, `geschlossen`, `abgesagt`, `vorbei`); fehlt, solange das Backend ihn nicht liefert (BE-07). */
+    @SerialName("anmeldungStatus") val status: String? = null,
+    /** Beginn der Anmeldung (ISO-Zeit), falls bekannt (BE-07). */
+    @SerialName("anmeldungAb") val opensAt: String? = null,
+    /** Zahl der angemeldeten Personen und Kinder der Person und der möglichen (BE-07). */
+    @SerialName("anmeldungen") val registrations: Int? = null,
+    @SerialName("teilnehmendeZahl") val participantCount: Int? = null,
 )
 
 /** Die Zusagen der eigenen Kinder in Zahlen; alles ausser «ja» und «nein» zählt als offen. */
@@ -77,6 +84,8 @@ data class Program(
     @SerialName("kinder") val children: List<ProgramChild> = emptyList(),
     /** «ja», «nein» oder «offen»; `null`, wenn die Person keine Leitung dieses Programms ist. */
     @SerialName("eigeneAnmeldung") val ownRegistration: String? = null,
+    /** Ob die Person die Anmeldungen ansehen darf; fehlt, solange das Backend es nicht liefert (BE-08): Dann entscheidet die Regel der App. */
+    @SerialName("darfAnmeldungenSehen") val mayOpenRegistrations: Boolean? = null,
 ) {
     val cancelled get() = status == "abgesagt"
     val inReview get() = status == "pruefen"

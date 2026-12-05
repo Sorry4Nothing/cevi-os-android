@@ -1,144 +1,54 @@
 package io.github.sorry4nothing.cevios.termine
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
-import io.github.sorry4nothing.cevios.lager.DateDialog
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult
+import io.github.sorry4nothing.cevios.programs.SWISS_ZONE
 import io.github.sorry4nothing.cevios.ui.ActionBanner
+import io.github.sorry4nothing.cevios.ui.ActionBar
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
-import io.github.sorry4nothing.cevios.ui.ChipKind
+import io.github.sorry4nothing.cevios.ui.CeviDateDialog
 import io.github.sorry4nothing.cevios.ui.ErrorState
+import io.github.sorry4nothing.cevios.ui.FieldMessage
 import io.github.sorry4nothing.cevios.ui.Header
-import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.LabeledTextField
 import io.github.sorry4nothing.cevios.ui.NoticeBanner
 import io.github.sorry4nothing.cevios.ui.NoticeKind
-import io.github.sorry4nothing.cevios.ui.PrimaryButton
+import io.github.sorry4nothing.cevios.ui.PickerField
+import io.github.sorry4nothing.cevios.ui.RadioRow
+import io.github.sorry4nothing.cevios.ui.SectionTitle
 import io.github.sorry4nothing.cevios.ui.SlowHint
-import io.github.sorry4nothing.cevios.ui.Spinner
 import io.github.sorry4nothing.cevios.ui.StatePage
-import io.github.sorry4nothing.cevios.ui.StatusChip
-import io.github.sorry4nothing.cevios.ui.TextActionButton
-import io.github.sorry4nothing.cevios.ui.focusRing
+import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
-import io.github.sorry4nothing.cevios.ui.theme.cevi
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-
-private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 
 private const val BUSY = "RAUM_BELEGT"
 
-@Composable
-internal fun ListBanner(notice: RoomsViewModel.ListNotice?, onClose: () -> Unit) {
-    when (notice) {
-        null -> Unit
-        RoomsViewModel.ListNotice.WITHDRAWN -> ActionBanner(NoticeKind.SUCCESS, stringResource(R.string.room_notice_withdrawn), null, null, onClose)
-        RoomsViewModel.ListNotice.CANCELLED -> ActionBanner(NoticeKind.SUCCESS, stringResource(R.string.room_notice_cancelled), null, null, onClose)
-        RoomsViewModel.ListNotice.FAILED -> ActionBanner(NoticeKind.ERROR, stringResource(R.string.room_notice_failed), null, null, onClose)
-        RoomsViewModel.ListNotice.NOT_POSSIBLE -> ActionBanner(NoticeKind.ERROR, stringResource(R.string.room_notice_not_possible), null, null, onClose)
-    }
-}
-
-@Composable
-internal fun RequestCard(request: RoomRequest, running: Boolean, onCancel: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
-    val status = roomStatus(request.status)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .padding(horizontal = 14.dp, vertical = Spacing.s3),
-        verticalArrangement = Arrangement.spacedBy(Spacing.s1),
-    ) {
-        // Der Text der Karte ist ein Satz für den Screenreader; der Knopf darunter bleibt eigenständig.
-        Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.Top) {
-                Text(request.roomName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                val (kind, label) = when (status) {
-                    RoomStatus.CONFIRMED -> ChipKind.YES to R.string.room_status_confirmed
-                    RoomStatus.REJECTED -> ChipKind.NO to R.string.room_status_rejected
-                    else -> ChipKind.PENDING to R.string.room_status_open
-                }
-                StatusChip(kind, stringResource(label))
-            }
-            val whenSpoken = roomWhenSpoken(request.start, request.end)
-            Text(
-                roomWhen(request.start, request.end),
-                Modifier.semantics { contentDescription = whenSpoken },
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(request.purpose, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (status == RoomStatus.REJECTED) {
-                request.reason?.takeIf { it.isNotBlank() }?.let { Text(stringResource(R.string.room_reason, it), style = MaterialTheme.typography.bodyMedium) }
-            }
-        }
-        when {
-            running -> Row(
-                Modifier.heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Spinner(size = 20.dp, color = MaterialTheme.cevi.accent)
-                Text(stringResource(R.string.room_cancelling), style = MaterialTheme.typography.bodyMedium)
-            }
-            canCancelRequest(request) -> {
-                val open = status == RoomStatus.OPEN
-                val description = stringResource(if (open) R.string.room_withdraw_label else R.string.room_cancel_booking_label, request.roomName)
-                TextActionButton(
-                    stringResource(if (open) R.string.room_withdraw else R.string.room_cancel_booking), onCancel,
-                    Modifier.semantics { contentDescription = description },
-                )
-            }
-        }
-    }
-}
-
 /**
- * «Raum anfragen» (Entwurf K2): Raum aus der Liste, Zeit am selben Tag, Zweck. Die Eingabe bleibt bei jedem Fehler stehen; eine
- * Meldung bleibt, bis die Person sie schliesst. Ohne Räume steht ein Satz statt des Formulars.
+ * T5: «Raum anfragen»: Raum aus der Liste, Zeit am selben Tag, Zweck, die Hauptaktion fest unten. Die Eingabe bleibt bei jedem Fehler stehen;
+ * eine Meldung bleibt, bis die Person sie schliesst. Ohne Räume steht ein Satz statt des Formulars. Kein Dock.
  */
 @Composable
 fun RoomRequestScreen(
@@ -154,9 +64,9 @@ fun RoomRequestScreen(
 ) {
     val back = HeaderButton(R.drawable.ic_back, stringResource(R.string.room_back_list), onBack)
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Header(title = stringResource(R.string.room_ask), back = back, titleStyle = MaterialTheme.typography.headlineMedium, focusOnTitle = true)
+        Header(title = stringResource(R.string.room_ask), back = back, profile = null, titleStyle = MaterialTheme.typography.headlineSmall, focusOnTitle = true)
         when (rooms) {
-            null -> CardSkeleton(stringResource(R.string.room_loading))
+            null -> CardSkeleton(stringResource(R.string.room_loading), count = 2)
             is ApiResult.Failure -> ErrorState(rooms.error, onRetry, onToPrograms = onBack, homeLabel = R.string.room_back_list)
             is ApiResult.Ok ->
                 if (rooms.value.rooms.isEmpty()) {
@@ -169,7 +79,7 @@ fun RoomRequestScreen(
 }
 
 @Composable
-private fun RoomForm(
+private fun ColumnScope.RoomForm(
     rooms: List<Room>,
     draft: RoomDraft,
     send: RoomsViewModel.SendState,
@@ -180,77 +90,75 @@ private fun RoomForm(
 ) {
     val problems = send.problems.orEmpty()
     var pickingDay by remember { mutableStateOf(false) }
+    val enabled = !send.running
+    val timeError = if (RoomProblem.FROM in problems || RoomProblem.TO in problems) stringResource(R.string.room_error_time) else null
+    val fromError = when {
+        RoomProblem.FROM in problems -> timeError
+        send.code == BUSY -> stringResource(R.string.room_busy_field)
+        RoomProblem.PAST in problems -> stringResource(R.string.room_error_past)
+        else -> null
+    }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5),
+        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5),
         verticalArrangement = Arrangement.spacedBy(Spacing.s3),
     ) {
         RoomSendBanner(send, onSubmit, onUndo, onDismiss)
         if (problems.isNotEmpty()) NoticeBanner(NoticeKind.ERROR, stringResource(R.string.room_check))
         NoticeBanner(NoticeKind.INFO, stringResource(R.string.room_info))
-        Text(
-            stringResource(R.string.room_field_room), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.semantics { heading() },
-        )
-        Column(Modifier.pickGroup(stringResource(R.string.room_field_room)), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-            rooms.forEach { room -> RoomChoice(room, room.id == draft.roomId, !send.running) { onEdit { it.copy(roomId = room.id) } } }
+        SectionTitle(R.string.room_field_room)
+        val roomName = stringResource(R.string.room_field_room)
+        Column(Modifier.pickGroup(roomName)) {
+            rooms.forEach { room ->
+                val approver = room.team?.let { stringResource(R.string.room_confirmed_by_team, it.name) } ?: stringResource(R.string.room_confirmed_by_leadership)
+                val detail = listOfNotNull(approver, room.place?.takeIf { it.isNotBlank() }).joinToString(", ")
+                RadioRow(room.name, detail, room.id == draft.roomId, { if (enabled) onEdit { it.copy(roomId = room.id) } }, enabled = enabled)
+            }
         }
-        FieldError(RoomProblem.ROOM in problems, R.string.room_error_room)
-        DateField(stringResource(R.string.room_field_date), draft.day, !send.running) { pickingDay = true }
-        FieldError(RoomProblem.DAY in problems, R.string.room_error_day)
+        if (RoomProblem.ROOM in problems) FieldMessage(stringResource(R.string.room_error_room))
+        SectionTitle(R.string.room_section_when, Modifier.padding(top = Spacing.s2))
+        PickerField(
+            stringResource(R.string.room_field_date), draft.day?.let { pickedDay(it) }, stringResource(R.string.proposal_pick_date),
+            { pickingDay = true }, clickLabel = stringResource(R.string.proposal_pick_date), required = true, enabled = enabled,
+            error = if (RoomProblem.DAY in problems) stringResource(R.string.room_error_day) else null,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s3)) {
             LabeledTextField(
                 stringResource(R.string.room_field_from), draft.from, { v -> onEdit { it.copy(from = v) } }, 5,
-                Modifier.weight(1f), hint = stringResource(R.string.room_field_time_hint), keyboardType = KeyboardType.Number, enabled = !send.running,
+                Modifier.weight(1f), hint = stringResource(R.string.room_field_time_hint), keyboardType = KeyboardType.Number, enabled = enabled, error = fromError,
             )
             LabeledTextField(
                 stringResource(R.string.room_field_to), draft.to, { v -> onEdit { it.copy(to = v) } }, 5,
-                Modifier.weight(1f), hint = stringResource(R.string.room_field_time_hint), keyboardType = KeyboardType.Number, enabled = !send.running,
+                Modifier.weight(1f), keyboardType = KeyboardType.Number, enabled = enabled, error = timeError.takeIf { RoomProblem.TO in problems },
             )
         }
-        FieldError(RoomProblem.FROM in problems || RoomProblem.TO in problems, R.string.room_error_time)
-        FieldError(RoomProblem.ORDER in problems, R.string.room_error_order)
-        FieldError(RoomProblem.PAST in problems, R.string.room_error_past)
-        if (send.code == BUSY) busyText(draft)?.let { FieldMessage(it) }
+        if (RoomProblem.ORDER in problems) FieldMessage(stringResource(R.string.room_error_order))
+        SectionTitle(R.string.room_field_purpose, Modifier.padding(top = Spacing.s2))
         LabeledTextField(
             stringResource(R.string.room_field_purpose), draft.purpose, { v -> onEdit { it.copy(purpose = oneLine(v)) } }, ROOM_PURPOSE_MAX,
-            hint = stringResource(R.string.room_field_purpose_hint), minLines = 2, enabled = !send.running,
-        )
-        FieldError(RoomProblem.PURPOSE in problems, R.string.room_error_purpose)
-        PrimaryButton(
-            stringResource(R.string.room_send), onSubmit, Modifier.fillMaxWidth(),
-            loading = send.running, loadingText = stringResource(R.string.room_sending),
+            hint = stringResource(R.string.room_field_purpose_hint), enabled = enabled, required = true, showCounter = true,
+            error = if (RoomProblem.PURPOSE in problems) stringResource(R.string.room_error_purpose) else null,
         )
         SlowHint(send.running)
-        Spacer(Modifier.height(Spacing.s5))
+        Spacer(Modifier.height(Spacing.s4))
     }
+    ActionBar(label = stringResource(R.string.room_send), onClick = onSubmit, loading = send.running, loadingText = stringResource(R.string.room_sending))
     if (pickingDay) {
-        DateDialog(
-            initial = draft.day?.toString(),
-            onPick = { picked ->
-                val day = picked?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                onEdit { it.copy(day = day) }
-                pickingDay = false
-            },
+        CeviDateDialog(
+            initial = draft.day,
+            today = LocalDate.now(SWISS_ZONE),
+            onPick = { day -> onEdit { it.copy(day = day) }; pickingDay = false },
             onDismiss = { pickingDay = false },
         )
     }
 }
 
-/** «Dieser Raum ist am Samstag, 12.12. zwischen 14:00 und 18:00 schon belegt. …» aus der Eingabe; der Server nennt die belegte Zeit nicht. */
-@Composable
-private fun busyText(draft: RoomDraft): String? {
-    val day = draft.day ?: return null
-    val from = parseTime(draft.from) ?: return null
-    val to = parseTime(draft.to) ?: return null
-    return stringResource(R.string.room_busy, roomDayLong(day), CLOCK.format(from), CLOCK.format(to))
-}
-
 @Composable
 private fun RoomSendBanner(send: RoomsViewModel.SendState, onRetry: () -> Unit, onUndo: () -> Unit, onClose: () -> Unit) {
     when {
+        // «Belegt» steht am Zeitfeld, nicht als Banner.
+        send.error != null && send.code == BUSY -> Unit
         send.error != null -> {
             val (kind, text) = when {
-                send.code == BUSY -> NoticeKind.ERROR to R.string.room_busy_banner
                 send.code == "ANFRAGE_LIMIT" -> NoticeKind.ERROR to R.string.room_limit
                 send.code == "ZEIT_VERGANGEN" -> NoticeKind.ERROR to R.string.room_error_past
                 send.code == "ZEIT_ZU_LANG" -> NoticeKind.ERROR to R.string.room_too_long
@@ -264,46 +172,5 @@ private fun RoomSendBanner(send: RoomsViewModel.SendState, onRetry: () -> Unit, 
         }
         send.sentId != null -> ActionBanner(NoticeKind.SUCCESS, stringResource(R.string.room_sent), stringResource(R.string.room_undo), onUndo, onClose)
         send.undone -> ActionBanner(NoticeKind.SUCCESS, stringResource(R.string.room_undone), null, null, onClose)
-    }
-}
-
-/** Eine Fehlermeldung mit schon fertigem Text, am Feld, mit Icon und Wort. */
-@Composable
-private fun FieldMessage(text: String) {
-    Row(
-        Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s1),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(R.drawable.ic_warning), contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-    }
-}
-
-/** Ein Raum als Auswahlzeile: Name, wer bestätigt, und der Ort, wenn es einen gibt. Der Rand in `accent` zeigt die Wahl, der Punkt auch. */
-@Composable
-private fun RoomChoice(room: Room, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
-    val scheme = MaterialTheme.colorScheme
-    val accent = MaterialTheme.cevi.accent
-    val approver = room.team?.let { stringResource(R.string.room_confirmed_by_team, it.name) } ?: stringResource(R.string.room_confirmed_by_leadership)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .focusRing(shape)
-            .background(scheme.surfaceContainerLow, shape)
-            .border(if (selected) 2.dp else 1.dp, if (selected) accent else scheme.outlineVariant, shape)
-            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = Spacing.s2),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s3),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null, enabled = enabled, colors = RadioButtonDefaults.colors(selectedColor = accent))
-        Column(Modifier.weight(1f)) {
-            Text(room.name, style = MaterialTheme.typography.titleMedium)
-            Text(approver, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-            room.place?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
-        }
     }
 }

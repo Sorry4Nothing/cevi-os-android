@@ -182,6 +182,7 @@ import io.github.sorry4nothing.cevios.images.ProfileImageApi
 import io.github.sorry4nothing.cevios.images.ProfileImageEncoder
 import io.github.sorry4nothing.cevios.images.ProfileImages
 import io.github.sorry4nothing.cevios.images.LocalStageLogos
+import io.github.sorry4nothing.cevios.images.LocalStageNames
 import io.github.sorry4nothing.cevios.images.StageLogos
 import io.github.sorry4nothing.cevios.contacts.PhoneScreen
 import io.github.sorry4nothing.cevios.net.ApiClient
@@ -221,8 +222,10 @@ import io.github.sorry4nothing.cevios.programs.ProgramDetailScreen
 import io.github.sorry4nothing.cevios.programs.ProgramsApi
 import io.github.sorry4nothing.cevios.programs.ProgramListScreen
 import io.github.sorry4nothing.cevios.programs.RegistrationsRules
-import io.github.sorry4nothing.cevios.programs.RegistrationsScreen
+import io.github.sorry4nothing.cevios.programs.childSummary
+import io.github.sorry4nothing.cevios.programs.shortDay
 import io.github.sorry4nothing.cevios.programs.startDay
+import io.github.sorry4nothing.cevios.programs.RegistrationsScreen
 import io.github.sorry4nothing.cevios.programs.weekdayShort
 import io.github.sorry4nothing.cevios.programs.ProgramsViewModel
 import io.github.sorry4nothing.cevios.ui.MainScaffold
@@ -397,9 +400,11 @@ private fun Root(client: ApiClient, lock: AppLock, prompter: BiometricPrompter, 
                     is AuthState.SignedIn -> CompositionLocalProvider(LocalViewModelStoreOwner provides current.scope) {
                         // Die Bilder der Sitzung liegen im Speicher der Sitzung und verschwinden mit ihr.
                         val images = viewModel { ProfileImages(ProfileImageApi(client)) }
-                        val stageLogos by viewModel { StageLogos(ProgramsApi(client)) }.paths.collectAsState()
+                        val stageModel = viewModel { StageLogos(ProgramsApi(client)) }
+                        val stageLogos by stageModel.paths.collectAsState()
+                        val stageNamesById by stageModel.names.collectAsState()
                         val staleSince by client.staleSince.collectAsState()
-                        CompositionLocalProvider(LocalProfileImages provides images, LocalStageLogos provides stageLogos, LocalStaleSince provides staleSince) {
+                        CompositionLocalProvider(LocalProfileImages provides images, LocalStageLogos provides stageLogos, LocalStageNames provides stageNamesById, LocalStaleSince provides staleSince) {
                             MainContent(
                                 ProgramsApi(client), ChatApi(client), PushApi(client), CampApi(client), TasksApi(client), MeetingsApi(client), CommsApi(client), PlanningApi(client), LiveApi(client), ArchiveApi(client), CheckApi(client), TermineApi(client), current.profile,
                                 passwordSaved, form, imageForm, auth,
@@ -563,6 +568,8 @@ private fun MainContent(
     var openedProgram by rememberSaveable { mutableStateOf<String?>(null) }
     // Termine: die Anmeldung zu einem Anlass (ID des Anlasses) und «Termin vorschlagen».
     var openedEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    // Woher die Anmeldung geöffnet wurde: aus dem Programm (Zurück zum Programm) oder aus der Liste der Anlässe.
+    var eventFromProgram by rememberSaveable { mutableStateOf(false) }
     var proposalOpen by rememberSaveable { mutableStateOf(false) }
     // Räume: «Meine Raumanfragen» (K3) und davon aus «Raum anfragen» (K2).
     var requestsOpen by rememberSaveable { mutableStateOf(false) }
@@ -736,9 +743,14 @@ private fun MainContent(
     LaunchedEffect(account.decidesRoomRequests, campArea) { if (account.decidesRoomRequests) roomDecisions.check() }
     // Das Dock braucht früh zu wissen, ob es Artikel im Lädeli gibt (`GET /laden`): Der Reiter fehlt ohne Artikel.
     LaunchedEffect(Unit) { shop.refresh() }
-    LaunchedEffect(viewingRegistrations, openedProgram) {
+    // «Wer kommt?»: Die Seite lädt mit Skelett; im Detail lesen die Zahlen unter dem Knopf still, nur wenn die Person die Anmeldungen sehen darf.
+    val openedProgramDetail = (programs.detail.collectAsState().value as? ApiResult.Ok)?.value?.takeIf { it.id == openedProgram }
+    val mayOpenRegistrations = openedProgramDetail?.let { RegistrationsRules.maySee(it, (programs.profile.collectAsState().value as? ApiResult.Ok)?.value) } == true
+    LaunchedEffect(viewingRegistrations, openedProgram, mayOpenRegistrations) {
         val id = openedProgram
-        if (viewingRegistrations && id != null) programs.loadRegistrations(id)
+        if (id != null) {
+            if (viewingRegistrations) programs.loadRegistrations(id) else if (mayOpenRegistrations) programs.refreshRegistrations(id)
+        }
     }
     LaunchedEffect(openedChat) {
         val id = openedChat
@@ -938,21 +950,22 @@ private fun MainContent(
             inCampArea && inboxOpen -> Screen.Inbox
             inCampArea && lagerNotificationsOpen -> Screen.LagerNotifications
             inCampArea && pinboardOpen -> Screen.Pinboard
-            !campArea && openedEvent != null -> Screen.Event(openedEvent!!)
-            !campArea && shopOrdersOpen -> Screen.ShopOrders
-            !campArea && shopCartOpen -> Screen.ShopCart
             roomRequestOpen -> Screen.RoomRequest
             proposalOpen -> Screen.Proposal
             requestsOpen -> Screen.Requests
             roomDecideOpen -> Screen.RoomDecisions
+            phoneOpen -> Screen.Phone
+            notificationsOpen -> Screen.Notifications
+            changingPassword -> Screen.Password
+            // Das Profil liegt über allem darunter, auch über dem Programmdetail (Avatar im Kopf); Zurück führt dorthin, wo man war.
+            profileOpen -> Screen.Profile
+            !campArea && openedEvent != null -> Screen.Event(openedEvent!!)
+            !campArea && shopOrdersOpen -> Screen.ShopOrders
+            !campArea && shopCartOpen -> Screen.ShopCart
             !campArea && programId != null && viewingRegistrations -> Screen.Registrations(programId)
             !campArea && programId != null -> Screen.Program(programId)
             chatId != null -> Screen.Chat(chatId)
-            phoneOpen -> Screen.Phone
             campArea && campChatOpen -> Screen.CampChat
-            notificationsOpen -> Screen.Notifications
-            changingPassword -> Screen.Password
-            profileOpen -> Screen.Profile
             else -> Screen.Home
         }
         // Wer vom Reiter zurückkommt, hat keine Seite aus «Mehr» mehr offen.
@@ -1065,9 +1078,13 @@ private fun MainContent(
                     // Die Anmeldung kann sich geändert haben: Die Liste der Anlässe liest still neu.
                     val leave = { openedEvent = null; programs.refreshList() }
                     BackHandler(onBack = leave)
+                    // Der Ort steht nicht am Anlass, wohl aber am Termin in der Liste der Programme.
+                    val eventPlace = (programs.list.collectAsState().value as? ApiResult.Ok)?.value?.programs?.firstOrNull { it.event?.id == screen.eventId }?.location
                     EventScreen(
                         form = eventForm.form.collectAsState().value,
                         states = eventForm.states.collectAsState().value,
+                        place = eventPlace,
+                        backLabel = stringResource(if (eventFromProgram) R.string.back_to_program else R.string.back_to_events),
                         onAnswer = eventForm::setAnswer,
                         onText = eventForm::setText,
                         onSubmit = eventForm::submit,
@@ -1177,9 +1194,10 @@ private fun MainContent(
                 is Screen.Registrations -> {
                     val programId = screen.programId
                     BackHandler { viewingRegistrations = false }
-                    run {
+                    // Programmdetail und «Wer kommt?» zeigen den Avatar im Kopf (Board P2, P4).
+                    CompositionLocalProvider(LocalProfileEntry provides profileEntry) {
                         RegistrationsScreen(
-                            subtitle = assignedProgram?.title,
+                            subtitle = assignedProgram?.let { listOfNotNull(it.title, it.startDay()?.let(::shortDay)).joinToString(", ") },
                             state = programs.registrations.collectAsState().value,
                             onBack = { viewingRegistrations = false },
                             onRetry = { programs.loadRegistrations(programId) },
@@ -1197,17 +1215,19 @@ private fun MainContent(
                             }
                         }
                     }
-                    run {
+                    CompositionLocalProvider(LocalProfileEntry provides profileEntry) {
                         ProgramDetailScreen(
                             detail,
                             programs.rsvp.collectAsState().value,
                             canSeeRegistrations = assignedProgram?.let { RegistrationsRules.maySee(it, programProfile) } == true,
+                            summary = childSummary((programs.registrations.collectAsState().value as? ApiResult.Ok)?.value),
+                            onDismissRsvpError = programs::dismissRsvpError,
                             contacts = programs.contacts.collectAsState().value,
                             account = account,
                             onChild = { childId, attending -> programs.rsvpChild(programId, childId, attending) },
                             onLeader = { attending -> programs.rsvpLeader(programId, attending) },
                             onRegistrations = { viewingRegistrations = true },
-                            onEvent = { openedEvent = it },
+                            onEvent = { openedEvent = it; eventFromProgram = true },
                             onBack = { openedProgram = null },
                             onRetry = { programs.loadDetail(programId) },
                             calendarFile = programs::calendarFile,
@@ -1500,6 +1520,7 @@ private fun MainContent(
                                     Destination.PROGRAMS -> ProgramListScreen(
                                         programs.list.collectAsState().value,
                                         programs.refreshing.collectAsState().value,
+                                        programs.staleSince.collectAsState().value,
                                         onOpen = { openedProgram = it },
                                         onRetry = programs::loadList,
                                         onRefresh = programs::refreshList,
@@ -1508,7 +1529,8 @@ private fun MainContent(
                                     Destination.EVENTS -> EventsScreen(
                                         programs.list.collectAsState().value,
                                         programs.refreshing.collectAsState().value,
-                                        onOpen = { openedEvent = it },
+                                        programs.staleSince.collectAsState().value,
+                                        onOpen = { openedEvent = it; eventFromProgram = false },
                                         onRetry = programs::loadList,
                                         onRefresh = programs::refreshList,
                                     )

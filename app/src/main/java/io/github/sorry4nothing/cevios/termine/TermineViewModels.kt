@@ -171,7 +171,11 @@ class ProposalsViewModel(private val api: TermineApi, private val today: () -> L
     fun withdraw(id: String) {
         viewModelScope.launch {
             when (val result = api.withdraw(id)) {
-                is ApiResult.Failure -> _send.value = SendState(error = result.error, code = result.code, problems = emptySet())
+                is ApiResult.Failure -> {
+                    _send.value = SendState(error = result.error, code = result.code, problems = emptySet())
+                    // Schon entschieden (409) oder weg (404): Die Liste ist veraltet und liest neu, statt «Offen» stehen zu lassen.
+                    if (result.code == "VORSCHLAG_ENTSCHIEDEN" || result.error == ApiError.NOT_FOUND) loadMine()
+                }
                 is ApiResult.Ok -> loadMine()
             }
         }
@@ -195,6 +199,10 @@ class EventViewModel(private val api: TermineApi) : ViewModel() {
         /** `true`, wenn der Server die Antworten ablehnte, ohne dass die App ein Feld nennen kann (400). */
         val rejected: Boolean = false,
         val done: Done? = null,
+        /** Was zuletzt ausgelöst wurde: «Nochmals versuchen» wiederholt genau das. */
+        val action: EventAction? = null,
+        /** Wie oft die Person mit fehlenden Angaben senden wollte: Der Fokus springt bei jedem Versuch aufs erste Fehlerfeld. */
+        val attempts: Int = 0,
     )
 
     private val _form = MutableStateFlow<ApiResult<EventForm>?>(null)
@@ -236,11 +244,11 @@ class EventViewModel(private val api: TermineApi) : ViewModel() {
         if (state.running) return
         val missing = missingRequired(form.fields, state.answers)
         if (missing.isNotEmpty()) {
-            update(childId) { it.copy(problems = missing) }
+            update(childId) { it.copy(problems = missing, attempts = it.attempts + 1) }
             return
         }
         val wasRegistered = form.participants.firstOrNull { it.childId == childId }?.registration?.registered == true
-        update(childId) { it.copy(running = true, error = null, rejected = false, problems = emptySet(), done = null) }
+        update(childId) { it.copy(running = true, error = null, rejected = false, problems = emptySet(), done = null, action = EventAction.SUBMIT) }
         viewModelScope.launch {
             val body = EventRegistrationRequest(childId, cleanAnswers(form.fields, state.answers))
             when (val result = api.register(id, body)) {
@@ -261,15 +269,20 @@ class EventViewModel(private val api: TermineApi) : ViewModel() {
     fun unregister(childId: String?) {
         val id = openedId ?: return
         if (_states.value[keyOf(childId)]?.running == true) return
-        update(childId) { it.copy(running = true, error = null, done = null) }
+        update(childId) { it.copy(running = true, error = null, done = null, action = EventAction.UNREGISTER) }
         viewModelScope.launch {
             val result = if (childId == null) api.unregister(id) else api.unregisterChild(id, childId)
             when (result) {
                 is ApiResult.Ok -> {
                     setRegistration(childId, null)
-                    update(childId) { it.copy(running = false, answers = emptyMap(), done = Done.UNREGISTERED, problems = null) }
+                    // Die Antworten bleiben im Arbeitsspeicher: «Rückgängig» meldet mit ihnen wieder an.
+                    update(childId) { it.copy(running = false, done = Done.UNREGISTERED, problems = null) }
                 }
-                is ApiResult.Failure -> update(childId) { it.copy(running = false, error = result.error) }
+                is ApiResult.Failure -> {
+                    // Auch beim Abmelden kann der Anmeldeschluss unterdessen vorbei sein: Dann ist das Formular gesperrt.
+                    if (result.error == ApiError.REGISTRATION_CLOSED) _form.update { (it as? ApiResult.Ok)?.let { ok -> ApiResult.Ok(ok.value.copy(open = false)) } ?: it }
+                    update(childId) { it.copy(running = false, error = result.error) }
+                }
             }
         }
     }

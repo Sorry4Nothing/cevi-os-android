@@ -96,9 +96,9 @@ class RoomLogicTest {
     @Test
     fun theTimeReadsInSwissTimeOnOneLine() {
         // Winterzeit: 13:00 UTC ist 14:00 in Zürich; der 11.12.2027 ist ein Samstag.
-        assertEquals("Sa 11.12., 14:00–18:00", roomWhen("2027-12-11T13:00:00Z", "2027-12-11T17:00:00Z"))
-        assertEquals("Fr 4.6., 19:30–21:30", roomWhen("2027-06-04T17:30:00Z", "2027-06-04T19:30:00Z"))
-        assertEquals("Fr 4.6., 22:00 – Sa 5.6., 02:00", roomWhen("2027-06-04T20:00:00Z", "2027-06-05T00:00:00Z"))
+        assertEquals("Sa 11.12., 14:00 bis 18:00", roomWhen("2027-12-11T13:00:00Z", "2027-12-11T17:00:00Z"))
+        assertEquals("Fr 4.6., 19:30 bis 21:30", roomWhen("2027-06-04T17:30:00Z", "2027-06-04T19:30:00Z"))
+        assertEquals("Fr 4.6., 22:00 bis Sa 5.6., 02:00", roomWhen("2027-06-04T20:00:00Z", "2027-06-05T00:00:00Z"))
         assertEquals("", roomWhen("morgen", "später"))
     }
 

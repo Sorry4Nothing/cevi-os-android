@@ -27,6 +27,8 @@ data class RsvpState(
     /** Was gerade gespeichert wird: Schlüssel (Kind oder [LEADER_KEY]) und die gewählte Antwort. */
     val pendingKey: String? = null,
     val pendingAttending: Boolean? = null,
+    /** Für wen die Zusage nicht ankam (Kind oder [LEADER_KEY]), damit die Meldung den Namen nennt. */
+    val failedKey: String? = null,
 )
 
 const val LEADER_KEY = "leitung"
@@ -39,6 +41,15 @@ class ProgramsViewModel(private val api: ProgramsApi, private val onAnswered: ()
     val list: StateFlow<ApiResult<ProgramList>?> = _list.asStateFlow()
 
     /** Wahr, solange die Liste per Herunterziehen neu lädt; sie bleibt dabei sichtbar. */
+    /**
+     * Wann der Stand der Liste ist, wenn das Netz beim Neuladen fehlte und die App den letzten Stand der Sitzung zeigt; sonst `null`.
+     * Der Stand bleibt nur im Arbeitsspeicher.
+     */
+    private val _staleSince = MutableStateFlow<Long?>(null)
+    val staleSince: StateFlow<Long?> = _staleSince.asStateFlow()
+
+    private var listFetchedAt: Long = 0L
+
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
@@ -67,7 +78,8 @@ class ProgramsViewModel(private val api: ProgramsApi, private val onAnswered: ()
     }
 
     fun loadList() {
-        _list.value = null
+        // Ein Stand, den die Person schon sieht, bleibt stehen; nur ein Fehler weicht dem Skelett.
+        if (_list.value !is ApiResult.Ok) _list.value = null
         fetchList()
     }
 
@@ -80,8 +92,24 @@ class ProgramsViewModel(private val api: ProgramsApi, private val onAnswered: ()
     private fun fetchList() {
         viewModelScope.launch {
             val today = LocalDate.now(SWISS_ZONE)
-            _list.value = api.list(today, today.plusMonths(WINDOW_MONTHS))
+            val result = api.list(today, today.plusMonths(WINDOW_MONTHS))
+            val previous = _list.value
+            if (result is ApiResult.Failure && result.error == io.github.sorry4nothing.cevios.net.ApiError.NETWORK && previous is ApiResult.Ok) {
+                _staleSince.value = listFetchedAt
+            } else {
+                _staleSince.value = null
+                if (result is ApiResult.Ok) listFetchedAt = System.currentTimeMillis()
+                _list.value = result
+            }
             _refreshing.value = false
+        }
+    }
+
+    /** Liest die Zahlen der Anmeldungen still (für die Zeile unter «Wer kommt?» im Detail); ein Fehler lässt den Stand, wie er ist. */
+    fun refreshRegistrations(programId: String) {
+        viewModelScope.launch(Background()) {
+            val result = api.registrations(programId)
+            if (result is ApiResult.Ok) _registrations.value = result
         }
     }
 
@@ -109,9 +137,15 @@ class ProgramsViewModel(private val api: ProgramsApi, private val onAnswered: ()
     /** Die Kalenderdatei des Termins; `null`, wenn der Server sie nicht liefert (Netz, 404): Dann bleibt der Weg über den Kalender des Geräts. */
     suspend fun calendarFile(id: String): ByteArray? = (api.calendarFile(id) as? ApiResult.Ok)?.value
 
+    /** Schliesst die Meldung zu einer nicht gesendeten Zusage. */
+    fun dismissRsvpError() {
+        if (!_rsvp.value.running) _rsvp.value = _rsvp.value.copy(error = null, failedKey = null)
+    }
+
     fun loadDetail(id: String) {
         detailJob?.cancel()
         openedId = id
+        _registrations.value = null
         _detail.value = null
         _rsvp.value = RsvpState()
         _contacts.value = null
@@ -139,10 +173,12 @@ class ProgramsViewModel(private val api: ProgramsApi, private val onAnswered: ()
         _rsvp.value = RsvpState(running = true, sentAt = existing, pendingKey = key, pendingAttending = attending)
         viewModelScope.launch {
             when (val result = block()) {
-                is ApiResult.Failure -> _rsvp.value = RsvpState(error = result.error, sentAt = existing)
+                is ApiResult.Failure -> _rsvp.value = RsvpState(error = result.error, sentAt = existing, failedKey = key)
                 is ApiResult.Ok -> {
                     _rsvp.value = RsvpState(sentAt = existing + (key to TIME_FORMAT.format(LocalTime.now(SWISS_ZONE))))
                     onAnswered()
+                    // Die Liste zeigt die Zusagen als Chips: Sie liest still neu, damit sie nicht veralten (F-22).
+                    fetchList()
                     val fresh = api.read(programId)
                     if (openedId == programId) _detail.value = fresh
                     // Wer mit «nein» absagt, fehlt in den Kontakten: Antwortet eine SL, ändert sich die Karte sofort.

@@ -32,6 +32,7 @@ import io.github.sorry4nothing.cevios.ui.LabeledTextField
 import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
 import io.github.sorry4nothing.cevios.ui.PickPill
 import io.github.sorry4nothing.cevios.ui.pickGroup
+import io.github.sorry4nothing.cevios.ui.DangerButton
 import io.github.sorry4nothing.cevios.ui.PrimaryButton
 import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
@@ -122,14 +123,22 @@ fun TextDialog(
     onDismiss: () -> Unit,
     multiline: Boolean = false,
     allowEmpty: Boolean = false,
+    /** Erklärt unter dem Feld, wer den Text sieht. */
+    hint: String? = null,
+    showCounter: Boolean = false,
+    /** Die Bestätigung als Knopf «Gefahr» (Ablehnen, Löschen). */
+    destructive: Boolean = false,
 ) {
     var text by remember { mutableStateOf(initial) }
     CeviDialog(
         title = title,
         onDismiss = onDismiss,
-        confirmButton = { PrimaryButton(confirmText, { onConfirm(text) }, enabled = allowEmpty || text.isNotBlank()) },
+        confirmButton = {
+            val enabled = allowEmpty || text.isNotBlank()
+            if (destructive) DangerButton(confirmText, { onConfirm(text) }, enabled = enabled) else PrimaryButton(confirmText, { onConfirm(text) }, enabled = enabled)
+        },
         dismissButton = { TextActionButton(stringResource(R.string.cancel), onDismiss) },
     ) {
-        LabeledTextField(label, text, { text = it }, maxChars, Modifier.fillMaxWidth(), minLines = if (multiline) 4 else 1)
+        LabeledTextField(label, text, { text = it }, maxChars, Modifier.fillMaxWidth(), minLines = if (multiline) 4 else 1, hint = hint, showCounter = showCounter)
     }
 }

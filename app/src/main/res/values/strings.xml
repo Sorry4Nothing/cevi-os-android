@@ -95,8 +95,8 @@
     <string name="programs_title">Programme</string>
     <string name="programs_loading">Programme werden geladen</string>
     <string name="program_loading">Programm wird geladen</string>
-    <string name="programs_empty_title">Keine Termine für dich</string>
-    <string name="programs_empty_text">Termine erscheinen hier, sobald sie einer deiner Gruppen zugeordnet sind.</string>
+    <string name="programs_empty_title">Keine Programme für dich</string>
+    <string name="programs_empty_text">Hier stehen die Programme der Gruppen deiner Kinder. Neue erscheinen, sobald die Leitung sie einträgt.</string>
     <string name="time_list_all_day">Ganztägig</string>
     <string name="time_list_until">Ganztägig bis %1$s</string>
     <string name="back_to_programs">Zurück zu Programme</string>
@@ -115,7 +115,7 @@
     <string name="state_access_text">Diese Seite ist nur für die Leitung. Wenn du denkst, das ist ein Fehler, frag deine Stufenleitung.</string>
     <string name="state_session_title">Bitte melde dich neu an</string>
     <string name="state_session_text">Aus Sicherheitsgründen ist deine Anmeldung beendet. Nicht gesendete Eingaben sind nicht gespeichert.</string>
-    <string name="program_add_to_calendar">Zum Kalender hinzufügen</string>
+    <string name="program_add_to_calendar">In den Kalender</string>
     <string name="program_no_calendar_app">Auf diesem Gerät gibt es keine Kalender-App.</string>
     <string name="program_calendar_loading">Kalendereintrag wird geholt</string>
     <string name="event_section">Anmeldung</string>
@@ -258,13 +258,9 @@
     <string name="error_image_unreadable">Dieses Bild lässt sich nicht lesen. Wähle ein anderes.</string>
     <string name="registrations_title">Anmeldungen</string>
     <string name="registrations_loading">Anmeldungen werden geladen</string>
-    <string name="registrations_action">Anmeldungen ansehen</string>
-    <string name="registrations_summary">%1$s Ja, %2$s Nein, %3$s offen von %4$s</string>
-    <string name="registrations_yes">%1$s Ja</string>
-    <string name="registrations_no">%1$s Nein</string>
-    <string name="registrations_open">%1$s offen</string>
-    <string name="registrations_tab_children">Kinder (%1$s)</string>
-    <string name="registrations_tab_leaders">Leitende (%1$s)</string>
+    <string name="registrations_action">Wer kommt?</string>
+    <string name="registrations_tab_children">Kinder, %1$s</string>
+    <string name="registrations_tab_leaders">Leitende, %1$s</string>
     <string name="registrations_empty_children">In den Stufen dieses Programms gibt es keine Kinder.</string>
     <string name="registrations_empty_leaders">In den Stufen dieses Programms gibt es keine Leitenden.</string>
     <string name="registrations_chip_open">Offen</string>
@@ -747,4 +743,33 @@
     <string name="group_task_status">Status der Aufgabe</string>
     <string name="group_trip_direction">Richtung</string>
     <string name="group_trip_kind">Art der Fahrt</string>
+    <string name="time_range">%1$s bis %2$s</string>
+    <string name="programs_filter">Gruppe</string>
+    <string name="programs_filter_all">Alle</string>
+    <string name="children_mixed">%1$d kommen, %2$d nicht</string>
+    <string name="program_gone_title">Dieses Programm gibt es nicht mehr</string>
+    <string name="program_gone_text">Vielleicht wurde es verschoben oder abgesagt. In der Liste siehst du den aktuellen Stand.</string>
+    <string name="program_cancelled_text">Dieses Programm ist abgesagt. Ihr müsst nichts mehr tun.</string>
+    <string name="section_rsvp_closed">Zusagen</string>
+    <string name="rsvp_closed_started">Die Zusage ist geschlossen, das Programm hat begonnen.</string>
+    <string name="rsvp_section_self">Kommst du?</string>
+    <string name="rsvp_card_self">Deine Zusage</string>
+    <string name="rsvp_you_accusative">dich</string>
+    <string name="rsvp_not_sent_offline">Keine Verbindung. Die Zusage für %1$s ist nicht gesendet. Tippe nochmals auf «Ja» oder «Nein».</string>
+    <string name="registrations_people">Personen</string>
+    <string name="registrations_section_open">Noch offen, %1$d</string>
+    <string name="registrations_section_yes">Kommen, %1$d</string>
+    <string name="registrations_section_no">Kommen nicht, %1$d</string>
+    <string name="back_to_program_named">Zurück zu %1$s</string>
+    <string name="word_until">bis</string>
+    <string name="word_and">und</string>
+    <string name="back_label_plain">Zurück</string>
+    <plurals name="registrations_summary_children">
+        <item quantity="one">%1$d Ja, %2$d Nein, %3$d offen von %4$d Kind</item>
+        <item quantity="other">%1$d Ja, %2$d Nein, %3$d offen von %4$d Kindern</item>
+    </plurals>
+    <plurals name="registrations_summary_leaders">
+        <item quantity="one">%1$d Ja, %2$d Nein, %3$d offen von %4$d leitender Person</item>
+        <item quantity="other">%1$d Ja, %2$d Nein, %3$d offen von %4$d Leitenden</item>
+    </plurals>
 </resources>

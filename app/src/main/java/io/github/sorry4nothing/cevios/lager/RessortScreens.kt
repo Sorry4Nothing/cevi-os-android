@@ -40,6 +40,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
+import java.time.LocalDate
+import io.github.sorry4nothing.cevios.ui.LocalAreaSubtitle
+import io.github.sorry4nothing.cevios.ui.StatusChip
+import io.github.sorry4nothing.cevios.ui.ChipKind
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.Avatar
@@ -62,10 +66,14 @@ import io.github.sorry4nothing.cevios.ui.SwitchRow
 @Composable
 fun RessortListScreen(vm: TasksViewModel, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val state by vm.ressorts.collectAsState()
+    val allTasks by vm.tasks.collectAsState()
     LaunchedEffect(Unit) { vm.loadRessortsIfNeeded() }
+    // Stand je Ressort aus der Aufgabenliste: erledigt von allen, überfällig (Board N4). Fehlt die Liste, fehlt die Zeile.
+    val stats = remember(allTasks) { (allTasks as? ApiResult.Ok)?.value?.let { ressortStats(it, todayInCamp()) } }
     Column(Modifier.fillMaxSize()) {
         Header(
             title = stringResource(R.string.ressorts_title),
+            subtitle = LocalAreaSubtitle.current,
             back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_more)) { onBack() },
             focusOnTitle = true,
         )
@@ -80,7 +88,7 @@ fun RessortListScreen(vm: TasksViewModel, onBack: () -> Unit, onOpen: (String) -
                         contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = Spacing.s4),
                         verticalArrangement = Arrangement.spacedBy(Spacing.s2),
                     ) {
-                        items(ressortTree(result.value), key = { it.first.id }) { (ressort, depth) -> RessortCard(ressort, depth, onOpen) }
+                        items(ressortTree(result.value), key = { it.first.id }) { (ressort, depth) -> RessortCard(ressort, depth, stats?.get(ressort.id), onOpen) }
                     }
                 }
         }
@@ -88,11 +96,14 @@ fun RessortListScreen(vm: TasksViewModel, onBack: () -> Unit, onOpen: (String) -
 }
 
 @Composable
-private fun RessortCard(ressort: Ressort, depth: Int, onOpen: (String) -> Unit) {
+private fun RessortCard(ressort: Ressort, depth: Int, stats: RessortStats?, onOpen: (String) -> Unit) {
     val shape = MaterialTheme.shapes.medium
     val lead = ressort.leader?.display?.takeIf { it.isNotBlank() }
     val quiet = if (ressort.quiet) stringResource(R.string.ressort_quiet_label) else null
-    val sentence = listOfNotNull(ressort.name, lead?.let { stringResource(R.string.ressort_lead_line, it) }, quiet).joinToString(", ")
+    val progress = stats?.takeIf { it.total > 0 }?.let { stringResource(R.string.ressort_progress, it.done, it.total) }
+    val overdue = stats?.overdue?.takeIf { it > 0 }?.let { stringResource(R.string.start_overdue_count, it) }
+    val line = listOfNotNull(lead, progress).joinToString(", ").ifBlank { null }
+    val sentence = listOfNotNull(ressort.name, line, overdue, quiet).joinToString(", ")
     Row(
         Modifier
             .padding(start = (depth * 16).coerceAtMost(48).dp)
@@ -111,9 +122,10 @@ private fun RessortCard(ressort: Ressort, depth: Int, onOpen: (String) -> Unit) 
         RessortCode(ressort.abbreviation)
         Column(Modifier.weight(1f)) {
             Text(ressort.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            lead?.let { Text(stringResource(R.string.ressort_lead_line, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             quiet?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+        overdue?.let { StatusChip(ChipKind.NO, it) }
         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -302,3 +314,12 @@ private const val NOTE_FOLD = 160
 
 /** Ruhige Ressorts erscheinen blasser; der Text «Ruhig» steht dabei, die Farbe allein sagt es nicht. Bei 0,85 bleibt `onSurfaceVariant` im Tag-Thema über 4,5:1 (bei 0,72 nur 4,1:1). */
 private const val QUIET_ALPHA = 0.85f
+
+/** Wie weit die Aufgaben eines Ressorts sind: erledigte und alle, dazu die überfälligen. */
+data class RessortStats(val done: Int, val total: Int, val overdue: Int)
+
+/** Der Stand je Ressort aus der Aufgabenliste (Schlüssel ist die Ressort-ID); Aufgaben ohne Ressort zählen nirgends. */
+fun ressortStats(tasks: List<CampTask>, today: LocalDate): Map<String, RessortStats> =
+    tasks.mapNotNull { task -> (task.ressortId ?: task.ressort?.id)?.let { it to task } }
+        .groupBy({ it.first }, { it.second })
+        .mapValues { (_, list) -> RessortStats(done = list.count { it.done }, total = list.size, overdue = list.count { TaskRules.isOverdue(it, today) }) }

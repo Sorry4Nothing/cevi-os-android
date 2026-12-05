@@ -43,4 +43,5 @@
     <string name="check_go_packing">Zur Packliste</string>
     <string name="check_go_emergency">Zum Notfall</string>
     <string name="check_go_addressbook">Zum Adressbuch</string>
+    <string name="ressort_progress">%1$d von %2$d erledigt</string>
 </resources>

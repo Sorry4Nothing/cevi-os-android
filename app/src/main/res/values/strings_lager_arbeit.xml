@@ -35,4 +35,12 @@
     <string name="today_meetings">Höcks heute</string>
     <string name="state_camp_404_text">Das gibt es im Lager nicht mehr, oder du darfst es nicht sehen.</string>
     <string name="state_camp_forbidden_text">Das darfst du im Lager nicht sehen. Frag die Lagerleitung.</string>
+    <string name="news_today">Heute</string>
+    <string name="news_earlier">Früher</string>
+    <string name="news_settings_hint">Welche davon dir auch als Mitteilung kommen, stellst du im Profil unter «Mitteilungen» ein.</string>
+    <string name="check_go_tasks">Zu den Aufgaben</string>
+    <string name="check_go_timeline">Zum Zeitplan</string>
+    <string name="check_go_packing">Zur Packliste</string>
+    <string name="check_go_emergency">Zum Notfall</string>
+    <string name="check_go_addressbook">Zum Adressbuch</string>
 </resources>

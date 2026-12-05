@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -39,6 +40,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import io.github.sorry4nothing.cevios.R
+import io.github.sorry4nothing.cevios.ui.ListRow
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListDivider
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
@@ -420,7 +424,6 @@ private fun AgendaFromInboxSheet(meetings: List<Meeting>, onSave: (String, Strin
 
 // ---- Benachrichtigungen ----
 
-private enum class NotificationsTab { NEW, SETTINGS }
 
 /** Wohin eine Benachrichtigung oder ein Push führt. Das Ziel gibt es nur, wenn die Person es sehen darf (der Server prüft). */
 sealed interface CampTarget {
@@ -479,91 +482,69 @@ fun LagerNotificationsScreen(
     onBack: () -> Unit,
 ) {
     val state by vm.notifications.collectAsState()
-    val settings by vm.settings.collectAsState()
-    var tab by remember { mutableStateOf(NotificationsTab.NEW) }
-    LaunchedEffect(camp?.id) {
-        vm.loadNotifications()
-        vm.loadSettings()
-    }
+    LaunchedEffect(camp?.id) { vm.loadNotifications() }
     CampPage(
         title = stringResource(R.string.notif_title),
         subtitle = camp?.title,
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_start), onBack),
+        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_more), onBack),
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            FlowRow(
-                Modifier.padding(horizontal = Spacing.s3).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-            ) {
-                PickPill(stringResource(R.string.notif_tab_new), tab == NotificationsTab.NEW, { tab = NotificationsTab.NEW }, role = Role.Tab)
-                PickPill(stringResource(R.string.notif_tab_settings), tab == NotificationsTab.SETTINGS, { tab = NotificationsTab.SETTINGS }, role = Role.Tab)
-            }
-            Column(Modifier.weight(1f)) {
-                if (tab == NotificationsTab.NEW) {
-                    when (val result = state) {
-                        null -> CardSkeleton(stringResource(R.string.notif_loading))
-                        is ApiResult.Failure -> ErrorState(result.error, { vm.loadNotifications() })
-                        is ApiResult.Ok -> if (result.value.isEmpty()) {
-                            StatePage(R.drawable.ic_bell, stringResource(R.string.notif_empty_title), stringResource(R.string.notif_empty_text))
-                        } else {
-                            LazyColumn(
-                                Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, top = Spacing.s2, bottom = Spacing.s6),
-                                verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-                            ) {
-                                if (result.value.any { !it.read }) {
-                                    item { TextActionButton(stringResource(R.string.notif_mark_all), { vm.markRead(null) }) }
-                                }
-                                items(result.value, key = { it.id }) { entry ->
+        when (val result = state) {
+            null -> CardSkeleton(stringResource(R.string.notif_loading))
+            is ApiResult.Failure -> ErrorState(result.error, { vm.loadNotifications() })
+            is ApiResult.Ok -> if (result.value.isEmpty()) {
+                StatePage(R.drawable.ic_bell, stringResource(R.string.notif_empty_title), stringResource(R.string.notif_empty_text))
+            } else {
+                val today = remember { todayInCamp() }
+                val (recent, earlier) = result.value.partition { notificationDay(it.createdAt) == today }
+                LazyColumn(
+                    Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, top = Spacing.s2, bottom = Spacing.s6),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.s3),
+                ) {
+                    if (result.value.any { !it.read }) {
+                        item { TextActionButton(stringResource(R.string.notif_mark_all), { vm.markRead(null) }) }
+                    }
+                    listOf(R.string.news_today to recent, R.string.news_earlier to earlier).filter { it.second.isNotEmpty() }.forEach { (title, entries) ->
+                        item(key = "h-$title") { SectionTitle(stringResource(title)) }
+                        item(key = "g-$title") {
+                            ListGroup {
+                                entries.forEachIndexed { index, entry ->
+                                    if (index > 0) ListDivider()
                                     val task = if (entry.objectType.startsWith("aufgabe")) tasks.firstOrNull { it.id == entry.objectId } else null
                                     val text = newsText(entry.kind, task?.title)
                                     val time = newsTime(entry.createdAt)
                                     val target = campTargetFor(entry.kind, entry.objectType, entry.objectId)
-                                    val opener = { if (!entry.read) vm.markRead(listOf(entry.id)); onOpenTarget(target) }
-                                    val spokenLine = text + ", " + time + if (entry.read) "" else ", " + stringResource(R.string.notif_unread)
-                                    val rowShape = MaterialTheme.shapes.small
-                                    CeviCard {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                                            Column(
-                                                Modifier
-                                                    .weight(1f)
-                                                    .heightIn(min = Sizes.touchTarget)
-                                                    .focusRing(rowShape)
-                                                    .clip(rowShape)
-                                                    .clickable(onClickLabel = stringResource(R.string.notif_open), role = Role.Button, onClick = opener)
-                                                    .semantics(mergeDescendants = true) { contentDescription = spokenLine },
-                                                verticalArrangement = Arrangement.Center,
-                                            ) {
-                                                Text(text, style = MaterialTheme.typography.titleMedium)
-                                                Text(time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            if (!entry.read) {
-                                                StatusChip(ChipKind.PENDING, stringResource(R.string.notif_unread))
-                                            }
-                                        }
-                                        if (!entry.read) {
-                                            val markRead = stringResource(R.string.notif_mark_read)
-                                            TextActionButton(markRead, { vm.markRead(listOf(entry.id)) }, Modifier.rowAction(markRead, text))
-                                        }
+                                    val unread = stringResource(R.string.notif_unread)
+                                    Box(Modifier.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(text, time, if (entry.read) null else unread).joinToString(", ") }) {
+                                        ListRow(
+                                            newsIcon(entry.kind), text, subtitle = time,
+                                            onClick = { if (!entry.read) vm.markRead(listOf(entry.id)); onOpenTarget(target) },
+                                            clickLabel = stringResource(R.string.notif_open), chevron = true,
+                                            trailing = if (entry.read) null else ({ StatusChip(ChipKind.PENDING, unread) }),
+                                        )
                                     }
                                 }
                             }
                         }
                     }
-                } else {
-                    when (val result = settings) {
-                        null -> CardSkeleton(stringResource(R.string.notif_loading))
-                        is ApiResult.Failure -> ErrorState(result.error, { vm.loadSettings() })
-                        is ApiResult.Ok -> Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s3, vertical = Spacing.s2)) {
-                            Text(stringResource(R.string.notif_settings_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Spacing.s2))
-                            NOTIFICATION_KINDS.forEach { kind ->
-                                SwitchRow(R.drawable.ic_bell, stringResource(notificationKindText(kind)), null, result.value[kind] ?: true, true) { vm.setSetting(kind, it) }
-                            }
-                        }
+                    // Welche davon als Mitteilung kommen, stellt die Person im Profil ein (F-34: global, nicht je Lager).
+                    item(key = "hint") {
+                        Text(stringResource(R.string.news_settings_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
     }
+}
+
+@androidx.annotation.DrawableRes
+private fun newsIcon(kind: String): Int = when {
+    kind.startsWith("aufgabe") || kind == "frist" -> R.drawable.ic_list_check
+    kind == "erwaehnung" -> R.drawable.ic_at
+    kind == "pinnwand_wichtig" -> R.drawable.ic_pin
+    kind == "eingang_antwort" -> R.drawable.ic_send
+    kind.startsWith("diensttausch") -> R.drawable.ic_swap
+    kind == "anwesenheit_anfrage" -> R.drawable.ic_check
+    else -> R.drawable.ic_bell
 }

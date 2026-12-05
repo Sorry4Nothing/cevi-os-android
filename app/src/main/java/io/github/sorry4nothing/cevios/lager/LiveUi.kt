@@ -53,6 +53,8 @@ class LiveNav(
     val onOpenDay: (String) -> Unit,
     val onOpenTask: (String) -> Unit,
     val onOpenShifts: () -> Unit,
+    /** Der Reiter «Aufgaben» (Weg zur Ursache im Lager-Check). */
+    val onOpenTasks: (() -> Unit)? = null,
     /** Öffnet die Traktanden eines Höcks; `null` ohne Recht auf alle Höcks (dann steht die Zeile ohne Weg). */
     val onOpenMeeting: ((String) -> Unit)? = null,
     val onOpenSearchHit: (SearchDestination) -> Unit,
@@ -89,7 +91,7 @@ fun LiveScreen(
         LiveArea.SEARCH -> SearchScreen(frame, archive, nav.onOpenSearchHit)
         LiveArea.PRINTOUTS -> PrintoutsScreen(frame, archive)
         LiveArea.DOWNLOADS -> LocalDownloads.current?.let { DownloadsScreen(frame, it) }
-        LiveArea.CHECK -> CheckScreen(frame, check, checkRights)
+        LiveArea.CHECK -> CheckScreen(frame, check, checkRights, nav)
     }
 }
 

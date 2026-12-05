@@ -384,6 +384,9 @@ internal fun newsText(kind: String, title: String?): String = when (kind) {
     else -> stringResource(R.string.news_other)
 }
 
+/** Der Tag einer Benachrichtigung in der Zeit des Lagers; `null`, wenn die Zeit nicht lesbar ist. */
+internal fun notificationDay(iso: String): LocalDate? = runCatching { Instant.parse(iso).atZone(ZoneId.of("Europe/Zurich")).toLocalDate() }.getOrNull()
+
 /** «Heute, 20:14», «Gestern, 20:14» oder «15. März, 20:14» in der Zeit des Lagers. */
 @Composable
 internal fun newsTime(iso: String): String {

@@ -1435,6 +1435,7 @@ private fun MainContent(
                             onOpenDay = { liveDay = it; liveArea = LiveArea.DAY },
                             onOpenTask = { openedTask = it },
                             onOpenShifts = { liveArea = null; planArea = PlanArea.SHIFTS },
+                            onOpenTasks = { liveArea = null; moreActive = false; go(Destination.TASKS) },
                             onOpenMeeting = if (campPermissions.may("hoecks.lesen_alle")) ({ liveArea = null; openedMeeting = it }) else null,
                             quietRessorts = if (rights.readRessorts) recipientRessorts.orEmpty().filter { it.quiet }.map { it.name } else emptyList(),
                             onOpenRessorts = if (rights.readRessorts) ({ liveArea = null; ressortsOpen = true }) else null,

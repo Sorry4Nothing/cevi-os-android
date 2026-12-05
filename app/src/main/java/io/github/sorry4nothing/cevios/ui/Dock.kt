@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.runtime.remember
+import io.github.sorry4nothing.cevios.ui.theme.dockLabelStyle
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
@@ -133,13 +135,19 @@ private fun Dock(active: Destination?, destinations: List<Destination>, onDestin
             destinations.forEach { DockDestination(it, it == active, onDestination, unread, Modifier.fillMaxWidth().heightIn(min = 64.dp)) }
         }
     } else {
-        Row(shell.heightIn(min = Sizes.dock).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            destinations.forEach { DockDestination(it, it == active, onDestination, unread, Modifier.weight(1f).fillMaxHeight()) }
+        Row(shell.heightIn(min = Metrics.dock.dp()).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            destinations.forEach { DockDestination(it, it == active, onDestination, unread, Modifier.weight(1f).fillMaxHeight().heightIn(min = Metrics.dockItem.dp())) }
         }
     }
 }
 
-/** Ein Ziel über die ganze Fläche (mindestens 48 dp): aktiv Cevi-Blau mit weissem Wort, inaktiv ruhig. Das Wort steht immer da. */
+/**
+ * Der Satz zu einem Ziel für den Screenreader: Zahl = Ungelesenes (nur Chat), Punkt = Neues. Eine Marke hat nie eine andere
+ * Bedeutung; die Zahl selbst ist stumm, darum steht sie hier: «3 ungelesene Nachrichten».
+ */
+fun dockStateText(unreadText: String?, markDescription: String?): String? = unreadText ?: markDescription
+
+/** Ein Ziel über die ganze Fläche (mindestens 48 dp): aktiv `accent` mit `onAccent`, Wort fett; inaktiv ruhig. Das Wort steht immer da. */
 @Composable
 private fun DockDestination(destination: Destination, active: Boolean, onDestination: (Destination) -> Unit, unread: Int, modifier: Modifier) {
     val color = if (active) MaterialTheme.cevi.onAccent else MaterialTheme.colorScheme.onSurfaceVariant
@@ -147,44 +155,42 @@ private fun DockDestination(destination: Destination, active: Boolean, onDestina
     val badge = if (destination == Destination.CHAT) unreadBadgeText(unread) else null
     val unreadText = if (badge != null) pluralStringResource(R.plurals.unread_messages, unread, unread) else null
     val mark = LocalDockMarks.current[destination]
-    val stateText = unreadText ?: mark?.description
+    val stateText = dockStateText(unreadText, mark?.description)
+    val source = remember { MutableInteractionSource() }
+    val labelStyle = dockLabelStyle()
     Column(
         modifier
             .focusRing(DestinationShape)
             .clip(DestinationShape)
             .then(if (active) Modifier.background(MaterialTheme.cevi.accent) else Modifier)
-            .selectable(selected = active, role = Role.Tab, onClick = { onDestination(destination) })
+            .pressedOverlay(source, DestinationShape)
+            .selectable(selected = active, role = Role.Tab, interactionSource = source, indication = null, onClick = { onDestination(destination) })
             .semantics { stateText?.let { stateDescription = it } },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Box {
-            Icon(painterResource(destination.icon), contentDescription = null, tint = color, modifier = Modifier.padding(0.dp))
+            Icon(painterResource(destination.icon), contentDescription = null, tint = color, modifier = Modifier.size(Metrics.dockIcon.dp()))
             badge?.let { CountBadge(it, Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = (-10).dp)) }
             mark?.let { entry ->
                 if (entry.text != null) {
                     CountBadge(entry.text, Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = (-10).dp))
                 } else {
                     // Der Punkt sitzt am Symbol und trägt einen Ring in der Farbe des Docks, damit er auch auf dem aktiven Reiter sichtbar bleibt.
-                    Box(
-                        Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp).size(10.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .border(2.dp, if (active) MaterialTheme.cevi.accent else MaterialTheme.colorScheme.surfaceContainer, CircleShape)
-                            .clearAndSetSemantics {},
-                    )
+                    DotMark(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp), ring = if (active) MaterialTheme.cevi.accent else MaterialTheme.colorScheme.surfaceContainer)
                 }
             }
         }
         Text(
             stringResource(destination.text),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+            style = labelStyle,
+            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
             color = color,
             textAlign = TextAlign.Center,
-            // Drei Reiter teilen die Breite: Bei grösster Schrift schrumpft das Wort bis 8 sp (immer noch deutlich grösser als
-            // bei Standardschrift), statt mitten im Wort umzubrechen.
+            // Das Wort wächst nur bis 16 sp (`dockLabelStyle`) und bleibt einzeilig. Bei mehr als vier Zielen schrumpft es bis 8 sp,
+            // statt mitten im Wort umzubrechen.
             maxLines = 1,
-            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelMedium.fontSize),
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = labelStyle.fontSize),
             modifier = Modifier.fillMaxWidth(),
         )
     }

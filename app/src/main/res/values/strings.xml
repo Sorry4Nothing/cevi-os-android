@@ -383,7 +383,7 @@
     <string name="queue_send_hint">Senden klappt erst, wenn das Gerät wieder Netz hat.</string>
     <string name="queue_empty_title">Nichts in der Warteschlange</string>
     <string name="queue_empty_text">Alle deine Änderungen sind angekommen.</string>
-    <string name="queue_memory_hint">Die Änderungen warten nur, solange die App offen ist.</string>
+    <string name="queue_memory_hint">Die Änderungen liegen verschlüsselt auf diesem Telefon, bis sie gesendet sind oder das Lager abgeschlossen ist.</string>
     <string name="change_waiting">Wartet</string>
     <string name="change_sent">Gesendet</string>
     <string name="change_conflict">Konflikt</string>

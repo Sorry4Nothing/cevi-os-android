@@ -46,7 +46,8 @@ import java.time.ZoneId
  * Notfall (Entwurf L30): Nummern zum Anrufen, die Lageradresse mit «Route öffnen» und die Notfall-Liste aus den Infos. Ohne Sicht
  * bedienbar: Jede Zeile ist ein einziger Knopf, der die Telefon-App mit der Nummer öffnet (`ACTION_DIAL`, die Person wählt selbst).
  * Die Notrufnummern der Schweiz (Sanität 144, Rega 1414) stehen immer da, auch wenn der Server nicht antwortet. Ohne Netz zeigt das
- * Fenster den zuletzt geladenen Stand aus dem Arbeitsspeicher; nach dem Ende der App ohne Netz ist nichts da.
+ * Fenster den zuletzt geladenen Stand: erst den der Sitzung, nach dem Beenden der App den verschlüsselten auf dem Gerät (F-45,
+ * `CampCache`; er geht mit dem Lager weg).
  */
 @Composable
 fun EmergencyScreen(frame: LiveFrame) {
@@ -68,10 +69,12 @@ fun EmergencyScreen(frame: LiveFrame) {
                 }
                 is ApiResult.Ok -> {
                     val data = result.value.emergency
-                    if (stale || !frame.online) {
+                    // Der Stand kann aus dem verschlüsselten Speicher kommen (F-45): Dann gilt die Zeit, zu der er gespeichert wurde.
+                    val cachedAt = LocalStaleSince.current?.let { java.time.Instant.ofEpochMilli(it) }
+                    if (stale || !frame.online || cachedAt != null) {
                         NoticeBanner(
                             NoticeKind.INFO,
-                            stringResource(R.string.queue_offline_title) + ". " + stringResource(R.string.emerg_stale, formatClock(result.value.loadedAt)),
+                            stringResource(R.string.queue_offline_title) + ". " + stringResource(R.string.emerg_stale, formatClock(cachedAt ?: result.value.loadedAt)),
                             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }

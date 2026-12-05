@@ -137,12 +137,12 @@ class CampCacheTest {
 
     @Test
     fun onlyWorkContentIsCacheable() {
-        listOf("aufgaben?limit=50", "aufgaben/abc", "aufgaben/abc/details", "start", "heute", "hoecks/abc/modus", "pinnwand?limit=20", "einkauf", "dokumente?limit=5", "")
+        listOf("aufgaben?limit=50", "aufgaben/abc", "aufgaben/abc/details", "start", "heute", "hoecks/abc/modus", "pinnwand?limit=20", "einkauf", "dokumente?limit=5", "notfall", "")
             .forEach { assertTrue(it, CampCache.cacheable("/api/v1/lager/$CAMP_A/$it".trimEnd('/'))) }
         listOf(
             "teilnehmer", "zimmer", "fahrten", "gruppen", "anwesenheit/eigene", "abzaehlen?x=1", "diensttausch", "schichtplan", "mitglieder",
             "adressbuch", "eingang", "eingang/eigene", "suche?q=x", "benachrichtigungen", "aenderungen", "aenderungen?seit=3", "rechte",
-            "notfall", "ereignisse", "einkauf/vorschlaege?q=x", "aufgaben/duplikate?titel=x", "hoecks/abc.ics",
+            "ereignisse", "einkauf/vorschlaege?q=x", "aufgaben/duplikate?titel=x", "hoecks/abc.ics",
         ).forEach { assertFalse(it, CampCache.cacheable("/api/v1/lager/$CAMP_A/$it")) }
         listOf(
             "/api/v1/lager", "/api/v1/lager/neuigkeiten", "/api/v1/lager/aufloesen/aufgabe/x", "/api/v1/ich", "/api/v1/lager/$CAMP_A?x=1",

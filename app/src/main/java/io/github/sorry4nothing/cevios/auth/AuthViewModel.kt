@@ -8,13 +8,19 @@ import androidx.lifecycle.viewModelScope
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.chat.Profile
 import io.github.sorry4nothing.cevios.net.ApiError
+import io.github.sorry4nothing.cevios.lager.OfflineEntry
 import io.github.sorry4nothing.cevios.net.ApiResult
+import io.github.sorry4nothing.cevios.net.Background
 import io.github.sorry4nothing.cevios.security.LockState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+private const val OFFLINE_RETRY_MS = 15_000L
 
 /**
  * Die ViewModels (Programme, Chat) einer angemeldeten Person. Sie liegen in einem eigenen Speicher, der beim Abmelden
@@ -44,6 +50,12 @@ sealed interface AuthState {
     data class Welcome(val profile: Profile) : AuthState
 
     data class SignedIn(val profile: Profile, val scope: SessionScope) : AuthState
+
+    /**
+     * Kaltstart ohne Netz mit gespeicherter Sitzung (F-45): Die App öffnet das zuletzt benutzte Lager aus dem verschlüsselten
+     * Zwischenspeicher, mit dem Stand von damals. Sie fragt im Hintergrund nach dem Netz und wechselt dann in die volle App.
+     */
+    data class Offline(val profile: Profile, val campId: String, val scope: SessionScope) : AuthState
 }
 
 /** Zustand eines Formulars (Anmelden, Passwort, Datenschutz): läuft gerade etwas, und was ging schief. */
@@ -68,6 +80,8 @@ class AuthViewModel(
     private val forgetSession: () -> Unit,
     private val lock: LockState,
     private val hasSession: () -> Boolean,
+    /** Das Lager, das die App ohne Netz öffnen kann (verschlüsselter Zwischenspeicher); `null`: es bleibt bei der Fehlerseite. */
+    private val offlineEntry: () -> OfflineEntry? = { null },
 ) : ViewModel() {
     private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
     val state: StateFlow<AuthState> = _state.asStateFlow()
@@ -132,7 +146,7 @@ class AuthViewModel(
      * Sitzung verlassen den Arbeitsspeicher, die Sitzung selbst bleibt; nach dem Ausweis lädt die App neu.
      */
     fun relock() {
-        if (!lock.enabled || _state.value !is AuthState.SignedIn) return
+        if (!lock.enabled || (_state.value !is AuthState.SignedIn && _state.value !is AuthState.Offline)) return
         unlocked = false
         scope?.viewModelStore?.clear()
         scope = null
@@ -329,9 +343,37 @@ class AuthViewModel(
         }
     }
 
-    /** Bei 429 mit Wartezeit sagt der Text, wie lange; sonst der Text des Aufrufs. */
+    /**
+     * Bei 429 mit Wartezeit sagt der Text, wie lange; sonst der Text des Aufrufs. Fehlt nur das Netz und gibt es ein gespeichertes
+     * Lager, öffnet die App es aus dem Zwischenspeicher (F-45), statt eine Fehlerseite zu zeigen.
+     */
     private fun fail(error: ApiError) {
-        if (error == ApiError.NOT_SIGNED_IN) leave(expired = true) else _state.value = AuthState.Failed(error)
+        when {
+            error == ApiError.NOT_SIGNED_IN -> leave(expired = true)
+            error == ApiError.NETWORK && hasSession() && offlineEntry()?.let(::enterOffline) != null -> Unit
+            else -> _state.value = AuthState.Failed(error)
+        }
+    }
+
+    private var retry: Job? = null
+
+    private fun enterOffline(entry: OfflineEntry) {
+        // Schon offen: Das Netz fehlt weiter, die App bleibt, wie sie ist (ein neuer Speicher der Sitzung liesse alles neu laden).
+        if (_state.value is AuthState.Offline) return
+        scope?.viewModelStore?.clear()
+        val fresh = SessionScope().also { scope = it }
+        _state.value = AuthState.Offline(entry.profile, entry.campId, fresh)
+        retry?.cancel()
+        // Alle 15 Sekunden still fragen, ob das Netz da ist; die Anfrage zählt nicht als Aktion der Person (kein Ladekreis über der App).
+        retry = viewModelScope.launch(Background()) {
+            while (_state.value is AuthState.Offline) {
+                delay(OFFLINE_RETRY_MS)
+                if (_state.value !is AuthState.Offline) break
+                val result = api.session()
+                if (result is ApiResult.Failure && result.error == ApiError.NETWORK) continue
+                resolve()
+            }
+        }
     }
 
     private fun enter(profile: Profile) {

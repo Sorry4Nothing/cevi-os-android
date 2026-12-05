@@ -64,12 +64,14 @@ import io.github.sorry4nothing.cevios.lager.CampInfo
 import io.github.sorry4nothing.cevios.lager.CampListScreen
 import io.github.sorry4nothing.cevios.lager.CampStartScreen
 import io.github.sorry4nothing.cevios.lager.CampCache
+import io.github.sorry4nothing.cevios.lager.CampQueueStore
 import io.github.sorry4nothing.cevios.lager.CampViewModel
 import io.github.sorry4nothing.cevios.lager.LocalDownloads
 import io.github.sorry4nothing.cevios.downloads.Downloads
 import io.github.sorry4nothing.cevios.downloads.DownloadsViewModel
 import io.github.sorry4nothing.cevios.downloads.LinkDownloader
 import io.github.sorry4nothing.cevios.lager.LocalStaleSince
+import io.github.sorry4nothing.cevios.lager.OfflineStart
 import io.github.sorry4nothing.cevios.lager.ChangeState
 import io.github.sorry4nothing.cevios.lager.CheckApi
 import io.github.sorry4nothing.cevios.lager.CheckRights
@@ -110,6 +112,7 @@ import io.github.sorry4nothing.cevios.widget.WidgetPreviews
 import io.github.sorry4nothing.cevios.widget.WidgetProvider
 import io.github.sorry4nothing.cevios.widget.forgetWidgets
 import io.github.sorry4nothing.cevios.auth.LockedScreen
+import io.github.sorry4nothing.cevios.auth.SessionScope
 import io.github.sorry4nothing.cevios.security.shouldRelock
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.mutableLongStateOf
@@ -321,7 +324,16 @@ private fun Root(client: ApiClient, lock: AppLock, prompter: BiometricPrompter, 
     val widgetContext = LocalContext.current.applicationContext
     val authApi = remember(client) { AuthApi(client, PlayIntegrity.forBuild(widgetContext)) }
     // Abmelden und Sitzungsende: Auch Stand und Wahl der Widgets und geteilte Dateien im Cache verschwinden.
-    val auth = viewModel { AuthViewModel(authApi, client.unauthorized, client.forbidden, { client.forgetSession(); forgetWidgets(widgetContext); clearSharedFiles(widgetContext); Downloads.clear(widgetContext); NavStore.clear(widgetContext) }, lock, client::hasSession) }
+    // Ohne Netz öffnet die App das zuletzt benutzte Lager aus dem verschlüsselten Zwischenspeicher (F-45), statt eine Fehlerseite zu zeigen.
+    val offlineStart = remember(client) { OfflineStart(client.cache) }
+    val auth = viewModel {
+        AuthViewModel(
+            authApi, client.unauthorized, client.forbidden,
+            { client.forgetSession(); forgetWidgets(widgetContext); clearSharedFiles(widgetContext); Downloads.clear(widgetContext); NavStore.clear(widgetContext) },
+            lock, client::hasSession,
+            offlineEntry = { offlineStart.entry(NavStore(widgetContext).read()) },
+        )
+    }
     val state by auth.state.collectAsState()
     val form by auth.form.collectAsState()
     val passwordSaved by auth.passwordSaved.collectAsState()
@@ -407,28 +419,63 @@ private fun Root(client: ApiClient, lock: AppLock, prompter: BiometricPrompter, 
                             onLockChange = onLockChange,
                         )
                     }
-                    is AuthState.SignedIn -> CompositionLocalProvider(LocalViewModelStoreOwner provides current.scope) {
-                        // Die Bilder der Sitzung liegen im Speicher der Sitzung und verschwinden mit ihr.
-                        val images = viewModel { ProfileImages(ProfileImageApi(client)) }
-                        val stageModel = viewModel { StageLogos(ProgramsApi(client)) }
-                        val stageLogos by stageModel.paths.collectAsState()
-                        val stageNamesById by stageModel.names.collectAsState()
-                        val staleSince by client.staleSince.collectAsState()
-                        CompositionLocalProvider(LocalProfileImages provides images, LocalStageLogos provides stageLogos, LocalStageNames provides stageNamesById, LocalStaleSince provides staleSince) {
-                            MainContent(
-                                ProgramsApi(client), ChatApi(client), PushApi(client), CampApi(client), TasksApi(client), MeetingsApi(client), CommsApi(client), PlanningApi(client), LiveApi(client), ArchiveApi(client), CheckApi(client), TermineApi(client), current.profile,
-                                passwordSaved, form, imageForm, auth,
-                                pushTarget, onPushTargetHandled,
-                                info = info,
-                                lockAvailable = lockAvailable,
-                                lockEnabled = lockEnabled,
-                                onLockChange = onLockChange,
-                                shopApi = ShopApi(client),
-                            )
-                        }
-                    }
+                    is AuthState.SignedIn -> SessionContent(
+                        client, current.profile, current.scope, offlineCamp = null, offlineStart,
+                        passwordSaved, form, imageForm, auth, pushTarget, onPushTargetHandled, info, lockAvailable, lockEnabled, onLockChange,
+                    )
+                    // Ohne Netz: nur das gespeicherte Lager, bis das Netz zurück ist (die App fragt im Hintergrund).
+                    is AuthState.Offline -> SessionContent(
+                        client, current.profile, current.scope, offlineCamp = current.campId, offlineStart,
+                        passwordSaved, form, imageForm, auth, null, {}, info, lockAvailable, lockEnabled, onLockChange,
+                    )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Die App einer angemeldeten Person. `offlineCamp` ist gesetzt, wenn die App ohne Netz gestartet ist (F-45): Dann zeigt sie nur
+ * dieses Lager aus dem verschlüsselten Zwischenspeicher.
+ */
+@Composable
+private fun SessionContent(
+    client: ApiClient,
+    profile: Profile,
+    scope: SessionScope,
+    offlineCamp: String?,
+    offlineStart: OfflineStart,
+    passwordSaved: Boolean,
+    form: FormState,
+    imageForm: FormState,
+    auth: AuthViewModel,
+    pushTarget: PushTarget?,
+    onPushTargetHandled: () -> Unit,
+    info: InfoViewModel,
+    lockAvailable: Boolean,
+    lockEnabled: Boolean,
+    onLockChange: (Boolean) -> Unit,
+) {
+    CompositionLocalProvider(LocalViewModelStoreOwner provides scope) {
+        // Die Bilder der Sitzung liegen im Speicher der Sitzung und verschwinden mit ihr.
+        val images = viewModel { ProfileImages(ProfileImageApi(client)) }
+        val stageModel = viewModel { StageLogos(ProgramsApi(client)) }
+        val stageLogos by stageModel.paths.collectAsState()
+        val stageNamesById by stageModel.names.collectAsState()
+        val staleSince by client.staleSince.collectAsState()
+        CompositionLocalProvider(LocalProfileImages provides images, LocalStageLogos provides stageLogos, LocalStageNames provides stageNamesById, LocalStaleSince provides staleSince) {
+            MainContent(
+                ProgramsApi(client), ChatApi(client), PushApi(client), CampApi(client), TasksApi(client), MeetingsApi(client), CommsApi(client), PlanningApi(client), LiveApi(client), ArchiveApi(client), CheckApi(client), TermineApi(client), profile,
+                passwordSaved, form, imageForm, auth,
+                pushTarget, onPushTargetHandled,
+                info = info,
+                lockAvailable = lockAvailable,
+                lockEnabled = lockEnabled,
+                onLockChange = onLockChange,
+                shopApi = ShopApi(client),
+                offlineCamp = offlineCamp,
+                offlineStart = offlineStart,
+            )
         }
     }
 }
@@ -537,6 +584,9 @@ private fun MainContent(
     lockEnabled: Boolean,
     onLockChange: (Boolean) -> Unit,
     shopApi: ShopApi,
+    /** Ohne Netz gestartet (F-45): Die App zeigt nur dieses Lager aus dem Zwischenspeicher, ohne Programme, Profil und Einteilung. */
+    offlineCamp: String? = null,
+    offlineStart: OfflineStart? = null,
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -547,7 +597,7 @@ private fun MainContent(
     val programs = viewModel { ProgramsViewModel(programsApi, child = kid != null) { WidgetProvider.refreshAll(appContext) } }
     val chat = viewModel { ChatViewModel(chatApi, enabled = kid == null || ChildRules.hasChat(childChat)) }
     val push = viewModel { PushViewModel(pushApi, account) }
-    val camp = viewModel { CampViewModel(campApi, autoLoad = kid == null) }
+    val camp = viewModel { CampViewModel(campApi, CampQueueStore(campApi.cache), autoLoad = kid == null) }
     val downloads = viewModel { DownloadsViewModel(Downloads.create(appContext), LinkDownloader(Downloads.create(appContext))) }
     val tasks = viewModel { TasksViewModel(tasksApi, camp, TaskPerson(account.id, account.name, account.ceviName), AndroidTaskTexts(appContext)) }
     val meetings = viewModel { MeetingsViewModel(meetingsApi, camp, AndroidCommsTexts(appContext)) }
@@ -574,8 +624,8 @@ private fun MainContent(
     val remembered = remember { navStore.read() }
     // Bereich Lager: `campArea` schaltet das Dock um, `campId` ist das offene Lager (ohne eins zeigt Start die Lagerwahl). Jeder Bereich
     // behält seinen Reiter und seinen Stapel (Board N0): Beim Wechsel zu Programme bleibt `campId` stehen.
-    var campArea by rememberSaveable { mutableStateOf(kid == null && remembered.area == Area.CAMP) }
-    var campId by rememberSaveable { mutableStateOf(remembered.campId.takeIf { kid == null }) }
+    var campArea by rememberSaveable { mutableStateOf(kid == null && (offlineCamp != null || remembered.area == Area.CAMP)) }
+    var campId by rememberSaveable { mutableStateOf((offlineCamp ?: remembered.campId).takeIf { kid == null }) }
     var programsTab by rememberSaveable {
         val tab = remembered.tab.takeIf { remembered.area == Area.PROGRAMS } ?: Destination.PROGRAMS
         mutableStateOf(if (kid != null) Docks.keep(tab, ChildRules.dock(childChat)) else tab)
@@ -846,6 +896,8 @@ private fun MainContent(
     // Die Liste der heruntergeladenen Dateien gehört zum offenen Lager. Gibt es ein Lager nicht mehr offen (aus der Liste verschwunden,
     // abgeschlossen, archiviert, Zugriff entzogen), gehen seine Downloads weg.
     LaunchedEffect(campId) { downloads.open(campId) }
+    // Die Person bleibt beim Lager gespeichert (verschlüsselt, mit dem Lager gelöscht), damit die App ohne Netz starten kann (F-45).
+    LaunchedEffect(campId, account.id) { if (offlineCamp == null && kid == null) campId?.let { offlineStart?.remember(it, account) } }
     val campList by camp.camps.collectAsState()
     LaunchedEffect(campList) { (campList as? ApiResult.Ok)?.let { list -> downloads.retainOnly(list.value.filterNot { it.readOnly }.map { it.id }.toSet()) } }
     // Kaltstart im Lager (Board N0): Gibt es das Lager nicht mehr oder ist es nicht mehr aktiv, geht die App zu Programme.
@@ -955,7 +1007,7 @@ private fun MainContent(
         }
         // Die Pille nennt nur den Bereich; der Name des Lagers steht als Untertitel (`areaSubtitle`). Der Punkt: Neues im anderen Bereich.
         // Im Bereich Lager steht die Pille auch ohne Lager in der Liste (Zugriff verloren): Sonst gäbe es keinen Weg zurück zu Programme.
-        val modeSwitch = if (kid != null || (camps.isEmpty() && !campArea)) null else {
+        val modeSwitch = if (kid != null || offlineCamp != null || (camps.isEmpty() && !campArea)) null else {
             val programsWord = stringResource(R.string.mode_area_programs)
             val campWord = stringResource(R.string.mode_area_camp)
             if (campArea) {
@@ -968,7 +1020,7 @@ private fun MainContent(
         val toDecide = (roomDecisions.open.collectAsState().value as? ApiResult.Ok)?.value?.requests?.size ?: 0
         // Der Punkt am Avatar: Neues bei «Raumanfragen entscheiden». «Antwort neu» bei «Meine Anfragen» kennt die API nicht (kein «gesehen»).
         // Ein Kind hat kein Profilbild und keine Anfragen: Der Avatar zeigt den Anfangsbuchstaben, ohne Punkt.
-        val profileEntry = ProfileEntry(account.name, account.imageUrl.takeIf { kid == null }, news = toDecide > 0 && kid == null) { profileOpen = true }
+        val profileEntry = if (offlineCamp != null) null else ProfileEntry(account.name, account.imageUrl.takeIf { kid == null }, news = toDecide > 0 && kid == null) { profileOpen = true }
         // Ein Ziel aus einer Benachrichtigung, «Neu für dich» oder einem Push: derselbe Weg überall.
         val openTarget: (CampTarget) -> Unit = { goal ->
             when (goal) {
@@ -1060,7 +1112,7 @@ private fun MainContent(
         // Das Dock: «Lädeli» fehlt ohne Artikel (`GET /laden`), «Einteilung» ohne Recht darauf. Unbekannt (lädt, Fehler) heisst: der Reiter steht.
         val shopView = (shop.view.collectAsState().value as? ApiResult.Ok)?.value
         val hasShop = shopView?.items?.isNotEmpty() ?: true
-        val hasPlan = PlanOverviewRules.showTab(openedCamp != null, campPermissions)
+        val hasPlan = offlineCamp == null && PlanOverviewRules.showTab(openedCamp != null, campPermissions)
         val dockList = if (kid != null) ChildRules.dock(childChat) else Docks.of(if (campArea) Area.CAMP else Area.PROGRAMS, hasShop, hasPlan)
         LaunchedEffect(dockList) { if (destination !in dockList) go(Docks.keep(destination, dockList)) }
         // Aktiv ist der Reiter; mit einer Seite aus «Mehr» ist es «Mehr»; in der Lagerwahl wirkt nichts ausser «Mehr», darum ist nichts aktiv.

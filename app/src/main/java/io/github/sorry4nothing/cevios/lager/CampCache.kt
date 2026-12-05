@@ -46,6 +46,11 @@ class CampCache(
     @Synchronized
     override fun loadLocal(campId: String, key: String): String? = localFile(campId, key)?.let { read(it, localContext(campId, key))?.text }
 
+    @Synchronized
+    override fun deleteLocal(campId: String, key: String) {
+        localFile(campId, key)?.delete()
+    }
+
     private fun write(file: File, path: String, body: String) {
         val bytes = body.toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_BYTES) return
@@ -130,11 +135,13 @@ class CampCache(
         /**
          * Nur diese Bereiche (und das Lager selbst) werden gespeichert. Nie dabei: Teilnehmende, Zimmer, Fahrten, Gruppen, Anwesenheit,
          * Abzählliste, Diensttausch, Schichtplan (Personen, auch Kinder), Mitglieder, Adressbuch, anonymer Eingang, Suche,
-         * Benachrichtigungen, Änderungsfeed, Rechtetabelle und Notfall (der hat seinen eigenen Stand im Arbeitsspeicher).
+         * Benachrichtigungen, Änderungsfeed und Rechtetabelle. Der Notfall gehört dazu (F-45).
          */
         private val AREAS = setOf(
             "start", "heute", "wetter", "meine-woche", "zeitplan", "aufgaben", "ressorts", "hoecks", "traktanden", "protokolle",
             "beschluesse", "pinnwand", "erwaehnungen", "tagesseiten", "packliste", "infos", "todos", "einkauf", "vorlagen", "dokumente",
+            // F-45: Der Notfall (Kontakte, Adresse, Liste) muss ohne Netz da sein, auch nach dem Beenden der App.
+            "notfall",
         )
 
         /** Unterpfade, die Eingaben der Person tragen (Suchtext, Duplikate nach Titel): nie speichern. */

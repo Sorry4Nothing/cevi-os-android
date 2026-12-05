@@ -21,8 +21,8 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Der Lagerbereich einer Sitzung: meine Lager, das offene Lager mit Rolle, die Warteschlange und der Stand der Verbindung. Die
- * Warteschlange bleibt im Arbeitsspeicher; der zuletzt geladene Stand liegt verschlüsselt im Zwischenspeicher des Clients
- * ([CampApi.cache]) und nur, solange es das Lager offen gibt (siehe [forget]). `null` heisst: wird geladen.
+ * Warteschlange ([CampQueueStore]) und der zuletzt geladene Stand liegen verschlüsselt auf dem Gerät und nur, solange es das Lager
+ * offen gibt (siehe [forget]). `null` heisst: wird geladen.
  */
 class CampViewModel(
     private val api: CampApi,
@@ -91,6 +91,8 @@ class CampViewModel(
                     _camps.value = ApiResult.Ok(result.value.camps)
                     // Lager, die es nicht mehr gibt, verlieren Warteschlange und Stand; abgeschlossene bleiben sichtbar (ihre Ablehnungen auch), ihr Stand nicht.
                     cache?.applyList(result.value.camps)
+                    // Die Warteschlange auf dem Gerät folgt derselben Regel: nur Lager, die noch offen sind.
+                    store.retainOnly(result.value.camps.localIds())
                     val listed = result.value.camps.map { it.id }.toSet()
                     queues.keys.filter { it !in listed }.forEach(::forget)
                     launch(Background()) { refreshNews() }

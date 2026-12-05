@@ -182,7 +182,7 @@
     <string name="emerg_title">Notfall</string>
     <string name="emerg_loading">Notfall-Seite wird geladen</string>
     <string name="emerg_failed">Die Kontakte konnten nicht geladen werden. Die Notrufnummern stehen unten.</string>
-    <string name="emerg_stale">Stand %1$s. Diese Nummern hat die App im Arbeitsspeicher. Sie bleiben, bis du die App schliesst.</string>
+    <string name="emerg_stale">Stand von %1$s. Die Nummern liegen verschlüsselt auf diesem Telefon, auch wenn du die App schliesst.</string>
     <string name="emerg_list">Notfall-Liste</string>
     <string name="emerg_address">Lageradresse</string>
     <string name="emerg_route">Route öffnen</string>

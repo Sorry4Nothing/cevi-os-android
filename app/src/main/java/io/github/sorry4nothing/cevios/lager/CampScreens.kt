@@ -61,6 +61,7 @@ import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.CeviCard
 import io.github.sorry4nothing.cevios.ui.CeviMenu
 import io.github.sorry4nothing.cevios.ui.CeviSheet
 import io.github.sorry4nothing.cevios.ui.DotMark
@@ -141,23 +142,11 @@ fun CampListScreen(
                     ) {
                         items(open, key = { it.id }) { CampCard(it, onOpen) }
                         if (closed.isNotEmpty()) {
-                            item {
-                                Text(
-                                    stringResource(R.string.camps_section_closed),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.padding(start = Spacing.s2, top = Spacing.s4).semantics { heading() },
-                                )
-                            }
+                            item { SectionTitle(stringResource(R.string.camps_section_closed), Modifier.padding(top = Spacing.s4)) }
                             items(closed, key = { it.id }) { CampCard(it, onOpen) }
                         }
                         if (practice.isNotEmpty()) {
-                            item {
-                                Text(
-                                    stringResource(R.string.camps_section_practice),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.padding(start = Spacing.s2, top = Spacing.s4).semantics { heading() },
-                                )
-                            }
+                            item { SectionTitle(stringResource(R.string.camps_section_practice), Modifier.padding(top = Spacing.s4)) }
                             items(practice, key = { it.id }) { CampCard(it, onOpen) }
                         }
                     }
@@ -169,21 +158,17 @@ fun CampListScreen(
 /** Eine Karte der Lagerwahl; TalkBack liest sie als ganzen Satz (Titel, Zustand, Zeitraum, Ort, Rolle). */
 @Composable
 private fun CampCard(camp: Camp, onOpen: (String) -> Unit) {
-    val shape = MaterialTheme.shapes.medium
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .focusRing(shape)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(onClickLabel = stringResource(R.string.camp_open)) { onOpen(camp.id) }
-            .padding(Spacing.s4),
-        verticalArrangement = Arrangement.spacedBy(Spacing.s1),
-    ) {
+    val state = stringResource(if (camp.practice) R.string.camp_practice_chip else statusText(camp))
+    val role = stringResource(R.string.camp_role, stringResource(roleText(camp.role)))
+    val sentence = if (camp.practice) {
+        listOf(camp.title, state, stringResource(R.string.camp_practice_text)).joinToString(", ")
+    } else {
+        listOfNotNull(camp.title, state, campDates(camp.from, camp.until), camp.place, role).joinToString(", ")
+    }
+    CeviCard(description = sentence, onClick = { onOpen(camp.id) }, onClickLabel = stringResource(R.string.camp_open)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.Top) {
-            Text(camp.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(camp.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (camp.practice) StatusChip(ChipKind.PRACTICE, stringResource(R.string.camp_practice_chip))
             else StatusChip(statusKind(camp), stringResource(statusText(camp)))
         }
@@ -192,11 +177,7 @@ private fun CampCard(camp: Camp, onOpen: (String) -> Unit) {
         } else {
             Text(campDates(camp.from, camp.until), style = MaterialTheme.typography.bodyMedium)
             camp.place?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
-            Text(
-                stringResource(R.string.camp_role, stringResource(roleText(camp.role))),
-                style = MaterialTheme.typography.bodyMedium,
-                color = muted,
-            )
+            Text(role, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

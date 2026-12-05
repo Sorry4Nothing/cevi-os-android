@@ -33,6 +33,9 @@ fun ActionBar(
     loadingText: String? = null,
     /** Was der Screenreader statt des Wortes liest (ein Betrag in Franken statt «CHF»). */
     spoken: String? = null,
+    /** Eine zweite, ruhige Aktion unter der Hauptaktion («Wie der letzte»). */
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -41,6 +44,7 @@ fun ActionBar(
                 label, onClick, Modifier.fillMaxWidth().then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier),
                 icon = icon, enabled = enabled, loading = loading, loadingText = loadingText,
             )
+            if (secondaryLabel != null && onSecondary != null) OutlinedPillButton(secondaryLabel, onSecondary, Modifier.fillMaxWidth())
             note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
+import io.github.sorry4nothing.cevios.ui.ActionBar
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
 import io.github.sorry4nothing.cevios.ui.ChipKind
 import io.github.sorry4nothing.cevios.ui.ErrorState
@@ -121,14 +122,11 @@ fun MeetingListScreen(
                     }
                 }
                 if (rights.editMeetings && result.value.isNotEmpty()) {
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-                    ) {
-                        PrimaryButton(stringResource(R.string.meetings_new), { editor = MeetingDraft.blank() }, icon = R.drawable.ic_plus)
-                        OutlinedPillButton(stringResource(R.string.meetings_like_last), { editor = MeetingDraft.like(MeetingRules.last(result.value)) })
-                    }
+                    // Anlegen über die Aktionsleiste unten (Board L11).
+                    ActionBar(
+                        stringResource(R.string.meetings_new), { editor = MeetingDraft.blank() }, Modifier.align(Alignment.BottomCenter), icon = R.drawable.ic_plus,
+                        secondaryLabel = stringResource(R.string.meetings_like_last), onSecondary = { editor = MeetingDraft.like(MeetingRules.last(result.value)) },
+                    )
                 }
             }
         }

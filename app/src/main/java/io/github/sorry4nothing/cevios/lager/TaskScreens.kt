@@ -124,18 +124,12 @@ fun TasksScreen(
     Column(Modifier.fillMaxSize()) {
         Header(
             title = stringResource(R.string.tasks_title),
+            subtitle = camp?.title?.let { if (camp.readOnly) stringResource(R.string.camp_closed_subtitle, it) else it },
             action = HeaderButton(R.drawable.ic_filter, stringResource(R.string.tasks_filter_label)) { filterOpen = true },
             focusOnTitle = true,
         )
         Column(Modifier.padding(horizontal = Spacing.s3), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
             QueueBanner(queue, online, onOpenQueue)
-            if (camp?.readOnly == true) {
-                NoticeBanner(
-                    NoticeKind.INFO,
-                    stringResource(R.string.camp_closed_title) + ". " + stringResource(R.string.camp_closed_text),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
             undo?.let { notice ->
                 ActionBanner(NoticeKind.INFO, undoText(notice), stringResource(R.string.undo), notice.undo, vm::dismissUndo)
             }

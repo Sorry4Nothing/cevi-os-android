@@ -67,16 +67,12 @@ fun CampPage(
     content: @Composable BoxScope.() -> Unit,
 ) {
     Column(modifier.fillMaxSize()) {
-        Header(title = title, subtitle = subtitle, back = back, action = action, extraAction = extraAction, focusOnTitle = true)
+        val closed = camp?.readOnly == true
+        val head = (subtitle ?: camp?.title)?.let { if (closed) stringResource(R.string.camp_closed_subtitle, it) else it }
+            ?: if (closed) stringResource(R.string.camp_closed_title) else null
+        Header(title = title, subtitle = head, back = back, action = action, extraAction = extraAction, focusOnTitle = true)
         Column(Modifier.padding(horizontal = Spacing.s3), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
             QueueBanner(queue, online, onOpenQueue)
-            if (camp?.readOnly == true) {
-                NoticeBanner(
-                    NoticeKind.INFO,
-                    stringResource(R.string.camp_closed_title) + ". " + stringResource(R.string.camp_closed_text),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
             writer?.let { WriteErrorBanner(it) }
             banners()
             DownloadBanner()

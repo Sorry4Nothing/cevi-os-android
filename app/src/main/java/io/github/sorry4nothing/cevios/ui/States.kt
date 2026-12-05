@@ -82,6 +82,7 @@ enum class ErrorPage(val tone: StateTone, val hasRetry: Boolean) {
             ApiError.MAINTENANCE -> MAINTENANCE
             ApiError.SECOND_FACTOR_MISSING -> SECOND_FACTOR
             ApiError.TOO_MANY_REQUESTS -> RATE_LIMITED
+            ApiError.LOCKED -> LOCKED
             ApiError.REGISTRATION_CLOSED, ApiError.PROGRAM_STARTED, ApiError.DIRECT_CHAT_UNAVAILABLE,
             ApiError.MESSAGE_TOO_FAST, ApiError.LAGER_CLOSED, ApiError.VERSION_CONFLICT, ApiError.FEED_RELOAD, ApiError.APP_PROOF_INVALID,
             ApiError.APP_PROOF_UNREACHABLE, ApiError.INTEGRITY_UNAVAILABLE, ApiError.UNKNOWN -> ERROR

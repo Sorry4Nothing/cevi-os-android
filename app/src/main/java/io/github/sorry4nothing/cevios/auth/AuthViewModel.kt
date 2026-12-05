@@ -83,6 +83,10 @@ class AuthViewModel(
     private val _imageForm = MutableStateFlow(FormState())
     val imageForm: StateFlow<FormState> = _imageForm.asStateFlow()
 
+    /** Nach «Bild entfernen»: Das Bild von vorher steht bereit, damit «Rückgängig» es zurückbringt (nur im Arbeitsspeicher). */
+    private val _imageRemoved = MutableStateFlow<ImageRemoved?>(null)
+    val imageRemoved: StateFlow<ImageRemoved?> = _imageRemoved.asStateFlow()
+
     /**
      * Das Passwort des Logins, nur im Arbeitsspeicher und nur, bis der Pflichtwechsel durch ist: Der Server verlangt zum Ändern
      * das bisherige Passwort, und die Person hat es gerade getippt. Nie in `rememberSaveable`, Logs oder auf dem Gerät.
@@ -133,6 +137,7 @@ class AuthViewModel(
         scope?.viewModelStore?.clear()
         scope = null
         _imageForm.value = FormState()
+        _imageRemoved.value = null
         _form.value = FormState()
         _passwordSaved.value = false
         _state.value = AuthState.Locked
@@ -233,6 +238,7 @@ class AuthViewModel(
     fun uploadImage(prepare: suspend () -> ByteArray?) {
         if (_imageForm.value.running) return
         _imageForm.value = FormState(running = true)
+        _imageRemoved.value = null
         viewModelScope.launch {
             val jpeg = prepare()
             if (jpeg == null) {
@@ -243,15 +249,36 @@ class AuthViewModel(
         }
     }
 
+    /**
+     * Entfernt das Profilbild sofort beim Server. Vorher holt die App das Bild, damit «Rückgängig» es wieder setzen kann; geht das
+     * nicht, steht der Hinweis ohne «Rückgängig».
+     */
     fun removeImage() {
         if (_imageForm.value.running) return
+        val path = (_state.value as? AuthState.SignedIn)?.profile?.imageUrl
+        _imageRemoved.value = null
         _imageForm.value = FormState(running = true)
-        viewModelScope.launch { finishImageChange(api.removeImage()) }
+        viewModelScope.launch {
+            val previous = path?.let { (api.currentImage(it) as? ApiResult.Ok)?.value }
+            val result = api.removeImage()
+            finishImageChange(result)
+            if (result is ApiResult.Ok) _imageRemoved.value = ImageRemoved(previous)
+        }
+    }
+
+    /** «Rückgängig» nach «Bild entfernen»: setzt das Bild von vorher wieder. */
+    fun undoRemoveImage() {
+        val previous = _imageRemoved.value?.previous ?: return
+        uploadImage { previous }
+    }
+
+    fun closeImageNotice() {
+        _imageRemoved.value = null
     }
 
     private suspend fun finishImageChange(result: ApiResult<Unit>) {
         when (result) {
-            is ApiResult.Failure -> _imageForm.value = if (result.error == ApiError.NOT_SIGNED_IN) FormState() else failureForm(result, result.error.text)
+            is ApiResult.Failure -> _imageForm.value = if (result.error == ApiError.NOT_SIGNED_IN) FormState() else failureForm(result, imageErrorText(result))
             is ApiResult.Ok -> {
                 val fresh = (api.profile() as? ApiResult.Ok)?.value
                 val current = _state.value
@@ -343,6 +370,7 @@ class AuthViewModel(
         scope?.viewModelStore?.clear()
         scope = null
         _imageForm.value = FormState()
+        _imageRemoved.value = null
         _form.value = FormState()
         _passwordSaved.value = false
         _state.value = AuthState.SignedOut(expired)

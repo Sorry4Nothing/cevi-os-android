@@ -38,23 +38,34 @@ class PushViewModel(private val api: PushApi, profile: Profile) : ViewModel() {
 
     fun setRegistrations(on: Boolean) = save(PushSwitchesRequest(registrations = on)) { it.copy(registrations = on) }
 
-    fun setProposalDecision(on: Boolean) = save(PushSwitchesRequest(proposalDecision = on)) { it.copy(proposalDecision = on) }
-
-    fun setRoomDecision(on: Boolean) = save(PushSwitchesRequest(roomDecision = on)) { it.copy(roomDecision = on) }
+    /**
+     * «Antwort auf meine Anfragen» (Board PR4): der Entscheid zur Raumanfrage und, wer Termine vorschlagen darf, der zum Terminvorschlag.
+     * Zwei Aufrufe nacheinander, je ein Feld; scheitert der erste, bleibt der zweite aus und der Schalter bleibt, wie er war.
+     */
+    fun setAnswers(on: Boolean, withProposals: Boolean) {
+        val steps = answerRequests(on, withProposals).map { request ->
+            request to { s: Switches -> if (request.proposalDecision != null) s.copy(proposalDecision = on) else s.copy(roomDecision = on) }
+        }
+        saveAll(steps)
+    }
 
     /** Der Schalter springt erst um, wenn der Server zugestimmt hat. */
-    private fun save(request: PushSwitchesRequest, apply: (Switches) -> Switches) {
+    private fun save(request: PushSwitchesRequest, apply: (Switches) -> Switches) = saveAll(listOf(request to apply))
+
+    private fun saveAll(steps: List<Pair<PushSwitchesRequest, (Switches) -> Switches>>) {
         if (_form.value.running) return
         _form.value = FormState(running = true)
         viewModelScope.launch {
-            when (val result = api.setSwitches(request)) {
-                is ApiResult.Failure ->
-                    _form.value = if (result.error == ApiError.NOT_SIGNED_IN) FormState() else failureForm(result, result.error.text)
-                is ApiResult.Ok -> {
-                    _switches.update(apply)
-                    _form.value = FormState()
+            for ((request, apply) in steps) {
+                when (val result = api.setSwitches(request)) {
+                    is ApiResult.Failure -> {
+                        _form.value = if (result.error == ApiError.NOT_SIGNED_IN) FormState() else failureForm(result, result.error.text)
+                        return@launch
+                    }
+                    is ApiResult.Ok -> _switches.update(apply)
                 }
             }
+            _form.value = FormState()
         }
     }
 

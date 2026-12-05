@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Profil (PR1) -->
+    <string name="profile_parent_of">Elternteil von %1$s</string>
+    <string name="profile_and">und</string>
+    <string name="profile_image_choose">Profilbild wählen</string>
+    <string name="profile_image_change">Bild ändern</string>
+    <string name="profile_image_remove">Bild entfernen</string>
+    <string name="profile_image_removed">Profilbild entfernt.</string>
+    <string name="profile_section_contact">Kontakt</string>
+    <string name="profile_section_requests">Anfragen</string>
+    <string name="profile_section_settings">Einstellungen</string>
+    <string name="profile_section_account_legal">Konto und Rechtliches</string>
+    <string name="profile_requests_sub">Terminvorschläge und Raumanfragen</string>
+    <string name="profile_requests_sub_open">Terminvorschläge und Raumanfragen, %1$d offen</string>
+    <string name="profile_phone_none">Noch keine Nummer</string>
+    <string name="profile_phone_sub">%1$s, für %2$s sichtbar</string>
+    <string name="profile_appearance">Darstellung</string>
+    <string name="profile_notifications_sub">Chat, Programme und Anfragen</string>
+    <string name="profile_notifications_sub_camp">Chat, Programme, Anfragen und Lager</string>
+    <string name="profile_lock_calendar">Entsperren und Kalender-Link</string>
+    <string name="profile_calendar_only">Kalender-Link</string>
+    <string name="profile_lock_on">Fingerabdruck an</string>
+    <string name="profile_lock_off">Fingerabdruck aus</string>
+    <string name="profile_version">Cevi OS %1$s</string>
+
+    <!-- Darstellung (PR9) -->
+    <string name="appearance_title">Darstellung</string>
+    <string name="appearance_system">Wie das Telefon</string>
+    <string name="appearance_dark">Dunkel</string>
+    <string name="appearance_light">Hell</string>
+    <string name="appearance_system_hint">Folgt der Einstellung deines Telefons</string>
+    <string name="appearance_dark_hint">Immer dunkel, auch tagsüber</string>
+    <string name="appearance_light_hint">Immer hell</string>
+    <string name="appearance_note">Die Änderung gilt sofort. Widgets folgen immer dem Telefon.</string>
+
+    <!-- Entsperren und Kalender-Link (PR1c) -->
+    <string name="lock_calendar_title">Entsperren und Kalender-Link</string>
+    <string name="lock_section">Entsperren</string>
+    <string name="lock_switch_hint">Nach 30 Sekunden im Hintergrund fragt die App wieder.</string>
+
+    <!-- Mitteilungen: Lager und Erlaubnis (PR4, PR5) -->
+    <string name="notifications_camp_hint">Die Schalter gelten für alle deine Lager.</string>
+    <string name="notifications_lager_failed_title">Die Schalter für das Lager sind nicht geladen</string>
+    <string name="notifications_partial">Nur ein Teil ist an</string>
+    <string name="notif_group_tasks">Aufgaben für mich</string>
+    <string name="notif_group_mentions">Erwähnungen</string>
+    <string name="notif_group_pinboard">Neu auf der Pinnwand</string>
+    <string name="notif_group_swaps">Diensttausch und Anwesenheit</string>
+    <string name="permission_title">Mitteilungen erlauben?</string>
+    <string name="permission_text">Die App meldet dir neue Nachrichten im Chat, geänderte Programme und Antworten auf deine Anfragen. Mitteilungen enthalten nie Namen von Kindern oder Chattext.</string>
+    <string name="permission_next">Danach fragt dein Telefon nach. Du kannst es jederzeit im Profil unter «Mitteilungen» ändern.</string>
+    <string name="permission_continue">Weiter</string>
+    <string name="permission_later">Später</string>
+</resources>

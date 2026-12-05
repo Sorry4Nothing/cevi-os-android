@@ -167,7 +167,11 @@ import io.github.sorry4nothing.cevios.auth.FormState
 import io.github.sorry4nothing.cevios.auth.CropImageScreen
 import io.github.sorry4nothing.cevios.auth.LoginScreen
 import io.github.sorry4nothing.cevios.auth.PasswordScreen
+import io.github.sorry4nothing.cevios.auth.AppearanceScreen
+import io.github.sorry4nothing.cevios.auth.LockCalendarScreen
+import io.github.sorry4nothing.cevios.auth.ProfileLinks
 import io.github.sorry4nothing.cevios.auth.ProfileScreen
+import io.github.sorry4nothing.cevios.auth.formErrorText
 import io.github.sorry4nothing.cevios.auth.StartScreen
 import io.github.sorry4nothing.cevios.auth.WelcomeScreen
 import io.github.sorry4nothing.cevios.chat.ChatApi
@@ -191,6 +195,7 @@ import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.push.Notifications
 import io.github.sorry4nothing.cevios.push.OpenChat
 import io.github.sorry4nothing.cevios.push.NotificationsScreen
+import io.github.sorry4nothing.cevios.push.PermissionExplainScreen
 import io.github.sorry4nothing.cevios.push.PushApi
 import io.github.sorry4nothing.cevios.push.PushTarget
 import io.github.sorry4nothing.cevios.push.WidgetArea
@@ -201,7 +206,6 @@ import io.github.sorry4nothing.cevios.termine.CalendarLinkSection
 import io.github.sorry4nothing.cevios.termine.CalendarLinkViewModel
 import io.github.sorry4nothing.cevios.termine.EventScreen
 import io.github.sorry4nothing.cevios.termine.EventViewModel
-import io.github.sorry4nothing.cevios.termine.GroupsSection
 import io.github.sorry4nothing.cevios.termine.ProposalScreen
 import io.github.sorry4nothing.cevios.termine.ProposalsViewModel
 import io.github.sorry4nothing.cevios.termine.RoomDecisionScreen
@@ -239,9 +243,9 @@ import io.github.sorry4nothing.cevios.termine.openEventCount
 import io.github.sorry4nothing.cevios.ui.BusyOverlay
 import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.theme.CeviTheme
+import io.github.sorry4nothing.cevios.ui.theme.AppearanceStore
 import io.github.sorry4nothing.cevios.ui.theme.applyAppearance
-import io.github.sorry4nothing.cevios.ui.ListGroup
-import io.github.sorry4nothing.cevios.ui.ListRow
+import io.github.sorry4nothing.cevios.ui.theme.changeAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -463,6 +467,11 @@ private sealed interface Screen {
     data object ShopOrders : Screen { override val depth = 2 }
     data object RoomDecisions : Screen { override val depth = 1 }
     data object Profile : Screen { override val depth = 1 }
+    data object Appearance : Screen { override val depth = 2 }
+    data object LockCalendar : Screen { override val depth = 2 }
+
+    /** PR5: die Erklärung vor der Frage des Systems nach Mitteilungen; ohne Dock, einmal nach dem ersten Anmelden. */
+    data object PermissionExplain : Screen { override val depth = 1 }
     data object Pinboard : Screen { override val depth = 1 }
     data object CampChat : Screen { override val depth = 1 }
 }
@@ -474,7 +483,7 @@ private sealed interface Screen {
 private fun Screen.hasDock(): Boolean = when (this) {
     Screen.Home, is Screen.CropImage, is Screen.Info, Screen.DirectConflict, is Screen.Conflict, Screen.Queue, is Screen.Event,
     Screen.Proposal, Screen.RoomRequest, Screen.ShopCart, is Screen.PostEditor, is Screen.Chat, is Screen.MeetingMode,
-    Screen.Password, Screen.Phone,
+    Screen.Password, Screen.Phone, Screen.PermissionExplain,
     -> false
     else -> true
 }
@@ -529,6 +538,11 @@ private fun MainContent(
     val eventForm = viewModel { EventViewModel(termineApi) }
     var notificationsOpen by rememberSaveable { mutableStateOf(false) }
     var changingPassword by rememberSaveable { mutableStateOf(false) }
+    // Unterseiten des Profils: Darstellung (PR9), Entsperren und Kalender-Link (PR1c).
+    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
+    var lockCalendarOpen by rememberSaveable { mutableStateOf(false) }
+    // Die Erklärung vor der Frage des Systems nach Mitteilungen (PR5); sie steht, bis die Person «Weiter» oder «Später» wählt.
+    var permissionExplainOpen by rememberSaveable { mutableStateOf(false) }
     // Bereich und Reiter des letzten Mals gelten nur beim Kaltstart; nach Drehen oder Prozess-Ende kommt der gespeicherte Zustand der Oberfläche.
     val navStore = remember { NavStore(appContext) }
     val remembered = remember { navStore.read() }
@@ -599,7 +613,7 @@ private fun MainContent(
     }
     /** Zurück zur Wurzel des Reiters: schliesst Profil und alle Seiten des aktuellen Bereichs. */
     fun closePages() {
-        profileOpen = false; notificationsOpen = false; changingPassword = false
+        profileOpen = false; notificationsOpen = false; changingPassword = false; appearanceOpen = false; lockCalendarOpen = false; phoneOpen = false
         requestsOpen = false; proposalOpen = false; roomRequestOpen = false; roomDecideOpen = false
         if (campArea) {
             closeCampPages()
@@ -615,9 +629,8 @@ private fun MainContent(
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(account.id) {
         push.registerDevice { PushToken.fetch(context) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && Notifications.shouldAskOnce(context)) {
-            askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        // Erst erklärt die App, wofür sie Mitteilungen braucht; danach fragt das System (Board PR5, F-14).
+        if (Notifications.shouldExplain(context)) permissionExplainOpen = true
     }
     // Ein Ziel im Lager, das erst gilt, wenn das Lager offen ist: Wechselt es, setzt der Effekt für `campId` zuerst alles zurück.
     var pendingCamp by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -651,6 +664,7 @@ private fun MainContent(
     LaunchedEffect(pushTarget) {
         val target = pushTarget ?: return@LaunchedEffect
         profileOpen = false; notificationsOpen = false; changingPassword = false; phoneOpen = false; viewingRegistrations = false; openedEvent = null
+        appearanceOpen = false; lockCalendarOpen = false
         proposalOpen = false; requestsOpen = false; roomRequestOpen = false; shopCartOpen = false; shopOrdersOpen = false; roomDecideOpen = false
         info.close()
         when (target) {
@@ -734,10 +748,11 @@ private fun MainContent(
     // Eine Bestätigung («Bestellung gesendet») steht nur, solange der Warenkorb offen ist: Über das Dock verlassen, ist sie weg.
     LaunchedEffect(shopCartOpen) { if (!shopCartOpen) shop.leaveCart() }
     LaunchedEffect(roomDecideOpen) { if (roomDecideOpen) roomDecisions.reload() }
-    // Im Profil: der Kalenderlink, ob die Person Termine vorschlagen darf, und die eigenen Anfragen (für den Zähler und «Meine Anfragen»).
+    // Der Kalender-Link lädt erst auf seiner Seite.
+    LaunchedEffect(lockCalendarOpen) { if (lockCalendarOpen) calendarLink.load() }
+    // Im Profil: ob die Person Termine vorschlagen darf, und die eigenen Anfragen (für den Zähler und «Meine Anfragen»).
     LaunchedEffect(profileOpen) {
         if (profileOpen) {
-            calendarLink.load()
             proposals.loadOptions()
             proposals.loadMine()
             rooms.refreshMine()
@@ -937,6 +952,7 @@ private fun MainContent(
         val infoPage = info.stack.collectAsState().value.lastOrNull()
         val inCampArea = campArea && campId != null
         val target = when {
+            permissionExplainOpen -> Screen.PermissionExplain
             cropping != null -> Screen.CropImage(cropping)
             infoPage != null -> Screen.Info(infoPage)
             inCampArea && directConflict != null -> Screen.DirectConflict
@@ -962,6 +978,8 @@ private fun MainContent(
             roomDecideOpen -> Screen.RoomDecisions
             phoneOpen -> Screen.Phone
             notificationsOpen -> Screen.Notifications
+            appearanceOpen -> Screen.Appearance
+            lockCalendarOpen -> Screen.LockCalendar
             changingPassword -> Screen.Password
             // Das Profil liegt über allem darunter, auch über dem Programmdetail (Avatar im Kopf); Zurück führt dorthin, wo man war.
             profileOpen -> Screen.Profile
@@ -1296,11 +1314,13 @@ private fun MainContent(
                 Screen.Phone -> {
                     val leave = { phoneOpen = false; chat.resetPhone() }
                     BackHandler(onBack = leave)
-                    val phoneProfile = (chat.profile.collectAsState().value as? ApiResult.Ok)?.value
+                    // Das Profil des Chats ist neuer, sobald die Nummer gespeichert ist; bis dahin gilt das der Anmeldung.
+                    val phoneProfile = (chat.profile.collectAsState().value as? ApiResult.Ok)?.value ?: account
                     PhoneScreen(
-                        phone = phoneProfile?.phone,
+                        phone = phoneProfile.phone,
                         canSet = PhoneRules.maySet(phoneProfile),
                         state = chat.phone.collectAsState().value,
+                        stageNames = PhoneRules.visibleStageNames(phoneProfile),
                         onSave = { chat.savePhone(it, leave) },
                         onBack = leave,
                     )
@@ -1495,16 +1515,17 @@ private fun MainContent(
                 Screen.Notifications -> {
                     val leave = { notificationsOpen = false; push.clearError() }
                     BackHandler(onBack = leave)
+                    val mayPropose = (proposals.options.collectAsState().value as? ApiResult.Ok)?.value?.mayPropose == true
                     NotificationsScreen(
                         switches = push.switches.collectAsState().value,
                         form = push.form.collectAsState().value,
                         onChat = push::setChat,
                         onPrograms = push::setPrograms,
                         onRegistrations = push::setRegistrations,
+                        onAnswers = { on -> push.setAnswers(on, withProposals = mayPropose) },
                         onBack = leave,
-                        mayPropose = (proposals.options.collectAsState().value as? ApiResult.Ok)?.value?.mayPropose == true,
-                        onProposalDecision = push::setProposalDecision,
-                        onRoomDecision = push::setRoomDecision,
+                        mayPropose = mayPropose,
+                        hasCamp = account.tags.any { it.kind == "lager" } || camps.isNotEmpty(),
                         lager = comms.settings.collectAsState().value,
                         onLager = comms::setSetting,
                         onLagerRetry = comms::loadSettings,
@@ -1601,64 +1622,93 @@ private fun MainContent(
                 Screen.Profile -> {
                     val leave = { profileOpen = false }
                     BackHandler(onBack = leave)
+                    // Das Profil des Chats ist neuer, sobald die Nummer gespeichert ist; bis dahin gilt das der Anmeldung.
+                    val phoneProfile = (chat.profile.collectAsState().value as? ApiResult.Ok)?.value ?: account
+                    // Räume anfragen darf jede angemeldete Person der Abteilung (Vertrag `frageRaumAn`): Die Zeile ist für alle da.
+                    val openRequests = openRequestCount(
+                        (proposals.options.collectAsState().value as? ApiResult.Ok)?.value?.mayPropose,
+                        proposals.mine.collectAsState().value,
+                        rooms.mine.collectAsState().value,
+                    )
                     ProfileScreen(
-                        account,
-                        HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_place, stringResource(destination.text)), leave),
-                        passwordSaved, form, imageForm,
+                        profile = account,
+                        phoneProfile = phoneProfile,
+                        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_place, stringResource(destination.text)), leave),
+                        passwordSaved = passwordSaved,
+                        form = form,
+                        imageForm = imageForm,
+                        imageRemoved = auth.imageRemoved.collectAsState().value,
+                        onUndoImage = auth::undoRemoveImage,
+                        onCloseImageNotice = auth::closeImageNotice,
                         onPickImage = { uri -> croppingImage = uri },
                         onRemoveImage = auth::removeImage,
-                        onChangePassword = { changingPassword = true },
-                        onOpenNotifications = { notificationsOpen = true },
-                        onOpenPrivacy = { info.open(InfoPage.PRIVACY) },
-                        onOpenSupport = { info.open(InfoPage.SUPPORT) },
-                        onOpenDeleteAccount = { info.open(InfoPage.DELETE_ACCOUNT) },
-                        onSignOut = auth::signOut,
-                        onLeave = { auth.clearPasswordSaved(); auth.clearImageError(); calendarLink.forget() },
-                        termine = {
-                            GroupsSection(account)
-                            // Die Telefonnummer gehört ins Profil (F-07), nicht mehr in die Chatliste; nur für die Stufenleitung. Bis zum Umbau des Profils (PR6) als Zeile hier.
-                            if (PhoneRules.mayEdit((chat.profile.collectAsState().value as? ApiResult.Ok)?.value ?: account)) {
-                                ListGroup {
-                                    ListRow(R.drawable.ic_phone, stringResource(R.string.phone_button), onClick = { phoneOpen = true }, chevron = true)
-                                }
-                            }
-                            CalendarLinkSection(
-                                status = calendarLink.status.collectAsState().value,
-                                hasFresh = calendarLink.fresh.collectAsState().value != null,
-                                busy = calendarLink.busy.collectAsState().value,
-                                url = calendarLink::url,
-                                onCreate = calendarLink::create,
-                                onRevoke = calendarLink::revoke,
-                                onReload = calendarLink::reload,
-                                onDismissError = calendarLink::dismissError,
-                            )
-                            // Räume anfragen darf jede angemeldete Person der Abteilung (Vertrag `frageRaumAn`): Der Eintrag ist für alle da.
-                            val openRequests = openRequestCount(
-                                (proposals.options.collectAsState().value as? ApiResult.Ok)?.value?.mayPropose,
-                                proposals.mine.collectAsState().value,
-                                rooms.mine.collectAsState().value,
-                            )
-                            ListGroup {
-                                ListRow(
-                                    R.drawable.ic_door, stringResource(R.string.requests_row),
-                                    value = if (openRequests > 0) stringResource(R.string.requests_row_count, openRequests) else null,
-                                    onClick = { requestsOpen = true }, chevron = true,
-                                )
-                            }
+                        links = ProfileLinks(
+                            // Die Telefonnummer gehört ins Profil (F-07): nur für die Stufenleitung und für wen noch eine hinterlegt hat.
+                            onOpenPhone = if (PhoneRules.mayEdit(phoneProfile)) ({ phoneOpen = true }) else null,
+                            requestsOpen = openRequests,
+                            onOpenRequests = { requestsOpen = true },
                             // Zuständig ist, wem `GET /ich` es sagt (auch bei leerer Liste); sonst fehlt die Zeile.
-                            decisionRowCount(account.decidesRoomRequests, toDecide)?.let { count ->
-                                ListGroup {
-                                    ListRow(
-                                        R.drawable.ic_door, stringResource(R.string.decide_row),
-                                        value = if (count > 0) stringResource(R.string.decide_row_count, count) else null,
-                                        onClick = { roomDecideOpen = true }, chevron = true,
-                                    )
-                                }
-                            }
-                        },
+                            decisionsOpen = decisionRowCount(account.decidesRoomRequests, toDecide),
+                            onOpenDecisions = { roomDecideOpen = true },
+                            appearance = AppearanceStore(appContext).read(),
+                            onOpenAppearance = { appearanceOpen = true },
+                            hasCamp = account.tags.any { it.kind == "lager" } || camps.isNotEmpty(),
+                            onOpenNotifications = { notificationsOpen = true },
+                            lockAvailable = lockAvailable,
+                            lockEnabled = lockEnabled,
+                            onOpenLockCalendar = { lockCalendarOpen = true },
+                            onChangePassword = { changingPassword = true },
+                            onOpenPrivacy = { info.open(InfoPage.PRIVACY) },
+                            onOpenSupport = { info.open(InfoPage.SUPPORT) },
+                            onOpenDeleteAccount = { info.open(InfoPage.DELETE_ACCOUNT) },
+                            onSignOut = auth::signOut,
+                            version = BuildConfig.VERSION_NAME,
+                        ),
+                        onLeave = { auth.clearPasswordSaved(); auth.clearImageError(); auth.closeImageNotice() },
+                    )
+                }
+                Screen.Appearance -> {
+                    val leave = { appearanceOpen = false }
+                    BackHandler(onBack = leave)
+                    val activity = context as? Activity
+                    AppearanceScreen(
+                        current = remember { AppearanceStore(appContext).read() },
+                        // Der Wechsel gilt sofort: Die Activity baut sich neu auf, offene Seiten und Eingaben bleiben (rememberSaveable).
+                        onChoose = { activity?.changeAppearance(it) },
+                        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_profile), leave),
+                    )
+                }
+                Screen.LockCalendar -> {
+                    val leave = { lockCalendarOpen = false }
+                    BackHandler(onBack = leave)
+                    LockCalendarScreen(
+                        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_profile), leave),
                         lockAvailable = lockAvailable,
                         lockEnabled = lockEnabled,
+                        lockBusy = form.running,
                         onLockChange = onLockChange,
+                        lockError = formErrorText(form),
+                        onLeave = { calendarLink.forget(); auth.clearError() },
+                    ) {
+                        CalendarLinkSection(
+                            status = calendarLink.status.collectAsState().value,
+                            hasFresh = calendarLink.fresh.collectAsState().value != null,
+                            busy = calendarLink.busy.collectAsState().value,
+                            url = calendarLink::url,
+                            onCreate = calendarLink::create,
+                            onRevoke = calendarLink::revoke,
+                            onReload = calendarLink::reload,
+                            onDismissError = calendarLink::dismissError,
+                        )
+                    }
+                }
+                Screen.PermissionExplain -> {
+                    // Zurück ist «Später»: Wer die Seite wegwischt, wird nicht noch einmal gefragt.
+                    val answered = { Notifications.markAsked(context); permissionExplainOpen = false }
+                    BackHandler(onBack = answered)
+                    PermissionExplainScreen(
+                        onContinue = { answered(); if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        onLater = answered,
                     )
                 }
                 Screen.Pinboard -> {

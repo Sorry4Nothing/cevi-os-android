@@ -37,8 +37,8 @@ class ChatPersonTest {
         )
         val (withCevi, without) = list.contacts
         assertEquals("Fuchs", withCevi.title)
-        assertEquals("Anna Muster", withCevi.fullName)
+        assertEquals("Anna Muster (Fuchs)", withCevi.label)
         assertEquals("Ben Beispiel", without.title)
-        assertNull(without.fullName)
+        assertEquals("Ben Beispiel", without.label)
     }
 }

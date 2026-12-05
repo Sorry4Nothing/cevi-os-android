@@ -35,6 +35,9 @@ enum class ApiError(@StringRes val text: Int) {
     /** 503 `IN_WARTUNG`: Der Bereich ist nur lesbar, bis die Wartung endet. */
     MAINTENANCE(R.string.error_maintenance),
 
+    /** 423 `GESPERRT`: Die Abteilung hat den Bereich vorübergehend gesperrt (Informationssperre). */
+    LOCKED(R.string.state_locked_text),
+
     /** 404 beim Einzelchat: Der Server sagt nicht, ob die Stufe, das Elternteil oder das Recht fehlt. */
     DIRECT_CHAT_UNAVAILABLE(R.string.error_direct_chat_unavailable),
 
@@ -68,6 +71,7 @@ enum class ApiError(@StringRes val text: Int) {
                 else -> REGISTRATION_CLOSED // sonst PROGRAMM_GESCHLOSSEN
             }
             410 -> FEED_RELOAD
+            423 -> LOCKED
             426 -> APP_OUTDATED
             429 -> TOO_MANY_REQUESTS
             503 -> when (code) {

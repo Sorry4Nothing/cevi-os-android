@@ -64,7 +64,7 @@ fun EventsScreen(
             is ApiResult.Ok -> {
                 val sections = eventSections(state.value.programs)
                 if (sections.isEmpty) {
-                    EmptyState(R.drawable.ic_calendar_plus, stringResource(R.string.events_empty_title), stringResource(R.string.events_empty_text), onRefresh)
+                    EmptyState(R.drawable.ic_calendar_plus, stringResource(R.string.events_empty_title), stringResource(R.string.events_empty_text), actionLabel = stringResource(R.string.refresh), onAction = onRefresh)
                 } else {
                     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh) {
                         EventList(sections, onOpen)

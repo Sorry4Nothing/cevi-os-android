@@ -67,6 +67,7 @@ import io.github.sorry4nothing.cevios.ui.theme.Pill
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import java.time.Instant
 import java.time.ZoneId
 
@@ -284,7 +285,7 @@ fun TaskDetailScreen(
             pluralStringResource(R.plurals.task_delete_title, 1, 1), stringResource(R.string.task_delete_text),
             onConfirm = { vm.delete(setOf(task.id)); edit = null; onBack() }, onDismiss = { edit = null },
         )
-        DetailEdit.ACTIONS -> ModalBottomSheet(onDismissRequest = { edit = null }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        DetailEdit.ACTIONS -> CeviSheetFrame({ edit = null }) {
             Column(Modifier.padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5), verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
                 Text(stringResource(R.string.task_more_actions), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }.padding(bottom = Spacing.s2))
                 if (canEdit) {

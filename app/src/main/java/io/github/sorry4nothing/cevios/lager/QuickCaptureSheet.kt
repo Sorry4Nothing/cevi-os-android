@@ -47,6 +47,7 @@ import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 
 private sealed interface Chooser {
     data class ForPerson(val index: Int) : Chooser
@@ -70,7 +71,7 @@ fun QuickCaptureSheet(vm: TasksViewModel) {
     val members by vm.members.collectAsState()
     val people = TaskRules.pickable((tasks as? ApiResult.Ok)?.value.orEmpty(), vm.self, members)
 
-    ModalBottomSheet(onDismissRequest = vm::closeQuick, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(vm::closeQuick) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s4),

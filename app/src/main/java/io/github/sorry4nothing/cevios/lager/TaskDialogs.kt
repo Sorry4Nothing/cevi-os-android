@@ -35,6 +35,8 @@ import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.PrimaryButton
 import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviSheet
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -56,24 +58,23 @@ fun ChoiceSheet(
     emptyText: String? = null,
 ) {
     var picked by remember { mutableStateOf(initial) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s4),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            if (choices.isEmpty() && emptyText != null) {
-                Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            FlowRow(
-                Modifier.pickGroup(title),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
-                verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-            ) {
-                choices.forEach { choice -> PickPill(choice.label, selected = picked == choice.key, onClick = { picked = choice.key }) }
-            }
+    CeviSheet(
+        onDismiss,
+        title,
+        footer = {
             PrimaryButton(stringResource(R.string.task_apply), { onApply(picked) }, Modifier.fillMaxWidth(), enabled = choices.isNotEmpty())
-            OutlinedPillButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+            TextActionButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+        },
+    ) {
+        if (choices.isEmpty() && emptyText != null) {
+            Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FlowRow(
+            Modifier.pickGroup(title),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s2),
+        ) {
+            choices.forEach { choice -> PickPill(choice.label, selected = picked == choice.key, onClick = { picked = choice.key }) }
         }
     }
 }
@@ -106,12 +107,7 @@ fun DateDialog(
 /** Frage vor dem Löschen: Titel als Frage, die Knöpfe nennen die Folge. */
 @Composable
 fun ConfirmDeleteDialog(title: String, text: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    CeviDialog(
-        title = title,
-        onDismiss = onDismiss,
-        confirmButton = { PrimaryButton(stringResource(R.string.task_delete), onConfirm) },
-        dismissButton = { TextActionButton(stringResource(R.string.cancel), onDismiss) },
-    ) { DialogText(text) }
+    ConfirmDialog(title, text, stringResource(R.string.task_delete), onConfirm, onDismiss, destructive = true)
 }
 
 /** Ein Textfeld im Dialog (Titel, Notiz, Punkt, Link). */

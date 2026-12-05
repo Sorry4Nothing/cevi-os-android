@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.chat.Profile
-import io.github.sorry4nothing.cevios.push.SwitchRow
 import io.github.sorry4nothing.cevios.ui.Avatar
 import io.github.sorry4nothing.cevios.ui.Header
 import io.github.sorry4nothing.cevios.ui.NoticeBanner
@@ -62,6 +61,11 @@ import io.github.sorry4nothing.cevios.ui.theme.Pill
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListRow
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.SectionTitle
+import io.github.sorry4nothing.cevios.ui.SwitchRow
 
 /**
  * Wer bin ich, und was kann ich an meinem Konto tun. Es gibt kein «Konto löschen»: Das macht auf Anfrage die Leitung.
@@ -107,43 +111,43 @@ fun ProfileScreen(
             formErrorText(imageForm)?.let { NoticeBanner(NoticeKind.ERROR, it) }
             termine()
             SectionTitle(R.string.profile_section_app)
-            SettingsCard {
-                SettingsRow(R.drawable.ic_bell, stringResource(R.string.profile_notifications), onClick = onOpenNotifications, chevron = true)
-                SettingsDivider()
-                SettingsRow(
+            ListGroup {
+                ListRow(R.drawable.ic_bell, stringResource(R.string.profile_notifications), onClick = onOpenNotifications, chevron = true)
+                ListDivider()
+                ListRow(
                     R.drawable.ic_shield, stringResource(R.string.profile_privacy),
                     onClick = onOpenPrivacy, clickLabel = stringResource(R.string.profile_privacy_open), chevron = true,
                 )
-                SettingsDivider()
-                SettingsRow(
+                ListDivider()
+                ListRow(
                     R.drawable.ic_question, stringResource(R.string.profile_support),
                     onClick = onOpenSupport, clickLabel = stringResource(R.string.profile_privacy_open), chevron = true,
                 )
             }
             SectionTitle(R.string.profile_section_account)
-            SettingsCard {
+            ListGroup {
                 if (lockAvailable) {
                     SwitchRow(
                         R.drawable.ic_lock, stringResource(R.string.lock_switch), null,
                         lockEnabled, enabled = !form.running, onChange = onLockChange,
                     )
-                    SettingsDivider()
+                    ListDivider()
                 }
-                SettingsRow(R.drawable.ic_lock, stringResource(R.string.profile_change_password), onClick = onChangePassword, chevron = true)
-                SettingsDivider()
+                ListRow(R.drawable.ic_lock, stringResource(R.string.profile_change_password), onClick = onChangePassword, chevron = true)
+                ListDivider()
                 if (profile.imageUrl != null) {
-                    SettingsRow(
+                    ListRow(
                         R.drawable.ic_cross, stringResource(R.string.profile_image_remove),
                         onClick = { removing = true; onRemoveImage() }, loading = imageForm.running && removing,
                     )
-                    SettingsDivider()
+                    ListDivider()
                 }
-                SettingsRow(
+                ListRow(
                     R.drawable.ic_info, stringResource(R.string.profile_delete_account),
                     onClick = onOpenDeleteAccount, clickLabel = stringResource(R.string.profile_privacy_open), chevron = true,
                 )
-                SettingsDivider()
-                SettingsRow(R.drawable.ic_logout, stringResource(R.string.profile_sign_out), onClick = onSignOut, loading = form.running)
+                ListDivider()
+                ListRow(R.drawable.ic_logout, stringResource(R.string.profile_sign_out), onClick = onSignOut, loading = form.running)
             }
             SlowHint(form.running)
             formErrorText(form)?.let { NoticeBanner(NoticeKind.ERROR, it) }
@@ -203,7 +207,7 @@ private fun PersonRow(profile: Profile, uploading: Boolean, onChangeImage: () ->
     }
 }
 
-/** Rollen und, bei Eltern, die Vornamen der Kinder, getrennt mit « · ». */
+/** Rollen und, bei Eltern, die Vornamen der Kinder, getrennt mit Kommas. */
 @Composable
 private fun roleLine(profile: Profile): String {
     val parts = buildList {
@@ -217,59 +221,6 @@ private fun roleLine(profile: Profile): String {
     return parts.filter { it.isNotEmpty() }.joinToString(", ")
 }
 
-@Composable
-internal fun SectionTitle(@StringRes text: Int) {
-    Text(
-        stringResource(text),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 6.dp, top = Spacing.s3, bottom = 2.dp).semantics { heading() },
-    )
-}
 
-@Composable
-internal fun SettingsCard(content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium),
-    ) { content() }
-}
 
-@Composable
-internal fun SettingsDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-/** Eine Zeile mit Icon, Text und rechts ein Wert oder ein Pfeil. Ohne `onClick` ist sie nur Anzeige. */
-@Composable
-internal fun SettingsRow(
-    @DrawableRes icon: Int,
-    title: String,
-    value: String? = null,
-    onClick: (() -> Unit)? = null,
-    clickLabel: String? = null,
-    chevron: Boolean = false,
-    loading: Boolean = false,
-) {
-    val working = stringResource(R.string.working)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget)
-            .then(
-                if (onClick != null) Modifier.focusRing(MaterialTheme.shapes.medium).clickable(enabled = !loading, onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
-                    .semantics { if (loading) stateDescription = working }
-                else Modifier.semantics(mergeDescendants = true) {},
-            )
-            .padding(horizontal = 14.dp, vertical = Spacing.s2),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (loading) Spinner(size = 24.dp, color = MaterialTheme.cevi.accent)
-        else Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.cevi.accent)
-        Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
-        value?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (chevron) Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}

@@ -46,6 +46,10 @@ import io.github.sorry4nothing.cevios.ui.PrimaryButton
 import io.github.sorry4nothing.cevios.ui.StatePage
 import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -161,7 +165,7 @@ private fun ParticipantRow(person: Participant, rights: PlanRights, onOpen: () -
     val excluded = stringResource(R.string.participants_excluded)
     val description = joinDetail(person.fullName, person.ceviName?.takeIf { rights.editParticipants }, person.stage, if (person.excluded) excluded else null).orEmpty()
     val manage = rights.edit || rights.editParticipants
-    InfoCard(
+    CeviCard(
         description = description,
         onClick = if (manage) onOpen else null,
         onClickLabel = stringResource(R.string.participants_actions),
@@ -187,7 +191,7 @@ private fun ParticipantEditorSheet(initial: Participant?, onSave: (String, Strin
     var stage by remember { mutableStateOf(initial?.stage.orEmpty()) }
     var cevi by remember { mutableStateOf(initial?.ceviName.orEmpty()) }
     var showErrors by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
@@ -219,7 +223,7 @@ private fun ImportSheet(vm: PlanningViewModel, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val preview by vm.importPreview.collectAsState()
     val busy by vm.busy.collectAsState()
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),

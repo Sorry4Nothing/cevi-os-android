@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
-import io.github.sorry4nothing.cevios.lager.ConfirmDialog
 import io.github.sorry4nothing.cevios.lager.DateDialog
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult

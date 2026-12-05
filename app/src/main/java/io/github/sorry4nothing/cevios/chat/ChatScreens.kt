@@ -102,6 +102,13 @@ import io.github.sorry4nothing.cevios.ui.StageLogo
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.SectionTitle
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.BubbleState
+import io.github.sorry4nothing.cevios.ui.ChatBubble
+import io.github.sorry4nothing.cevios.ui.DaySeparator
+import io.github.sorry4nothing.cevios.ui.SendButton
+import io.github.sorry4nothing.cevios.ui.chatCounter
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -140,7 +147,8 @@ fun ChatListScreen(
                         R.drawable.ic_chat,
                         stringResource(R.string.chat_empty),
                         stringResource(R.string.chat_empty_text),
-                        onRetry,
+                        actionLabel = stringResource(R.string.refresh),
+                        onAction = onRetry,
                     )
                 } else {
                     ChatSections(state.value.chats, startable, action.running, onOpen, onDirectChat)
@@ -188,14 +196,6 @@ private fun ChatSections(
     }
 }
 
-@Composable
-private fun SectionTitle(@StringRes text: Int) {
-    Text(
-        stringResource(text),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = Spacing.s1, end = Spacing.s1, top = Spacing.s3, bottom = 2.dp).semantics { heading() },
-    )
-}
 
 /** Karte einer Chatzeile: Titel, Vorschau der letzten Nachricht, Zeit und Zähler «ungelesen». */
 @Composable
@@ -471,21 +471,10 @@ private fun Messages(
     }
 
     selected?.let { message ->
-        CeviDialog(
-            title = stringResource(R.string.actions_title, message.author.displayName),
-            onDismiss = { selected = null },
-            confirmButton = { TextActionButton(stringResource(R.string.cancel), { selected = null }) },
-        ) {
-            Column {
-                ChatRules.actions(chat, message, profile).forEach { action ->
-                    // Nach links um den Innenabstand des Knopfes: Der Text steht bündig mit dem Titel.
-                    TextActionButton(actionLabel(action, message), {
-                        selected = null
-                        perform(message, action)
-                    }, Modifier.offset(x = -Spacing.s3))
-                }
-            }
-        }
+        ActionSheet(
+            stringResource(R.string.actions_title, message.author.displayName),
+            ChatRules.actions(chat, message, profile).map { action -> actionLabel(action, message) to { perform(message, action) } },
+        ) { selected = null }
     }
 }
 
@@ -503,93 +492,42 @@ private fun copyToClipboard(context: Context, text: String) {
 
 @Composable
 private fun DayDividerText(label: DayLabel) {
-    Text(
+    DaySeparator(
         when (label) {
             DayLabel.Today -> stringResource(R.string.day_today)
             DayLabel.Yesterday -> stringResource(R.string.day_yesterday)
             is DayLabel.On -> dayAndMonth(label.date)
         },
-        modifier = Modifier.fillMaxWidth(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
     )
 }
 
 /**
- * Eine Nachricht als Blase, höchstens 80 % breit; fremde Nachrichten haben links einen Avatar. Die Aktion (Einzelchat öffnen) liegt auf langem
- * Drücken und als Screenreader-Aktion; ohne erlaubte Aktion gibt es keine.
+ * Eine Nachricht als Blase ([ChatBubble]); fremde Nachrichten haben links einen Avatar. Die Aktion (Einzelchat öffnen) liegt auf
+ * langem Drücken, auf einem Tipp und als Screenreader-Aktion; ohne erlaubte Aktion gibt es keine.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(message: ChatMessage, actions: List<MessageAction>, onLongPress: () -> Unit, onAction: (MessageAction) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
     val own = message.own
     val labels = actions.map { it to actionLabel(it, message) }
-    // Die untere Ecke zur Absenderseite ist spitz (6 dp).
-    val pointedOwn = own
-    val shape = RoundedCornerShape(
-        topStart = 20.dp, topEnd = 20.dp,
-        bottomStart = if (pointedOwn) 20.dp else 6.dp,
-        bottomEnd = if (pointedOwn) 6.dp else 20.dp,
-    )
-    val ringShape = MaterialTheme.shapes.medium
-    // Die Blase samt Name und Zeit; 80 % der Breite, bei fremden Nachrichten der Spalte neben dem Avatar.
-    val column: @Composable () -> Unit = {
-        Column(
-            Modifier
-                .fillMaxWidth(0.8f)
-                .focusRing(ringShape)
-                .semantics(mergeDescendants = true) {
-                    customActions = labels.map { (action, label) -> CustomAccessibilityAction(label) { onAction(action); true } }
-                }
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = actions.isNotEmpty(),
-                    onLongClick = onLongPress,
-                    onClick = {},
-                ),
-            horizontalAlignment = if (own) Alignment.End else Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(Spacing.s1),
-        ) {
-            if (!own) {
-                val authorLine = if (message.author.groupLeader) {
-                    stringResource(R.string.message_author_leader, message.author.displayName)
-                } else {
-                    message.author.displayName
-                }
-                Text(authorLine, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.cevi.accent)
-            }
-            val content = if (own) scheme.onSecondary else scheme.onSurface
-            Column(
-                Modifier
-                    .background(if (own) scheme.secondary else scheme.surfaceContainerLow, shape)
-                    .then(if (own) Modifier else Modifier.border(1.dp, scheme.outlineVariant, shape))
-                    .padding(horizontal = Spacing.s4, vertical = Spacing.s3),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(message.text.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = content)
-                message.program?.let {
-                    Text(stringResource(R.string.message_program, it.title), style = MaterialTheme.typography.bodyMedium, color = content)
-                }
-            }
-            val time = message.timeText()
-            Text(
-                if (own) stringResource(R.string.message_own_time, time) else time,
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-            )
-        }
+    val time = message.timeText()
+    val bubble: @Composable () -> Unit = {
+        ChatBubble(
+            text = message.text.orEmpty(),
+            own = own,
+            time = time,
+            state = if (own) BubbleState.SENT else null,
+            author = if (own) null else if (message.author.groupLeader) stringResource(R.string.message_author_leader, message.author.displayName) else message.author.displayName,
+            subline = message.program?.let { stringResource(R.string.message_program, it.title) },
+            screenReaderActions = labels.map { (action, label) -> label to { onAction(action) } },
+            onActions = if (actions.isNotEmpty()) onLongPress else null,
+        )
     }
     if (own) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = if (own) Alignment.CenterEnd else Alignment.CenterStart) { column() }
+        bubble()
     } else {
-        // Avatar unten bündig mit der Blase: Er rückt um die Zeile der Zeit nach oben.
-        val timeHeight = with(LocalDensity.current) { MaterialTheme.typography.bodySmall.lineHeight.toDp() } + Spacing.s1
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.Bottom) {
-            Avatar(message.author.displayName, Modifier.padding(bottom = timeHeight), imageUrl = message.author.imageUrl)
-            Box(Modifier.weight(1f)) { column() }
+            Avatar(message.author.displayName, imageUrl = message.author.imageUrl)
+            Box(Modifier.weight(1f)) { bubble() }
         }
     }
 }
@@ -611,75 +549,69 @@ private fun MessageInput(send: SendState, initialDraft: String, onDraft: (String
     var emptyHint by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val label = stringResource(R.string.message_input)
-    val sendLabel = stringResource(R.string.message_send)
-    val sendingLabel = stringResource(R.string.message_sending)
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val fieldShape = RoundedCornerShape(26.dp)
-    Column(
-        Modifier.padding(start = Spacing.s3, end = Spacing.s3, top = 10.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (send.running) {
-            NoticeBanner(NoticeKind.INFO, stringResource(R.string.message_sending), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        send.error?.let { NoticeBanner(NoticeKind.ERROR, stringResource(it.text)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicTextField(
-                value = draft,
-                onValueChange = {
-                    if (it.length <= MAX_CHARS) { draft = it; onDraft(it) }
-                    emptyHint = false
-                },
-                modifier = Modifier.weight(1f).semantics { contentDescription = label },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
-                cursorBrush = SolidColor(scheme.onSurface),
-                maxLines = MAX_INPUT_LINES,
-                interactionSource = interaction,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                decorationBox = { inner ->
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = Sizes.textField)
-                            .background(scheme.surfaceContainerLow, fieldShape)
-                            .border(if (focused) 2.dp else 1.dp, if (focused) MaterialTheme.cevi.focus else scheme.outline, fieldShape)
-                            .padding(horizontal = 20.dp, vertical = 15.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (draft.isEmpty()) {
-                            Text(stringResource(R.string.message_placeholder), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
-                        }
-                        inner()
-                    }
-                },
-            )
-            Surface(
-                onClick = {
-                    if (draft.isBlank()) emptyHint = true else onSend(draft) { draft = ""; onDraft("") }
-                },
-                enabled = !send.running,
-                modifier = Modifier.size(52.dp).focusRing(Pill).semantics {
-                    contentDescription = sendLabel
-                    if (send.running) stateDescription = sendingLabel
-                },
-                shape = Pill,
-                color = scheme.primary,
-                contentColor = scheme.onPrimary,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (send.running) Spinner(size = Sizes.icon)
-                    else Icon(painterResource(R.drawable.ic_send), contentDescription = null, modifier = Modifier.size(Sizes.icon))
-                }
+    val fieldShape = RoundedCornerShape(24.dp)
+    val counter = chatCounter(draft.length, MAX_CHARS)
+    // Die Eingabezeile ersetzt das Dock: Fläche `surfaceContainer` mit Linie oben.
+    Column(Modifier.background(scheme.surfaceContainer)) {
+        HorizontalDivider(color = scheme.outlineVariant)
+        Column(
+            Modifier.padding(start = Spacing.s3, end = Spacing.s3, top = Spacing.s2, bottom = Spacing.s2),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s2),
+        ) {
+            if (send.running) {
+                NoticeBanner(NoticeKind.INFO, stringResource(R.string.message_sending), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
-        }
-        if (emptyHint) {
-            Text(
-                stringResource(R.string.message_empty_hint),
-                modifier = Modifier.padding(horizontal = 20.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-            )
+            send.error?.let { NoticeBanner(NoticeKind.ERROR, stringResource(it.text)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.Bottom) {
+                BasicTextField(
+                    value = draft,
+                    onValueChange = {
+                        if (it.length <= MAX_CHARS) { draft = it; onDraft(it) }
+                        emptyHint = false
+                    },
+                    modifier = Modifier.weight(1f).semantics { contentDescription = label },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+                    cursorBrush = SolidColor(scheme.onSurface),
+                    maxLines = MAX_INPUT_LINES,
+                    interactionSource = interaction,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    decorationBox = { inner ->
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Sizes.touchTarget)
+                                .background(scheme.surfaceContainerLow, fieldShape)
+                                .border(if (focused) 2.dp else 1.dp, if (focused) MaterialTheme.cevi.focus else scheme.outline, fieldShape)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (draft.isEmpty()) {
+                                Text(stringResource(R.string.message_placeholder), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
+                            }
+                            inner()
+                        }
+                    },
+                )
+                SendButton(
+                    description = stringResource(R.string.message_send),
+                    runningDescription = stringResource(R.string.message_sending),
+                    running = send.running,
+                    onClick = { if (draft.isBlank()) emptyHint = true else onSend(draft) { draft = ""; onDraft("") } },
+                )
+            }
+            counter?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.s4).semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            if (emptyHint) {
+                Text(
+                    stringResource(R.string.message_empty_hint),
+                    modifier = Modifier.padding(horizontal = Spacing.s4).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

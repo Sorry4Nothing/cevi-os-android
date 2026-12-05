@@ -62,6 +62,8 @@ import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.SectionTitle
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -134,7 +136,7 @@ fun MinutesScreen(
                                     Text(stringResource(R.string.minutes_none), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (rights.editMinutes) OutlinedPillButton(stringResource(R.string.minutes_link), { linking = true }, Modifier.fillMaxWidth())
                                 }
-                                else -> InfoCard {
+                                else -> CeviCard {
                                     Text(minutes.title, style = MaterialTheme.typography.titleMedium)
                                     Text(
                                         minutes.file?.name ?: stringResource(R.string.minutes_file_gone),
@@ -162,7 +164,7 @@ fun MinutesScreen(
                     val items = MeetingRules.sorted(m.agenda)
                     if (items.isEmpty()) item { Text(stringResource(R.string.agenda_empty_title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     items(items, key = { it.id }) { item ->
-                        InfoCard {
+                        CeviCard {
                             Text(renderMentions(item.title, names, unknown), style = MaterialTheme.typography.titleMedium)
                             item.minutes?.let { Text(pluralStringResource(R.plurals.agenda_minutes, it, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             item.text?.takeIf { it.isNotBlank() }?.let { Text(renderMentions(it, names, unknown), style = MaterialTheme.typography.bodyMedium) }
@@ -172,7 +174,7 @@ fun MinutesScreen(
                     item { SectionTitle(stringResource(R.string.minutes_decisions)) }
                     if (decisions.isEmpty()) item { Text(stringResource(R.string.minutes_decisions_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     items(decisions, key = { it.id }) { decision ->
-                        InfoCard {
+                        CeviCard {
                             Text(renderMentions(decision.text, names, unknown), style = MaterialTheme.typography.bodyLarge)
                             if (rights.editMinutes) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
@@ -323,7 +325,7 @@ fun MeetingModeScreen(
                 val item = items.getOrNull(index)
                 if (item != null) {
                     item {
-                        InfoCard {
+                        CeviCard {
                             Text(stringResource(R.string.mode_item_of, position, total), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(renderMentions(item.title, names, unknown), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                             val who = item.responsible.map { it.display } + listOfNotNull(item.minutes?.let { pluralStringResource(R.plurals.agenda_minutes, it, it) })
@@ -426,7 +428,7 @@ private fun RessortRoundCard(ressort: RessortRound, onOpen: () -> Unit, onOpenTa
     val counts = ressort.tasks
     val line = counts?.let { stringResource(R.string.mode_ressort_counts, it.done, it.total) }
     val description = listOfNotNull(ressort.name, ressort.leader?.display?.ifBlank { null }, line, counts?.takeIf { it.overdue > 0 }?.let { pluralStringResource(R.plurals.task_overdue_count, it.overdue, it.overdue) }).joinToString(", ")
-    InfoCard(description = description, onClick = onOpen, onClickLabel = stringResource(R.string.mode_ressort_open)) {
+    CeviCard(description = description, onClick = onOpen, onClickLabel = stringResource(R.string.mode_ressort_open)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
             RessortCode(ressort.abbreviation)
             Text(ressort.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -516,7 +518,7 @@ fun MentionsScreen(
                     items(result.value, key = { it.id }) { mention ->
                         val text = renderMentions(mention.title, names, unknown)
                         val source = stringResource(mentionSourceText(mention.sourceType), mentionDay(mention.createdAt))
-                        InfoCard {
+                        CeviCard {
                             Text(source, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(text, style = MaterialTheme.typography.bodyLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {

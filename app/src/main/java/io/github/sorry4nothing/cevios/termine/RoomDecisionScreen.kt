@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
-import io.github.sorry4nothing.cevios.lager.ConfirmDialog
 import io.github.sorry4nothing.cevios.lager.TextDialog
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
@@ -46,6 +45,7 @@ import io.github.sorry4nothing.cevios.ui.StatePage
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 
 /**
  * «Raumanfragen entscheiden» für das zuständige Team. Jede Karte hat «Bestätigen» (mit Rückfrage, weil es sich nicht zurücknehmen lässt)

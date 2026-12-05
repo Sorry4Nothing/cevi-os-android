@@ -75,6 +75,11 @@ import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.TimelineDay
+import io.github.sorry4nothing.cevios.ui.TimelineMonth
+import io.github.sorry4nothing.cevios.ui.monthHeading
+import io.github.sorry4nothing.cevios.ui.startsNewMonth
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -102,7 +107,8 @@ fun ProgramListScreen(
                         R.drawable.ic_calendar,
                         stringResource(R.string.programs_empty_title),
                         stringResource(R.string.programs_empty_text),
-                        onRetry,
+                        actionLabel = stringResource(R.string.refresh),
+                        onAction = onRetry,
                     )
                 } else {
                     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh) {
@@ -113,47 +119,21 @@ fun ProgramListScreen(
     }
 }
 
-/** Die Liste als Zeitleiste: links das Datum an einer Linie, rechts die Programme dieses Tages als Karten. */
+/** Die Liste als Zeitleiste ([TimelineDay]): links das Datum an einer Linie, rechts die Programme dieses Tages als Karten; vor jedem neuen Monat steht seine Überschrift. */
 @Composable
 private fun Timeline(days: List<Day>, onOpen: (String) -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s5, bottom = Spacing.s4)) {
+    val today = remember { LocalDate.now() }
+    LazyColumn(contentPadding = PaddingValues(start = Spacing.s5, end = Spacing.s5, bottom = Spacing.s4)) {
         itemsIndexed(days, key = { _, day -> day.programs.first().id }) { index, day ->
-            val isLast = index == days.lastIndex
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                DateColumn(day, withLine = !isLast)
-                Column(
-                    Modifier.weight(1f).padding(bottom = if (isLast) 0.dp else 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-                ) {
-                    day.programs.forEach { ProgramCard(it, onOpen) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DateColumn(day: Day, withLine: Boolean) {
-    val date = day.date
-    // «MI 25» liest TalkBack sonst als Kürzel und Zahl: Der Tag wird ausgeschrieben gesprochen.
-    val spoken = date?.let { "${weekdayLong(it)}, ${dayAndMonth(it)}" }
-    Column(
-        Modifier.width(52.dp).fillMaxHeight().then(if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken } else Modifier),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (date != null) {
-            Text(weekdayShort(date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.cevi.accent)
-            Text(
-                date.dayOfMonth.toString(),
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, lineHeight = 30.sp, fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        if (withLine) {
-            Box(
-                Modifier.padding(vertical = 6.dp).width(2.dp).weight(1f)
-                    .background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(1.dp)),
-            )
+            val date = day.date
+            if (startsNewMonth(days.getOrNull(index - 1)?.date, date) && date != null) TimelineMonth(monthHeading(date, today))
+            TimelineDay(
+                weekday = date?.let { weekdayShort(it) },
+                dayOfMonth = date?.dayOfMonth?.toString(),
+                // «MI 25» liest TalkBack sonst als Kürzel und Zahl: Der Tag wird ausgeschrieben gesprochen.
+                spokenDate = date?.let { "${weekdayLong(it)}, ${dayAndMonth(it)}" },
+                isLast = index == days.lastIndex,
+            ) { day.programs.forEach { ProgramCard(it, onOpen) } }
         }
     }
 }

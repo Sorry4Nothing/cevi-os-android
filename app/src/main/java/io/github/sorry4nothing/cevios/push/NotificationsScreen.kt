@@ -37,8 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.auth.FormState
-import io.github.sorry4nothing.cevios.auth.SettingsCard
-import io.github.sorry4nothing.cevios.auth.SettingsDivider
 import io.github.sorry4nothing.cevios.auth.formErrorText
 import io.github.sorry4nothing.cevios.lager.NOTIFICATION_KINDS
 import io.github.sorry4nothing.cevios.lager.notificationKindText
@@ -53,6 +51,9 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.SwitchRow
 
 /**
  * Welche Mitteilungen die Person bekommt: neue Chat-Nachrichten, Mitteilungen und Erinnerungen, und für Leitende die An- und
@@ -103,18 +104,18 @@ fun NotificationsScreen(
                     Modifier.fillMaxWidth(),
                 )
             }
-            SettingsCard {
+            ListGroup {
                 SwitchRow(
                     R.drawable.ic_chat, stringResource(R.string.notifications_chat), stringResource(R.string.notifications_chat_hint),
                     switches.chat, enabled = !form.running, onChange = onChat,
                 )
-                SettingsDivider()
+                ListDivider()
                 SwitchRow(
                     R.drawable.ic_calendar, stringResource(R.string.notifications_programs), stringResource(R.string.notifications_programs_hint),
                     switches.programs, enabled = !form.running, onChange = onPrograms,
                 )
                 switches.registrations?.let {
-                    SettingsDivider()
+                    ListDivider()
                     SwitchRow(
                         R.drawable.ic_group, stringResource(R.string.notifications_registrations),
                         stringResource(R.string.notifications_registrations_hint),
@@ -122,14 +123,14 @@ fun NotificationsScreen(
                     )
                 }
                 if (mayPropose) {
-                    SettingsDivider()
+                    ListDivider()
                     SwitchRow(
                         R.drawable.ic_calendar_plus, stringResource(R.string.notifications_proposal_decision),
                         stringResource(R.string.notifications_proposal_decision_hint),
                         switches.proposalDecision, enabled = !form.running, onChange = onProposalDecision,
                     )
                 }
-                SettingsDivider()
+                ListDivider()
                 SwitchRow(
                     R.drawable.ic_door, stringResource(R.string.notifications_room_decision),
                     stringResource(R.string.notifications_room_decision_hint),
@@ -175,9 +176,9 @@ private fun LagerSwitches(
         is ApiResult.Ok -> {
             Text(stringResource(R.string.notif_settings_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
             banner()
-            SettingsCard {
+            ListGroup {
                 NOTIFICATION_KINDS.forEachIndexed { index, kind ->
-                    if (index > 0) SettingsDivider()
+                    if (index > 0) ListDivider()
                     SwitchRow(R.drawable.ic_bell, stringResource(notificationKindText(kind)), null, lager.value[kind] ?: true, enabled = true) { onChange(kind, it) }
                 }
             }
@@ -185,47 +186,3 @@ private fun LagerSwitches(
     }
 }
 
-/** Eine ganze Zeile ist der Schalter (mindestens 48 dp); der Zustand steht in der Stellung und im Haken, nie nur in der Farbe. */
-@Composable
-internal fun SwitchRow(
-    @DrawableRes icon: Int,
-    title: String,
-    hint: String?,
-    checked: Boolean,
-    enabled: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget)
-            .focusRing(MaterialTheme.shapes.medium)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 14.dp, vertical = Spacing.s2),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.cevi.accent)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
-            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled,
-            // «An» zeigt `accent` (Design System), nicht das Rot von `primary`.
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = MaterialTheme.cevi.accent,
-                checkedThumbColor = MaterialTheme.cevi.onAccent,
-                checkedBorderColor = MaterialTheme.cevi.accent,
-                checkedIconColor = MaterialTheme.cevi.accent,
-            ),
-            thumbContent = if (checked) {
-                { Icon(painterResource(R.drawable.ic_check), contentDescription = null, modifier = Modifier.size(16.dp)) }
-            } else {
-                null
-            },
-        )
-    }
-}

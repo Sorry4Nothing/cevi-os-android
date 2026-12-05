@@ -58,6 +58,13 @@ import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.SectionTitle
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.CheckRow
+import io.github.sorry4nothing.cevios.ui.ToggleRow
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -158,7 +165,7 @@ fun ShiftPlanScreen(
                             }
                         }
                         if (rights.edit) item {
-                            InfoCard {
+                            CeviCard {
                                 Text(stringResource(R.string.shifts_fill_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                                 Text(stringResource(R.string.shifts_fill_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 ToggleRow(stringResource(R.string.shifts_fill_participants), withParticipants, { withParticipants = it })
@@ -320,7 +327,7 @@ private fun StaffSheet(vm: PlanningViewModel, cell: ShiftCell, rights: PlanRight
             }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s2),
@@ -370,7 +377,7 @@ fun SwapRequestSheet(vm: PlanningViewModel, shift: Shift, plan: ShiftPlan?, onDi
         2 -> other != null
         else -> true
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
@@ -414,7 +421,7 @@ fun SwapRequestSheet(vm: PlanningViewModel, shift: Shift, plan: ShiftPlan?, onDi
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SuggestionSheet(result: ShiftSuggestion, busy: Boolean, onApply: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s2),
@@ -451,7 +458,7 @@ private fun DutyEditorSheet(
     var showErrors by remember { mutableStateOf(false) }
     val min = minimum.toIntOrNull()
     val minOk = min != null && min in 1..20
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),

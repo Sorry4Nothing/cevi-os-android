@@ -47,7 +47,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
-import io.github.sorry4nothing.cevios.lager.ConfirmDialog
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
@@ -69,6 +68,7 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 
 private const val TNUM = "tnum"
 
@@ -376,7 +376,7 @@ private fun SentPage(order: ShopOrder, settings: ShopSettings?, onOrders: () -> 
     // Der Text der Abteilung, sonst ein eigener Satz mit Übergabe und Summe.
     val text = settings?.let { confirmationText(it, order.handover) }
         ?: stringResource(R.string.store_sent_text, order.handover, formatChf(order.totalCents))
-    StatePage(R.drawable.ic_check, stringResource(R.string.store_sent_title), text, iconColor = MaterialTheme.cevi.accent) {
+    StatePage(R.drawable.ic_check, stringResource(R.string.store_sent_title), text) {
         PrimaryButton(stringResource(R.string.store_sent_orders), onOrders)
         TextActionButton(stringResource(R.string.store_sent_back), onBack)
     }

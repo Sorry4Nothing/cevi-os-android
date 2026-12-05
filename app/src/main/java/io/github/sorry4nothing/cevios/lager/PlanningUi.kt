@@ -39,48 +39,15 @@ import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CheckRow
+import io.github.sorry4nothing.cevios.ui.CeviSheet
+import io.github.sorry4nothing.cevios.ui.SearchField
+import io.github.sorry4nothing.cevios.ui.needsSearch
 
 /** Ein Eintrag einer Auswahl in einem Blatt: Schlüssel, Name und eine Angabe darunter (zum Beispiel die Stufe). */
 data class PickItem(val key: String, val label: String, val detail: String? = null)
 
-/** Eine Zeile mit Kontrollkästchen (mindestens 48 dp); der Screenreader hört Name, Angabe und Zustand als einen Satz. */
-@Composable
-fun CheckRow(label: String, detail: String?, checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val shape = MaterialTheme.shapes.small
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget)
-            .focusRing(shape)
-            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
-            .padding(horizontal = Spacing.s1),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s3),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
-        Column(Modifier.weight(1f).padding(vertical = Spacing.s2)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-    }
-}
 
-/** Ein Schalter mit Text (Rolle «Schalter»); der Zustand steht im Schalter selbst, nicht nur in der Farbe. */
-@Composable
-fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget)
-            .focusRing(MaterialTheme.shapes.small)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s3),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null)
-    }
-}
 
 /**
  * Ein Blatt mit Mehrfachauswahl: Titel, optionaler Kopf (zum Beispiel Reiter), die Zeilen mit Kontrollkästchen, «Übernehmen» und
@@ -100,33 +67,26 @@ fun PickerSheet(
     header: @Composable ColumnScope.() -> Unit = {},
 ) {
     var picked by remember { mutableStateOf(initial) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            header()
-            if (items.isEmpty()) {
-                Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items.forEach { item -> CheckRow(item.label, item.detail, item.key in picked, { picked = picked.toggled(item.key) }) }
-            PrimaryButton(confirmText, { onConfirm(picked) }, Modifier.fillMaxWidth().padding(top = Spacing.s2), enabled = picked.isNotEmpty() || initial.isNotEmpty(), loading = loading)
-            OutlinedPillButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+    var query by remember { mutableStateOf("") }
+    val shown = if (query.isBlank()) items else items.filter { it.label.contains(query.trim(), ignoreCase = true) || it.detail?.contains(query.trim(), ignoreCase = true) == true }
+    CeviSheet(
+        onDismiss,
+        title,
+        footer = {
+            PrimaryButton(confirmText, { onConfirm(picked) }, Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() || initial.isNotEmpty(), loading = loading)
+            TextActionButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+        },
+    ) {
+        header()
+        // Ab sechs Einträgen steht oben ein Suchfeld (Design System, Komponente «Blatt»).
+        if (needsSearch(items.size)) SearchField(query, { query = it }, stringResource(R.string.pick_search))
+        if (items.isEmpty()) {
+            Text(emptyText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        shown.forEach { item -> CheckRow(item.label, item.detail, item.key in picked, { picked = picked.toggled(item.key) }) }
     }
 }
 
-/** Frage vor einer folgenreichen Aktion: Der Titel ist die Frage, die Knöpfe nennen die Folge. */
-@Composable
-fun ConfirmDialog(title: String, text: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    CeviDialog(
-        title = title,
-        onDismiss = onDismiss,
-        confirmButton = { PrimaryButton(confirmLabel, onConfirm) },
-        dismissButton = { TextActionButton(stringResource(R.string.cancel), onDismiss) },
-    ) { DialogText(text) }
-}
 
 /** Der Hinweis nach einer Aktion; er bleibt, bis die Person ihn schliesst, und wird angesagt. */
 @Composable

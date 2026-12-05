@@ -76,7 +76,10 @@ import io.github.sorry4nothing.cevios.ui.theme.Pill
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
-import io.github.sorry4nothing.cevios.push.SwitchRow
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.SectionTitle
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.SwitchRow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -177,7 +180,7 @@ private fun PostCard(post: Post, rights: MeetingRights, now: Instant, vm: CommsV
     val until = instantToDay(post.visibleUntil)?.let { stringResource(R.string.post_visible_until, formatDay(it)) }
     val meta = listOfNotNull(audience, until).joinToString(", ")
     val author = post.author?.display?.takeIf { it.isNotBlank() }
-    InfoCard {
+    CeviCard {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
             if (post.important) StatusChip(ChipKind.REVIEW, stringResource(R.string.post_important))
             if (post.pinned) StatusChip(ChipKind.AGE_GROUP, stringResource(R.string.post_pinned))

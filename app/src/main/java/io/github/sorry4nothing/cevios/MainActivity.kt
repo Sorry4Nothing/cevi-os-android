@@ -200,8 +200,6 @@ import io.github.sorry4nothing.cevios.laden.ShopApi
 import io.github.sorry4nothing.cevios.laden.ShopScreen
 import io.github.sorry4nothing.cevios.laden.ShopViewModel
 import io.github.sorry4nothing.cevios.termine.TermineApi
-import io.github.sorry4nothing.cevios.auth.SettingsCard
-import io.github.sorry4nothing.cevios.auth.SettingsRow
 import io.github.sorry4nothing.cevios.programs.ProgramDetailScreen
 import io.github.sorry4nothing.cevios.programs.ProgramsApi
 import io.github.sorry4nothing.cevios.programs.ProgramListScreen
@@ -222,6 +220,8 @@ import io.github.sorry4nothing.cevios.ui.BusyOverlay
 import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.theme.CeviTheme
 import io.github.sorry4nothing.cevios.ui.theme.applyAppearance
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1383,8 +1383,8 @@ private fun MainContent(
                                         proposals.mine.collectAsState().value,
                                         rooms.mine.collectAsState().value,
                                     )
-                                    SettingsCard {
-                                        SettingsRow(
+                                    ListGroup {
+                                        ListRow(
                                             R.drawable.ic_door, stringResource(R.string.requests_row),
                                             value = if (openRequests > 0) stringResource(R.string.requests_row_count, openRequests) else null,
                                             onClick = { requestsOpen = true }, chevron = true,
@@ -1393,8 +1393,8 @@ private fun MainContent(
                                     // Zuständig ist, wem `GET /ich` es sagt (auch bei leerer Liste); sonst fehlt die Zeile.
                                     val toDecide = (roomDecisions.open.collectAsState().value as? ApiResult.Ok)?.value?.requests?.size ?: 0
                                     decisionRowCount(account.decidesRoomRequests, toDecide)?.let { count ->
-                                        SettingsCard {
-                                            SettingsRow(
+                                        ListGroup {
+                                            ListRow(
                                                 R.drawable.ic_door, stringResource(R.string.decide_row),
                                                 value = if (count > 0) stringResource(R.string.decide_row_count, count) else null,
                                                 onClick = { roomDecideOpen = true }, chevron = true,

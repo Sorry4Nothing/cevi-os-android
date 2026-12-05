@@ -44,6 +44,9 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.cevi
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.ConflictActions
+import io.github.sorry4nothing.cevios.ui.ConflictCompare
+import io.github.sorry4nothing.cevios.ui.ConflictField
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -71,10 +74,10 @@ private fun reasonText(code: String?) = when (code) {
 
 @Composable
 private fun StateChip(change: QueuedChange) = when (change.state) {
-    ChangeState.WAITING -> StatusChip(ChipKind.WAITING, stringResource(R.string.change_waiting))
-    ChangeState.SENT -> StatusChip(ChipKind.SENT, stringResource(R.string.change_sent))
-    ChangeState.CONFLICT -> StatusChip(ChipKind.REVIEW, stringResource(R.string.change_conflict))
-    ChangeState.REJECTED -> StatusChip(ChipKind.NO, stringResource(R.string.change_rejected))
+    ChangeState.WAITING -> StatusChip(ChipKind.WAITING)
+    ChangeState.SENT -> StatusChip(ChipKind.SENT)
+    ChangeState.CONFLICT -> StatusChip(ChipKind.CONFLICT)
+    ChangeState.REJECTED -> StatusChip(ChipKind.REJECTED)
 }
 
 /**
@@ -167,7 +170,7 @@ private fun ChangeRow(change: QueuedChange, onDecide: (QueuedChange) -> Unit, on
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(change.summary, style = MaterialTheme.typography.bodyLarge)
-            Text(listOfNotNull(time, reason).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(listOfNotNull(time, reason).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         StateChip(change)
         if (change.state == ChangeState.REJECTED) {
@@ -178,18 +181,26 @@ private fun ChangeRow(change: QueuedChange, onDecide: (QueuedChange) -> Unit, on
 }
 
 /**
- * Konflikt (Entwurf U7): «Deine Fassung» und «Aktuelle Fassung» nebeneinander (bei grosser Schrift untereinander), Unterschiede
- * markiert mit Farbe und Wort. Wer entscheidet, behält seine Fassung oder übernimmt die aktuelle; geschlossen wird erst dann.
+ * Konflikt (Entwurf U7): «Deine Fassung» und «Aktuelle Fassung» untereinander, Unterschiede mit Fläche und dem Wort «anders».
+ * Dazu drei Wege: «Meine behalten» (Haupt), «Aktuelle übernehmen» und «Später entscheiden» (zurück, die Änderung bleibt in der
+ * Warteschlange). Ohne Warteschlange (Konflikt bei einer direkten Änderung) gibt es keinen Weg zurück: Die Person entscheidet.
  */
 @Composable
 fun ConflictScreen(change: QueuedChange, onKeepMine: () -> Unit, onTakeCurrent: () -> Unit, onBack: (() -> Unit)?) {
-    val rows = conflictRows(change)
-    val stacked = LocalDensity.current.fontScale >= 1.5f
+    val empty = stringResource(R.string.conflict_empty_value)
+    val fields = conflictRows(change).map { row ->
+        ConflictField(
+            row.label,
+            row.mine?.let { conflictValue(row.key, it) } ?: empty,
+            row.current?.let { conflictValue(row.key, it) } ?: empty,
+            row.differs,
+        )
+    }
+    val mineMeta = stringResource(R.string.conflict_meta_mine, timeText(change.createdAt))
     Column(Modifier.fillMaxSize()) {
         Header(
             title = stringResource(R.string.conflict_title),
             subtitle = change.summary,
-            // Ohne Warteschlange (Konflikt bei einer direkten Änderung) gibt es keinen Weg zurück: Die Person entscheidet.
             back = onBack?.let { HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_queue), it) },
             titleStyle = MaterialTheme.typography.headlineMedium,
             focusOnTitle = true,
@@ -199,58 +210,9 @@ fun ConflictScreen(change: QueuedChange, onKeepMine: () -> Unit, onTakeCurrent: 
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
         ) {
             Text(stringResource(R.string.conflict_intro), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            if (stacked) {
-                Version(R.string.conflict_mine, rows, mine = true)
-                Version(R.string.conflict_current, rows, mine = false)
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    Version(R.string.conflict_mine, rows, mine = true, Modifier.weight(1f))
-                    Version(R.string.conflict_current, rows, mine = false, Modifier.weight(1f))
-                }
-            }
+            ConflictCompare(fields, mineMeta = mineMeta)
         }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = Spacing.s5, vertical = Spacing.s3),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-        ) {
-            PrimaryButton(stringResource(R.string.conflict_keep_mine), onKeepMine, Modifier.fillMaxWidth())
-            OutlinedPillButton(stringResource(R.string.conflict_take_current), onTakeCurrent, Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun Version(@StringRes title: Int, rows: List<ConflictRow>, mine: Boolean, modifier: Modifier = Modifier) {
-    val empty = stringResource(R.string.conflict_empty_value)
-    val differs = stringResource(R.string.conflict_differs)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.medium)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
-            .padding(Spacing.s3),
-        verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-    ) {
-        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-        rows.forEach { row ->
-            val value = (if (mine) row.mine else row.current)?.let { conflictValue(row.key, it) } ?: empty
-            // Der Unterschied steht als Farbe und als Wort: Der Screenreader hört «anders».
-            val spoken = "${row.label}: $value" + if (row.differs) ", $differs" else ""
-            Column(Modifier.semantics(mergeDescendants = true) { contentDescription = spoken }) {
-                Text(row.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    value,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = if (row.differs) {
-                        Modifier.background(MaterialTheme.cevi.warningContainer, MaterialTheme.shapes.extraSmall).padding(horizontal = 4.dp)
-                    } else {
-                        Modifier
-                    },
-                    color = if (row.differs) MaterialTheme.cevi.onWarningContainer else MaterialTheme.colorScheme.onSurface,
-                )
-                if (row.differs) Text(differs, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        ConflictActions(onKeepMine, onTakeCurrent, onBack, Modifier.padding(horizontal = Spacing.s5, vertical = Spacing.s3))
     }
 }
 

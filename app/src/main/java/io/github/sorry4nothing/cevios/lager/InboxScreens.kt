@@ -447,6 +447,9 @@ sealed interface CampTarget {
     data object Notifications : CampTarget
     data object Swaps : CampTarget
     data object Attendance : CampTarget
+
+    /** Die Erinnerung «Adressbuch aufräumen» (14 Tage vor der Löschung) öffnet das Adressbuch, nicht den Start. */
+    data object AddressBook : CampTarget
     data object Start : CampTarget
 }
 
@@ -457,7 +460,7 @@ sealed interface CampTarget {
  */
 fun campTargetFor(kind: String?, objectType: String, objectId: String): CampTarget = when {
     kind == "erwaehnung" || kind == "lager_erwaehnung" -> CampTarget.Mentions
-    kind == "pinnwand_wichtig" || kind == "lager_pinnwand" -> if (objectType == "adressbuch") CampTarget.Start else CampTarget.Pinboard
+    kind == "pinnwand_wichtig" || kind == "lager_pinnwand" -> if (objectType == "adressbuch") CampTarget.AddressBook else CampTarget.Pinboard
     kind == "eingang_antwort" || kind == "lager_eingang" -> CampTarget.Inbox
     kind == "diensttausch_anfrage" || kind == "diensttausch_entscheid" || kind == "lager_einteilung" || objectType == "diensttausch" -> CampTarget.Swaps
     kind == "anwesenheit_anfrage" || kind == "anwesenheit_entscheid" || kind == "lager_anwesenheit" || objectType.startsWith("anwesenheit") -> CampTarget.Attendance

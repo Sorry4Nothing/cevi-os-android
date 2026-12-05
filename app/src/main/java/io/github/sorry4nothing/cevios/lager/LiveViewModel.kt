@@ -81,6 +81,11 @@ class LiveViewModel(
     private val _summary = MutableStateFlow<ApiResult<AttendanceSummary>?>(null)
     val summary: StateFlow<ApiResult<AttendanceSummary>?> = _summary.asStateFlow()
 
+    private val _team = MutableStateFlow<ApiResult<AttendanceMatrixPage>?>(null)
+
+    /** Die Matrix der Anwesenheit mit Namen für die Leitung (F-40); nur im Arbeitsspeicher, nie im Zwischenspeicher. */
+    val team: StateFlow<ApiResult<AttendanceMatrixPage>?> = _team.asStateFlow()
+
     private val _requests = MutableStateFlow<ApiResult<List<AttendanceRequest>>?>(null)
     val requests: StateFlow<ApiResult<List<AttendanceRequest>>?> = _requests.asStateFlow()
 
@@ -144,7 +149,7 @@ class LiveViewModel(
 
     private fun reset() {
         _schedule.value = null; _today.value = null; _todos.value = null; _myWeek.value = null; _weatherPlace.value = null; _day.value = null; dayId = null; _days.value = null
-        _own.value = null; _draft.value = emptyMap(); _summary.value = null; _requests.value = null
+        _own.value = null; _draft.value = emptyMap(); _summary.value = null; _requests.value = null; _team.value = null
         _shopping.value = null; _onlyMine.value = false; _suggestions.value = emptyList(); _shopUndo.value = null
         _pack.value = null; _templates.value = null; _emergency.value = null; _emergencyStale.value = false; _infos.value = null
         _notice.value = null; _busy.value = false; addingTodo = false
@@ -162,6 +167,7 @@ class LiveViewModel(
         if (touches("anwesenheit")) {
             if (_own.value != null) loadOwn(silent = true)
             if (_summary.value != null) loadSummary(silent = true)
+            if (_team.value != null) loadTeam(silent = true)
             if (_requests.value != null) loadRequests(silent = true)
         }
         if (touches("einkauf") && _shopping.value != null) loadShopping(silent = true)
@@ -193,7 +199,7 @@ class LiveViewModel(
     }
 
     /** Sendet eine Änderung ohne Version und zeigt einen Fehler mit «Nochmals versuchen». `onFail` räumt auf (Haken zurücksetzen, neu laden). */
-    private fun <T> send(retry: () -> Unit, call: suspend (String) -> ApiResult<T>, onFail: (ApiResult.Failure) -> Unit = {}, onOk: (T) -> Unit = {}) {
+    private fun <T> send(retry: () -> Unit, call: suspend (String) -> ApiResult<T>, onFail: (ApiResult.Failure) -> Unit = {}, check: (() -> Unit)? = null, onOk: (T) -> Unit = {}) {
         val id = campId ?: return
         writer.dismissError()
         _busy.value = true
@@ -206,7 +212,8 @@ class LiveViewModel(
                 is ApiResult.Ok -> onOk(result.value)
                 is ApiResult.Failure -> {
                     onFail(result)
-                    writer.fail(result, retry)
+                    // Anlegen ohne `Idempotency-Key`: nach einem Netzfehler «Prüfen» statt blindem «Nochmals versuchen».
+                    if (check != null) writer.failCreate(result, retry, check) else writer.fail(result, retry)
                 }
             }
         }
@@ -331,6 +338,13 @@ class LiveViewModel(
 
     fun loadSummary(silent: Boolean = false): Unit = launchLoad(_summary, silent, api::attendanceSummary)
 
+    fun loadTeam(silent: Boolean = false): Unit = launchLoad(_team, silent, api::attendanceMatrix)
+
+    /** Ein Wert für ein Feld (Da oder Frei); wer den gewählten Wert nochmals tippt, nimmt ihn zurück (Offen). */
+    fun setCell(key: AttendanceKey, current: Attendance, value: Attendance) {
+        _draft.update { draft -> draft + (key to if (current == value) Attendance.OPEN else value) }
+    }
+
     fun loadRequests(silent: Boolean = false): Unit = launchLoad(_requests, silent, api::openRequests)
 
     /** Ein Tipp auf ein Feld: Da, Frei, Offen. Der Entwurf bleibt bei der Person, bis sie speichert oder anfragt. */
@@ -434,7 +448,7 @@ class LiveViewModel(
             unit.takeIf { it.isNotBlank() }?.let { put("einheit", it.trim()) }
             buyerId?.let { put("einkaeuferPersonId", it) }
         }
-        send({ addShopItem(name, amount, unit, buyerId, onDone) }, { api.addShopItem(it, body) }) { item ->
+        send({ addShopItem(name, amount, unit, buyerId, onDone) }, { api.addShopItem(it, body) }, check = { loadShopping(silent = true) }) { item ->
             _shopUndo.value = item
             loadShopping(silent = true)
             onDone()
@@ -556,7 +570,7 @@ class LiveViewModel(
         send({ restorePackItem(itemId) }, { api.setPackState(it, itemId, PackState.OPEN) }) { loadPack(silent = true) }
 
     fun addOwnPackItem(section: String, text: String, onDone: () -> Unit = {}): Unit =
-        send({ addOwnPackItem(section, text, onDone) }, { api.addOwnPackItem(it, section, text) }) { loadPack(silent = true); onDone() }
+        send({ addOwnPackItem(section, text, onDone) }, { api.addOwnPackItem(it, section, text) }, check = { loadPack(silent = true) }) { loadPack(silent = true); onDone() }
 
     fun deleteOwnPackItem(row: PackRow): Unit =
         send({ deleteOwnPackItem(row) }, { api.deleteOwnPackItem(it, row.id) }) { loadPack(silent = true) }

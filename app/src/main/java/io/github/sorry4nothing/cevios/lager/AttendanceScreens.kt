@@ -50,6 +50,9 @@ import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
 import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.PickPill
+import io.github.sorry4nothing.cevios.ui.pickGroup
+import androidx.compose.ui.res.pluralStringResource
 import java.time.Instant
 
 /** Das Wort zu einem Wert der Anwesenheit: Da, Frei, Offen. */
@@ -76,7 +79,7 @@ fun AttendanceScreen(frame: LiveFrame) {
     val ownState by vm.own.collectAsState()
     val draft by vm.draft.collectAsState()
     val scheduleState by vm.schedule.collectAsState()
-    val summaryState by vm.summary.collectAsState()
+    val teamState by vm.team.collectAsState()
     val requestsState by vm.requests.collectAsState()
     val busy by vm.busy.collectAsState()
     var deadlineDialog by remember { mutableStateOf(false) }
@@ -86,7 +89,7 @@ fun AttendanceScreen(frame: LiveFrame) {
     LaunchedEffect(frame.camp?.id) {
         vm.loadSchedule(silent = vm.schedule.value is ApiResult.Ok)
         if (loadsOwn) vm.loadOwn(silent = vm.own.value is ApiResult.Ok)
-        if (rights.readAttendance) vm.loadSummary(silent = vm.summary.value is ApiResult.Ok)
+        if (rights.readAttendance) vm.loadTeam(silent = vm.team.value is ApiResult.Ok)
         if (rights.decideAttendance) vm.loadRequests(silent = vm.requests.value is ApiResult.Ok)
     }
 
@@ -94,7 +97,7 @@ fun AttendanceScreen(frame: LiveFrame) {
         val schedule = (scheduleState as? ApiResult.Ok)?.value
         when {
             scheduleState == null || (ownState == null && loadsOwn) -> CardSkeleton(stringResource(R.string.att_loading))
-            scheduleState is ApiResult.Failure -> ErrorState((scheduleState as ApiResult.Failure).error, { vm.loadSchedule() })
+            scheduleState is ApiResult.Failure -> NoNetErrorState((scheduleState as ApiResult.Failure).error, R.string.state_no_net_attendance) { vm.loadSchedule() }
             schedule == null || schedule.days.isEmpty() || schedule.sections.isEmpty() ->
                 StatePage(R.drawable.ic_calendar, stringResource(R.string.att_no_days_title), stringResource(R.string.att_no_days_text))
             else -> {
@@ -116,9 +119,9 @@ fun AttendanceScreen(frame: LiveFrame) {
                         if (own == null) DeadlineRow(frame, null, { deadlineDialog = true })
                     }
                     if (rights.readAttendance) {
-                        when (val result = summaryState) {
-                            is ApiResult.Ok -> SummarySection(LiveRules.summary(result.value, schedule))
-                            is ApiResult.Failure -> ErrorState(result.error, { vm.loadSummary() }, Modifier.heightIn(min = ERROR_MIN))
+                        when (val result = teamState) {
+                            is ApiResult.Ok -> TeamSection(LiveRules.team(result.value, schedule, (requestsState as? ApiResult.Ok)?.value.orEmpty()))
+                            is ApiResult.Failure -> NoNetErrorState(result.error, R.string.state_no_net_attendance, Modifier.heightIn(min = ERROR_MIN)) { vm.loadTeam() }
                             null -> Unit
                         }
                     }
@@ -159,7 +162,6 @@ private fun OwnAttendance(frame: LiveFrame, schedule: Schedule, own: AttendanceO
     val plan = LiveRules.plan(own, draft, passed)
     val editable = frame.rights.ownAttendance
     val sections = schedule.sections.sortedBy { it.order }
-    val vertical = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
 
     Text(frame.self.display, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
     own.deadline?.let { deadline ->
@@ -171,15 +173,8 @@ private fun OwnAttendance(frame: LiveFrame, schedule: Schedule, own: AttendanceO
     }
     if (frame.rights.decideAttendance) DeadlineRow(frame, own.deadline, onDeadline)
 
-    if (!vertical) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-            sections.forEach { section ->
-                Text(section.name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            }
-        }
-    }
-    schedule.days.sortedBy { it.date }.forEach { day ->
-        val title = dayTitle(day.date)
+    schedule.days.sortedBy { it.date }.forEachIndexed { index, day ->
+        val title = stringResource(R.string.att_day_numbered, formatMeetingShortDay(day.date), index + 1)
         val values = sections.map { s ->
             val key = AttendanceKey(day.id, s.id)
             draft[key] ?: LiveRules.valueOf(own, day.id, s.id)
@@ -192,22 +187,12 @@ private fun OwnAttendance(frame: LiveFrame, schedule: Schedule, own: AttendanceO
                     TextActionButton(wholeDay, { vm.tapDay(day.id, sections, values) }, Modifier.rowAction(wholeDay, title))
                 }
             }
-            if (vertical) {
-                sections.forEachIndexed { i, section ->
-                    val key = AttendanceKey(day.id, section.id)
-                    AttendanceCell(title, section.name, values[i], changed = key in draft, waiting = LiveRules.waitingFor(own, key) != null, editable = editable, showName = true, modifier = Modifier.fillMaxWidth()) {
-                        vm.tapCell(key, values[i])
-                    }
-                }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    sections.forEachIndexed { i, section ->
-                        val key = AttendanceKey(day.id, section.id)
-                        AttendanceCell(title, section.name, values[i], changed = key in draft, waiting = LiveRules.waitingFor(own, key) != null, editable = editable, showName = false, modifier = Modifier.weight(1f)) {
-                            vm.tapCell(key, values[i])
-                        }
-                    }
-                }
+            sections.forEachIndexed { i, section ->
+                val key = AttendanceKey(day.id, section.id)
+                val stored = LiveRules.valueOf(own, day.id, section.id)
+                AttendanceSegment(
+                    title, section.name, values[i], changed = key in draft, waiting = LiveRules.waitingFor(own, key) != null, editable = editable,
+                ) { value -> vm.setCell(key, values[i].takeIf { key in draft } ?: stored, value) }
             }
         }
     }
@@ -226,55 +211,28 @@ private fun OwnAttendance(frame: LiveFrame, schedule: Schedule, own: AttendanceO
 private const val LARGE_FONT_SCALE = 1.3f
 
 /**
- * Ein Feld des Rasters (mindestens 48 dp): Symbol und Wort, nie nur Farbe. «Geändert» (noch nicht gespeichert) und «Anfrage offen»
- * stehen als Wort im Satz für den Screenreader.
+ * Ein Abschnitt eines Tages: Name, darunter «Da» und «Frei» als Auswahl (Board B6-08). Der Wert steht als Wort (auch «Offen»), «geändert»
+ * und «Anfrage wartet» ebenso, nie nur in Farbe. Wer den gewählten Wert nochmals tippt, nimmt ihn zurück.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun AttendanceCell(
-    day: String,
-    section: String,
-    value: Attendance,
-    changed: Boolean,
-    waiting: Boolean,
-    editable: Boolean,
-    showName: Boolean,
-    modifier: Modifier = Modifier,
-    onTap: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val colors = MaterialTheme.cevi
-    val shape = MaterialTheme.shapes.small
-    val (container, content, icon) = when (value) {
-        Attendance.PRESENT -> Triple(colors.successContainer, colors.onSuccessContainer, R.drawable.ic_check)
-        Attendance.ABSENT -> Triple(scheme.surfaceContainerHigh, scheme.onSurface, R.drawable.ic_cross)
-        Attendance.OPEN -> Triple(scheme.surfaceContainerLow, scheme.onSurfaceVariant, R.drawable.ic_question)
-    }
-    val word = value.word()
+private fun AttendanceSegment(day: String, section: String, value: Attendance, changed: Boolean, waiting: Boolean, editable: Boolean, onSet: (Attendance) -> Unit) {
     val state = listOfNotNull(
-        word,
+        if (value == Attendance.OPEN) stringResource(R.string.att_open) else null,
         if (changed) stringResource(R.string.att_changed) else null,
         if (waiting) stringResource(R.string.att_request_waiting) else null,
     ).joinToString(", ")
-    val description = "$day, $section"
-    Box(
-        modifier
-            .heightIn(min = Sizes.touchTarget)
-            .focusRing(shape)
-            .clip(shape)
-            .background(container)
-            .border(if (changed) 2.dp else 1.dp, if (changed) colors.accent else scheme.outlineVariant, shape)
-            .then(if (editable) Modifier.clickable(onClickLabel = stringResource(R.string.att_cell_change), role = Role.Button, onClick = onTap) else Modifier)
-            .semantics(mergeDescendants = true) {
-                contentDescription = description
-                stateDescription = state
-            }
-            .padding(horizontal = Spacing.s2, vertical = Spacing.s2),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s1), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(icon), contentDescription = null, tint = content, modifier = Modifier.padding(end = 2.dp))
-            Text(if (showName) "$section: $word" else word, style = MaterialTheme.typography.labelLarge, color = content)
-            if (waiting) Text("…", style = MaterialTheme.typography.labelLarge, color = content)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
+            Text(section, style = MaterialTheme.typography.bodyLarge)
+            if (state.isNotBlank()) Text(state, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.pickGroup("$day, $section"),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2),
+        ) {
+            PickPill(stringResource(R.string.att_present), value == Attendance.PRESENT, { if (editable) onSet(Attendance.PRESENT) })
+            PickPill(stringResource(R.string.att_absent), value == Attendance.ABSENT, { if (editable) onSet(Attendance.ABSENT) })
         }
     }
 }
@@ -355,18 +313,22 @@ private fun RequestsSection(frame: LiveFrame, requests: List<AttendanceRequest>,
 
 private const val DECIDE_MAX = 50
 
-/** Die Zusammenfassung: je Tag und Abschnitt, wie viele da, frei und offen sind. Es stehen nur Zahlen da, keine Namen. */
+/** Das Team mit Namen (F-40): je Person die Tage mit «Da», dazu «n frei» und offene Anfragen; nie Kinder. */
 @Composable
-private fun SummarySection(days: List<AttendanceSummaryDay>) {
-    LiveSection(stringResource(R.string.att_summary_title)) {
-        days.forEach { day ->
-            val title = dayTitle(day.day.date)
-            CeviCard(description = title) {
-                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                day.sections.forEach { row ->
-                    val line = stringResource(R.string.att_summary_line, row.section.name, row.present, row.absent, row.open)
-                    Text(line, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { contentDescription = line })
-                }
+private fun TeamSection(team: List<TeamAttendance>) {
+    if (team.isEmpty()) return
+    LiveSection(stringResource(R.string.att_team_title)) {
+        io.github.sorry4nothing.cevios.ui.ListGroup {
+            team.forEachIndexed { index, person ->
+                if (index > 0) io.github.sorry4nothing.cevios.ui.ListDivider()
+                val days = if (person.daysTotal > 0) stringResource(R.string.att_team_days, person.daysPresent, person.daysTotal) else null
+                val open = if (person.openRequests > 0) pluralStringResource(R.plurals.att_team_requests, person.openRequests, person.openRequests) else null
+                val free = if (person.daysFree > 0) stringResource(R.string.att_team_free, person.daysFree) else null
+                AvatarRow(
+                    person.name, null, joinDetail(person.name, days, free, open).orEmpty(), modifier = Modifier.padding(horizontal = Spacing.s3),
+                    subtitle = joinDetail(days.takeIf { open == null || person.daysPresent > 0 }, open.takeIf { days == null || person.daysPresent == 0 }) ?: open ?: days,
+                    trailing = { free?.let { StatusChip(ChipKind.INFO, it) } },
+                )
             }
         }
     }

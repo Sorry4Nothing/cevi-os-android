@@ -63,7 +63,7 @@ fun PackingScreen(frame: LiveFrame) {
     LivePage(frame, stringResource(R.string.pack_title)) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.pack_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { vm.loadPack() })
+            is ApiResult.Failure -> NoNetErrorState(result.error, R.string.state_no_net_list) { vm.loadPack() }
             is ApiResult.Ok -> {
                 val list = result.value
                 val sections = LiveRules.packSections(list)
@@ -83,13 +83,16 @@ fun PackingScreen(frame: LiveFrame) {
                         Text(count, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         sections.forEach { section ->
                             LiveSection(section.title) {
-                                section.rows.forEach { row ->
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            CheckRow(row.text, null, row.checked, { vm.togglePack(row) }, enabled = tick)
-                                            if (row.leadershipOnly) StatusChip(ChipKind.AGE_GROUP, stringResource(R.string.pack_leadership_only), Modifier.padding(start = Spacing.s8 + Spacing.s8, bottom = Spacing.s1))
+                                io.github.sorry4nothing.cevios.ui.ListGroup {
+                                    section.rows.forEachIndexed { index, row ->
+                                        if (index > 0) io.github.sorry4nothing.cevios.ui.ListDivider()
+                                        Row(Modifier.fillMaxWidth().padding(start = Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                CheckRow(row.text, null, row.checked, { vm.togglePack(row) }, enabled = tick)
+                                                if (row.leadershipOnly) StatusChip(ChipKind.AGE_GROUP, stringResource(R.string.pack_leadership_only), Modifier.padding(start = Spacing.s8 + Spacing.s8, bottom = Spacing.s1))
+                                            }
+                                            if (tick) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.pack_actions_named, row.text)) { actions = row }, plain = true)
                                         }
-                                        if (tick) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.pack_actions_named, row.text)) { actions = row })
                                     }
                                 }
                             }

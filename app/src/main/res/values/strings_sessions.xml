@@ -3,7 +3,7 @@
 <resources>
     <!-- Navigation -->
     <string name="back_to_meetings">Zurück zu Höcks</string>
-    <string name="back_to_start">Zurück zum Start</string>
+    <string name="back_to_start">Zurück zu Start</string>
     <string name="back_to_pinboard">Zurück zur Pinnwand</string>
 
     <!-- Allgemein -->

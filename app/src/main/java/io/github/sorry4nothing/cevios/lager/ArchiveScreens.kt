@@ -52,6 +52,11 @@ import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
 import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.rowAction
+import io.github.sorry4nothing.cevios.ui.ListRow
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ActionBar
 import io.github.sorry4nothing.cevios.ui.ActionSheet
 import io.github.sorry4nothing.cevios.ui.ToggleRow
 import io.github.sorry4nothing.cevios.ui.ConfirmDialog
@@ -79,21 +84,24 @@ fun DocumentsScreen(frame: LiveFrame, archive: ArchiveViewModel, rights: Archive
     ArchivePage(frame, archive, stringResource(R.string.docs_title)) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.docs_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { archive.loadDocuments() }, onToPrograms = frame.onBack, homeLabel = R.string.back_to_camp)
+            is ApiResult.Failure -> NoNetErrorState(result.error, R.string.state_no_net_list) { archive.loadDocuments() }
             is ApiResult.Ok -> {
                 if (result.value.isEmpty()) {
                     StatePage(R.drawable.ic_file, stringResource(R.string.docs_empty_title), stringResource(if (rights.editDocuments) R.string.docs_empty_text else R.string.docs_empty_text_read)) {
                         if (rights.editDocuments) PrimaryButton(stringResource(R.string.docs_add), { creating = true }, icon = R.drawable.ic_plus)
                     }
                 } else {
-                    LiveColumn(bottom = if (rights.editDocuments) BOTTOM_SPACE else Spacing.s6) {
-                        result.value.forEach { document ->
-                            DocumentRow(document, (rights.editDocuments && document.editable) || (downloads != null && document.file?.link != null), onOpen = { document.file?.link?.let(open) }, onActions = { actions = document })
+                    Column(Modifier.fillMaxSize()) {
+                        LiveColumn(bottom = Spacing.s4, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            ListGroup {
+                                result.value.forEachIndexed { index, document ->
+                                    if (index > 0) ListDivider()
+                                    DocumentRow(document, (rights.editDocuments && document.editable) || (downloads != null && document.file?.link != null), onOpen = { document.file?.link?.let(open) }, onActions = { actions = document })
+                                }
+                            }
+                            Text(stringResource(R.string.docs_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(stringResource(R.string.docs_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (rights.editDocuments) {
-                        PrimaryButton(stringResource(R.string.docs_add), { creating = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus)
+                        if (rights.editDocuments) ActionBar(stringResource(R.string.docs_add), { creating = true }, quiet = true)
                     }
                 }
             }
@@ -140,7 +148,7 @@ private fun DocumentRow(document: CampDocument, hasActions: Boolean, onOpen: () 
     val link = document.file?.link
     val detail = if (link == null) stringResource(R.string.docs_file_missing) else (listOf(documentKindText(DocumentKind.from(document.kindWire))) + document.keywords).joinToString(", ")
     val shape = MaterialTheme.shapes.small
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = Spacing.s3), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
                 .weight(1f)
@@ -159,7 +167,7 @@ private fun DocumentRow(document: CampDocument, hasActions: Boolean, onOpen: () 
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (hasActions) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.docs_actions_named, document.title), onActions))
+        if (hasActions) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.docs_actions_named, document.title), onActions), plain = true)
     }
 }
 
@@ -177,7 +185,12 @@ private fun DocumentDialog(busy: Boolean, onSave: (String, String, Boolean) -> U
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.s3)) {
             LabeledTextField(stringResource(R.string.docs_field_title), title, { title = it }, DOC_TITLE_MAX, Modifier.fillMaxWidth())
-            LabeledTextField(stringResource(R.string.docs_field_link), link, { link = it }, LINK_MAX, Modifier.fillMaxWidth(), hint = stringResource(R.string.docs_field_link_hint), keyboardType = KeyboardType.Uri)
+            // Der Knopf bleibt nie stumm gesperrt: Der Hinweis am Feld sagt, was fehlt.
+            val linkWrong = link.isNotBlank() && !link.trim().startsWith("https://")
+            LabeledTextField(
+                stringResource(R.string.docs_field_link), link, { link = it }, LINK_MAX, Modifier.fillMaxWidth(),
+                hint = stringResource(if (linkWrong) R.string.docs_link_needs_https else R.string.docs_field_link_hint), keyboardType = KeyboardType.Uri,
+            )
             ToggleRow(stringResource(R.string.docs_team_visible), team, { team = it })
         }
     }
@@ -217,15 +230,15 @@ fun AddressBookScreen(frame: LiveFrame, archive: ArchiveViewModel, rights: Archi
                         if (rights.editAddressBook) PrimaryButton(stringResource(R.string.ab_add), { creating = true }, icon = R.drawable.ic_plus)
                     }
                 } else {
-                    LiveColumn(bottom = if (rights.editAddressBook) BOTTOM_SPACE else Spacing.s6) {
-                        StatusChip(ChipKind.AGE_GROUP, stringResource(R.string.ab_leadership_only))
-                        NoticeBanner(NoticeKind.INFO, stringResource(R.string.ab_cleanup_note))
-                        result.value.forEach { contact ->
-                            ContactCard(contact, rights.editAddressBook, { dial(context, it) }, { archive.setKeep(contact, it) }, { actions = contact })
+                    Column(Modifier.fillMaxSize()) {
+                        LiveColumn(bottom = Spacing.s4, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            StatusChip(ChipKind.AGE_GROUP, stringResource(R.string.ab_leadership_only))
+                            NoticeBanner(NoticeKind.INFO, stringResource(R.string.ab_cleanup_note))
+                            result.value.forEach { contact ->
+                                ContactCard(contact, rights.editAddressBook, { dial(context, it) }, { archive.setKeep(contact, it) }, { actions = contact })
+                            }
                         }
-                    }
-                    if (rights.editAddressBook) {
-                        PrimaryButton(stringResource(R.string.ab_add), { creating = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus)
+                        if (rights.editAddressBook) ActionBar(stringResource(R.string.ab_add), { creating = true }, quiet = true)
                     }
                 }
             }
@@ -249,7 +262,7 @@ private fun ContactCard(contact: Contact, edit: Boolean, onCall: (String) -> Uni
                 Text(contact.name, style = MaterialTheme.typography.titleMedium)
                 contact.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            if (edit) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.ab_actions_named, contact.name), onActions))
+            if (edit) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.ab_actions_named, contact.name), onActions), plain = true)
         }
         contact.phone?.takeIf { it.isNotBlank() }?.let { phone ->
             val shape = MaterialTheme.shapes.small
@@ -272,6 +285,10 @@ private fun ContactCard(contact: Contact, edit: Boolean, onCall: (String) -> Uni
             Text(email, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { contentDescription = spoken })
         }
         contact.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // Der Tag der Löschung steht als Hinweis, solange der Kontakt nicht «fürs nächste Lager» bleibt.
+        contact.cleanupFrom?.takeIf { !contact.keep && it.isNotBlank() }?.let {
+            Text(stringResource(R.string.ab_cleanup_on, formatDay(it)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (edit) ToggleRow(stringResource(R.string.ab_keep), contact.keep, onKeep)
     }
 }
@@ -338,7 +355,14 @@ fun SearchScreen(frame: LiveFrame, archive: ArchiveViewModel, onOpen: (SearchDes
                     } else {
                         LiveColumn {
                             SearchRules.grouped(state.value.hits).forEach { (type, hits) ->
-                                LiveSection(stringResource(searchTypeText(type))) { hits.forEach { SearchRow(it, onOpen) } }
+                                LiveSection(stringResource(R.string.search_group_count, stringResource(searchTypeText(type)), hits.size)) {
+                                    ListGroup {
+                                        hits.forEachIndexed { index, hit ->
+                                            if (index > 0) ListDivider()
+                                            SearchRow(hit, onOpen)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -388,7 +412,7 @@ private fun SearchRow(hit: SearchHit, onOpen: (SearchDestination) -> Unit) {
             .clip(shape)
             .then(if (destination != null) Modifier.clickable(onClickLabel = stringResource(R.string.search_open_named, hit.title), role = Role.Button) { onOpen(destination) } else Modifier)
             .semantics(mergeDescendants = true) { contentDescription = spoken }
-            .padding(vertical = Spacing.s1),
+            .padding(horizontal = Spacing.s3, vertical = Spacing.s1),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(hit.title, style = MaterialTheme.typography.bodyLarge)
@@ -418,25 +442,23 @@ fun PrintoutsScreen(frame: LiveFrame, archive: ArchiveViewModel) {
     ArchivePage(frame, archive, stringResource(R.string.print_title)) {
         LiveColumn {
             Text(stringResource(R.string.print_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Printout.entries.forEach { printout ->
-                val name = stringResource(printoutText(printout))
-                val working = printing == printout
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                CeviCard(
-                    Modifier.weight(1f),
-                    description = stringResource(R.string.print_share_named, name),
-                    onClick = if (printing == null) ({ archive.loadPrintout(printout) }) else null,
-                    onClickLabel = stringResource(R.string.print_share_named, name),
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s3), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_send), contentDescription = null, tint = MaterialTheme.cevi.accent, modifier = Modifier.size(Sizes.icon))
-                        Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        if (working) Text(stringResource(R.string.print_working), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                if (downloads != null && printing == null) {
-                    RoundButton(HeaderButton(R.drawable.ic_download, stringResource(R.string.dl_action_named, name)) { archive.loadPrintout(printout, download = true) })
-                }
+            // Die Erstellung zeigt den Stand an der Zeile («Wird erstellt …»), nicht als Sperrschicht über der Seite (Board B6-16).
+            ListGroup {
+                Printout.entries.forEachIndexed { index, printout ->
+                    if (index > 0) ListDivider()
+                    val name = stringResource(printoutText(printout))
+                    val working = printing == printout
+                    ListRow(
+                        null, name,
+                        subtitle = stringResource(if (working) R.string.print_working_dots else R.string.print_subtitle),
+                        loading = working,
+                        trailing = if (working) null else ({
+                            TextActionButton(stringResource(R.string.print_share), { if (printing == null) archive.loadPrintout(printout) }, Modifier.rowAction(stringResource(R.string.print_share), name))
+                            if (downloads != null && printing == null) {
+                                RoundButton(HeaderButton(R.drawable.ic_download, stringResource(R.string.dl_action_named, name)) { archive.loadPrintout(printout, download = true) }, plain = true)
+                            }
+                        }),
+                    )
                 }
             }
         }

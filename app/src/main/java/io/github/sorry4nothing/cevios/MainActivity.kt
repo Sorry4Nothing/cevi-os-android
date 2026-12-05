@@ -567,6 +567,27 @@ private fun Screen.hasDock(): Boolean = when (this) {
     else -> true
 }
 
+/**
+ * Seiten der Einteilung und der Ablage mit fester Aktionsleiste unten (Boards B6-01 bis B6-14): Dort steht statt des Docks die Leiste.
+ * Wer die Aktion nicht darf (Recht fehlt, Lager geschlossen), sieht die Seite mit Dock.
+ */
+private fun Screen.hasActionBar(plan: PlanRights, live: LiveRights, archive: ArchiveRights, writable: Boolean): Boolean = when (this) {
+    is Screen.Plan -> when (area) {
+        PlanArea.PARTICIPANTS -> plan.editParticipants
+        PlanArea.ROOMS, PlanArea.TRIPS, PlanArea.GROUPS -> plan.edit
+        PlanArea.COUNT -> writable
+        PlanArea.SHIFTS, PlanArea.SWAPS -> false
+    }
+    is Screen.Live -> when (area) {
+        LiveArea.SHOPPING -> live.readShopping && live.editShopping
+        LiveArea.INFOS -> live.editInfos
+        LiveArea.DOCUMENTS -> archive.editDocuments
+        LiveArea.ADDRESSBOOK -> archive.readAddressBook && archive.editAddressBook
+        else -> false
+    }
+    else -> false
+}
+
 @Composable
 private fun MainContent(
     programsApi: ProgramsApi,
@@ -746,6 +767,7 @@ private fun MainContent(
             CampTarget.Notifications -> lagerNotificationsOpen = true
             CampTarget.Swaps -> planArea = PlanArea.SWAPS
             CampTarget.Attendance -> liveArea = LiveArea.ATTENDANCE
+            CampTarget.AddressBook -> liveArea = LiveArea.ADDRESSBOOK
             CampTarget.Start -> Unit
         }
     }
@@ -1040,6 +1062,7 @@ private fun MainContent(
                 CampTarget.Notifications -> lagerNotificationsOpen = true
                 CampTarget.Swaps -> { lagerNotificationsOpen = false; planArea = PlanArea.SWAPS }
                 CampTarget.Attendance -> { lagerNotificationsOpen = false; liveArea = LiveArea.ATTENDANCE }
+                CampTarget.AddressBook -> { lagerNotificationsOpen = false; liveArea = LiveArea.ADDRESSBOOK }
                 CampTarget.Start -> { lagerNotificationsOpen = false; moreActive = false; go(Destination.START) }
             }
         }
@@ -1881,7 +1904,7 @@ private fun MainContent(
                     LocalProfileEntry provides (if (inCampArea && screen.showsProfile()) profileEntry else null),
                     LocalMoreBack provides (if (inCampArea && moreActive) moreBack else null),
                 ) {
-                    if (screen.hasDock()) {
+                    if (screen.hasDock() && !screen.hasActionBar(planRights, liveRights, archiveRights, openedCamp?.readOnly == false)) {
                         MainScaffold(active = dockActive, onDestination = onDock, unread = chatUnread, destinations = dockList) { screenContent(screen) }
                     } else {
                         screenContent(screen)

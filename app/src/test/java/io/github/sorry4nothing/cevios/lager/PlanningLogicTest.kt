@@ -151,7 +151,7 @@ class PlanningLogicTest {
 
     @Test
     fun swapTimeIsReadableInSwissTimeAndEmptyWhenUnreadable() {
-        assertEquals("16.7. 21:40", swapTime("2027-07-16T19:40:00.000Z"))
+        assertEquals("Fr 16.7., 21:40", swapTime("2027-07-16T19:40:00.000Z"))
         assertEquals("", swapTime("kaputt"))
         assertEquals("", swapTime(null))
     }

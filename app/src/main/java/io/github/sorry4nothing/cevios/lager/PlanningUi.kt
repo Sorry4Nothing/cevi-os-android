@@ -129,6 +129,15 @@ fun PlanErrorState(error: io.github.sorry4nothing.cevios.net.ApiError, onRetry: 
         maintenanceText = R.string.state_maintenance_direct,
     )
 
+/** Die Zustandsseite für Bereiche mit Namen, die die App nicht speichert: ohne Netz «Geht ohne Netz nicht» mit dem Satz `offlineText`. */
+@Composable
+fun NoNetErrorState(error: io.github.sorry4nothing.cevios.net.ApiError, @androidx.annotation.StringRes offlineText: Int, modifier: Modifier = Modifier, onRetry: () -> Unit) =
+    io.github.sorry4nothing.cevios.ui.ErrorState(
+        error, onRetry, modifier,
+        offlineTitle = R.string.state_no_net_title, offlineText = offlineText,
+        maintenanceText = R.string.state_maintenance_direct,
+    )
+
 /** Ein Wort für Stufe oder Art mit der Zahl dahinter: «Wölfe, 5». */
 fun joinDetail(vararg parts: String?): String? = parts.filterNotNull().filter { it.isNotBlank() }.joinToString(", ").ifBlank { null }
 

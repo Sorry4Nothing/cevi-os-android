@@ -135,4 +135,29 @@
 
     <!-- B6-07 Abzählen -->
     <string name="count_local_note">Nur auf diesem Telefon. Andere sehen deine Haken nicht.</string>
+
+    <!-- B6-08 Anwesenheit -->
+    <string name="att_team_title">Team</string>
+    <string name="att_team_days">%1$d von %2$d Tagen da</string>
+    <string name="att_team_free">%d frei</string>
+    <plurals name="att_team_requests">
+        <item quantity="one">%d Anfrage offen</item>
+        <item quantity="other">%d Anfragen offen</item>
+    </plurals>
+    <string name="att_day_numbered">%1$s, Tag %2$d</string>
+
+    <!-- B6-11 Notfall -->
+    <string name="emerg_offline">Ohne Netz, Stand %s. Die Nummern liegen verschlüsselt auf diesem Telefon. Anrufen geht ohne Internet.</string>
+    <string name="emerg_contacts_web">Kontakte pflegt die Lagerleitung im Web.</string>
+
+    <!-- B6-13 bis B6-16 -->
+    <string name="docs_link_needs_https">Der Link muss mit https:// beginnen.</string>
+    <string name="ab_cleanup_on">Wird am %s gelöscht.</string>
+    <string name="search_group_count">%1$s, %2$d</string>
+    <string name="print_subtitle">PDF für Aushang</string>
+    <string name="print_working_dots">Wird erstellt …</string>
+    <string name="print_share">Teilen</string>
+
+    <!-- B6-17 Heruntergeladene Dateien -->
+    <string name="dl_progress">%s wird heruntergeladen …</string>
 </resources>

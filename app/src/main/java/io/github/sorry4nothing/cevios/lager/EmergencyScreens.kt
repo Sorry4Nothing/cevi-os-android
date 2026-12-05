@@ -73,18 +73,20 @@ fun EmergencyScreen(frame: LiveFrame) {
                     val cachedAt = LocalStaleSince.current?.let { java.time.Instant.ofEpochMilli(it) }
                     if (stale || !frame.online || cachedAt != null) {
                         NoticeBanner(
-                            NoticeKind.INFO,
-                            stringResource(R.string.queue_offline_title) + ". " + stringResource(R.string.emerg_stale, formatClock(cachedAt ?: result.value.loadedAt)),
+                            NoticeKind.WARNING,
+                            stringResource(R.string.emerg_offline, formatClock(cachedAt ?: result.value.loadedAt)),
                             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
+                    // 144 und 1414 stehen fest zuoberst, danach die Kontakte der Lagerleitung.
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                        FixedNumbers(context)
                         LiveRules.callable(data.contacts).forEach { contact ->
                             CallRow(contact.role, contact.display, contact.phone.orEmpty()) { dial(context, contact.phone.orEmpty()) }
                         }
-                        FixedNumbers(context)
                     }
                     AddressCard(data.address, context)
+                    Text(stringResource(R.string.emerg_contacts_web), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val infos = data.infos.sortedBy { it.order }
                     if (infos.isNotEmpty()) {
                         LiveSection(stringResource(R.string.emerg_list)) {
@@ -142,7 +144,7 @@ private fun CallRow(role: String, name: String, number: String, onCall: () -> Un
         Column(Modifier.weight(1f)) {
             Text(role, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             Text(name, style = MaterialTheme.typography.titleMedium)
-            Text(number, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.cevi.accent)
+            Text(number, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.cevi.accent)
         }
         Icon(painterResource(R.drawable.ic_phone), contentDescription = null, tint = MaterialTheme.cevi.accent, modifier = Modifier.size(Sizes.icon))
     }

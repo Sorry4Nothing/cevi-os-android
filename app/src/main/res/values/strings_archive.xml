@@ -62,7 +62,7 @@
     <string name="ab_title">Adressbuch</string>
     <string name="ab_loading">Adressbuch wird geladen</string>
     <string name="ab_leadership_only">Nur Lagerleitung</string>
-    <string name="ab_cleanup_note">Kontakte werden 180 Tage nach dem Lager gelöscht. Vorher erinnern wir dich.</string>
+    <string name="ab_cleanup_note">Kontakte werden 180 Tage nach dem Lager gelöscht. Vorher erinnert dich die App.</string>
     <string name="ab_empty_title">Keine Kontakte</string>
     <string name="ab_empty_text">Füge den ersten Kontakt hinzu.</string>
     <string name="ab_no_access">Das Adressbuch sieht nur die Lagerleitung.</string>
@@ -118,7 +118,7 @@
 
     <!-- Ausdrucke -->
     <string name="print_title">Ausdrucke</string>
-    <string name="print_text">Der Server erstellt das PDF. Du teilst es über die Systemauswahl, zum Beispiel zum Drucken.</string>
+    <string name="print_text">Der Server erstellt das PDF. Du teilst es zum Beispiel an einen Drucker.</string>
     <string name="print_share_named">%1$s als PDF teilen</string>
     <string name="print_working">Wird erstellt</string>
     <string name="print_schichtplan">Schichtplan</string>

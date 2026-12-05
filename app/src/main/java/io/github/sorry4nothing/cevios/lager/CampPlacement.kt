@@ -15,7 +15,7 @@ fun placementOf(goal: CampTarget): Placement = when (goal) {
     is CampTarget.Task -> Placement(Area.CAMP, Destination.TASKS)
     CampTarget.Pinboard, CampTarget.Start -> Placement(Area.CAMP, Destination.START)
     CampTarget.Swaps -> Placement(Area.CAMP, Destination.PLAN)
-    CampTarget.Mentions, CampTarget.Inbox, CampTarget.Notifications, CampTarget.Attendance -> Placement(Area.CAMP, Destination.START, fromMore = true)
+    CampTarget.Mentions, CampTarget.Inbox, CampTarget.Notifications, CampTarget.Attendance, CampTarget.AddressBook -> Placement(Area.CAMP, Destination.START, fromMore = true)
 }
 
 /** Der Reiter, auf dem ein Widget landet: Programme, Chat in Programme, die drei Lager-Seiten unter «Start» bzw. «Aufgaben». */

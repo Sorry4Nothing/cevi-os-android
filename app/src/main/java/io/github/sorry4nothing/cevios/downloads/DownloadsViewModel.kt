@@ -14,6 +14,7 @@ import java.io.IOException
 /** Was die Oberfläche nach einem Download oder Entfernen sagt. Der Hinweis bleibt, bis ihn die Person schliesst. */
 sealed interface DownloadNotice {
     data class Done(val file: DownloadedFile) : DownloadNotice
+    /** «Menüplan» entfernt: Die Datei liegt noch auf dem Gerät, bis der Hinweis geschlossen wird; «Rückgängig» holt sie zurück. */
     data class Removed(val name: String) : DownloadNotice
     data class Failed(val error: DownloadError) : DownloadNotice
 }
@@ -37,11 +38,23 @@ class DownloadsViewModel(
     private val _notice = MutableStateFlow<DownloadNotice?>(null)
     val notice: StateFlow<DownloadNotice?> = _notice.asStateFlow()
 
+    /** Wie weit die laufenden Downloads sind (Name, geladen, Gesamtgrösse oder `null`). */
+    data class Progress(val name: String, val done: Long, val total: Long?)
+
+    private val _progress = MutableStateFlow<Map<String, Progress>>(emptyMap())
+    val progress: StateFlow<Map<String, Progress>> = _progress.asStateFlow()
+    private val jobs = mutableMapOf<String, kotlinx.coroutines.Job>()
+
+    /** Die Datei, die die Person entfernt hat und noch zurückholen kann; die Liste zeigt sie nicht mehr. */
+    private val _pending = MutableStateFlow<DownloadedFile?>(null)
+    val pending: StateFlow<DownloadedFile?> = _pending.asStateFlow()
+
     private var campId: String? = null
 
     /** Das Lager wechselt oder schliesst: Liste und Hinweis gehören zum offenen Lager. */
     fun open(campId: String?) {
         if (this.campId != campId) {
+            finalizeRemoval()
             this.campId = campId
             _notice.value = null
         }
@@ -57,11 +70,21 @@ class DownloadsViewModel(
     fun downloadLink(key: String, name: String, link: String) {
         val id = campId ?: return
         if (!begin(key)) return
-        viewModelScope.launch {
-            val result = downloader.download(id, link, name)
+        _progress.update { it + (key to Progress(name, 0, null)) }
+        jobs[key] = viewModelScope.launch {
+            val result = downloader.download(id, link, name) { done, total -> _progress.update { map -> if (key in map) map + (key to Progress(name, done, total)) else map } }
             _working.update { it - key }
+            _progress.update { it - key }
+            jobs.remove(key)
             finish(id, result)
         }
+    }
+
+    /** «Abbrechen» beim Download: Nichts bleibt zurück (die halbe Datei wird nicht abgelegt). */
+    fun cancel(key: String) {
+        jobs.remove(key)?.cancel()
+        _working.update { it - key }
+        _progress.update { it - key }
     }
 
     /** Legt Bytes ab, die die App schon hat (Kalenderdatei, Aushang). */
@@ -81,11 +104,24 @@ class DownloadsViewModel(
         }
     }
 
+    /** «Entfernen»: Die Zeile verschwindet sofort, die Datei erst, wenn der Hinweis zu ist; bis dahin gibt es «Rückgängig». */
     fun remove(file: DownloadedFile) {
+        finalizeRemoval()
+        _pending.value = file
+        _notice.value = DownloadNotice.Removed(file.name)
+    }
+
+    fun undoRemove() {
+        _pending.value = null
+        _notice.value = null
+    }
+
+    private fun finalizeRemoval() {
+        val file = _pending.value ?: return
+        _pending.value = null
         viewModelScope.launch(Dispatchers.IO) {
             downloads.remove(file)
             _files.value = campId?.let(downloads::list).orEmpty()
-            _notice.value = DownloadNotice.Removed(file.name)
         }
     }
 
@@ -111,19 +147,21 @@ class DownloadsViewModel(
     }
 
     fun dismissNotice() {
+        if (_notice.value is DownloadNotice.Removed) finalizeRemoval()
         _notice.value = null
     }
 
     private fun begin(key: String): Boolean {
         var started = false
         _working.update { if (key in it) it else { started = true; it + key } }
-        if (started) _notice.value = null
+        if (started) dismissNotice()
         return started
     }
 
     private fun finish(campId: String, result: DownloadResult) {
         // Das Lager ist unterdessen gewechselt: Die Datei liegt im richtigen Ordner, der Hinweis gehört nicht mehr hierher.
         if (this.campId == campId) {
+            finalizeRemoval()
             _notice.value = when (result) {
                 is DownloadResult.Done -> DownloadNotice.Done(result.file)
                 is DownloadResult.Failed -> DownloadNotice.Failed(result.error)

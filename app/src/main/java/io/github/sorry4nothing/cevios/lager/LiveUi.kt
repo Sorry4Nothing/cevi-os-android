@@ -101,7 +101,7 @@ fun LivePage(
     frame: LiveFrame,
     title: String,
     subtitle: String? = frame.camp?.title,
-    back: HeaderButton = HeaderButton(R.drawable.ic_back, LocalMoreBack.current ?: stringResource(R.string.back_to_camp), frame.onBack),
+    back: HeaderButton = HeaderButton(R.drawable.ic_back, LocalMoreBack.current ?: stringResource(R.string.back_to_start), frame.onBack),
     action: HeaderButton? = null,
     /** Detailseiten tragen den kleineren Titel (Board: `headline-small`). */
     titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.headlineLarge,
@@ -124,9 +124,13 @@ fun LivePage(
 
 /** Eine scrollende Spalte mit den Rändern der Lagerbildschirme; `bottom` lässt Platz für einen Knopf am unteren Rand. */
 @Composable
-fun LiveColumn(bottom: androidx.compose.ui.unit.Dp = Spacing.s6, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+fun LiveColumn(
+    bottom: androidx.compose.ui.unit.Dp = Spacing.s6,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = Spacing.s3, end = Spacing.s3, bottom = bottom),
+        modifier.verticalScroll(rememberScrollState()).padding(start = Spacing.s3, end = Spacing.s3, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(Spacing.s4),
         content = content,
     )

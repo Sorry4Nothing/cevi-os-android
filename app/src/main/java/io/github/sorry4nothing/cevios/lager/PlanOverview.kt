@@ -324,7 +324,7 @@ private fun TeamPlace(
         }
         if (canSwap) OutlinedPillButton(stringResource(R.string.shifts_request_swap), { onSwap(own) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_swap)
     }
-    val all = areas.filter { it == PlanArea.PARTICIPANTS || it == PlanArea.SHIFTS || it == PlanArea.COUNT }
+    val all = areas.filter { it == PlanArea.PARTICIPANTS || it == PlanArea.SHIFTS || it == PlanArea.SWAPS || it == PlanArea.COUNT }
     if (all.isNotEmpty()) {
         SectionTitle(stringResource(R.string.plan_ov_all))
         ListGroup {

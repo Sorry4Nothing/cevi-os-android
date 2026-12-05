@@ -343,6 +343,32 @@ fun ModeMenu(
     }
 }
 
+/**
+ * Das Suchfeld oben im Blatt «Mehr» (Board L37). Es ist eine Zeile, die die Suche öffnet: Dort tippt die Person, das Blatt
+ * bleibt ein Menü. Mindestens 48 dp, TalkBack nennt sie eine Schaltfläche.
+ */
+@Composable
+private fun MoreSearch(onClick: () -> Unit) {
+    val shape = MaterialTheme.shapes.small
+    val label = stringResource(R.string.more_search_label)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = Sizes.touchTarget)
+            .focusRing(shape)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Spacing.s3),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Sizes.icon))
+        Text(stringResource(R.string.more_search_hint), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** Ein Eintrag des Blatts «Mehr». `news` zeigt den Punkt «Neues», `count` die Zahl der ungelesenen Nachrichten (nur der Chat). */
 class MoreEntry(@StringRes val text: Int, val icon: Int, val news: Boolean = false, val count: Int = 0, val onClick: () -> Unit)
 
@@ -352,9 +378,10 @@ class MoreEntry(@StringRes val text: Int, val icon: Int, val news: Boolean = fal
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MoreSheet(sections: List<Pair<Int, List<MoreEntry>>>, onDismiss: () -> Unit) {
+fun MoreSheet(sections: List<Pair<Int, List<MoreEntry>>>, onDismiss: () -> Unit, onSearch: (() -> Unit)? = null) {
     val singleColumn = rememberStacked()
     CeviSheet(onDismiss, stringResource(R.string.more_title)) {
+        onSearch?.let { MoreSearch(it) }
         sections.forEach { (title, entries) ->
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
                 SectionTitle(title)

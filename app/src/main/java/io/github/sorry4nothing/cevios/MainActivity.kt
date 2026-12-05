@@ -94,7 +94,6 @@ import io.github.sorry4nothing.cevios.ui.ReselectHost
 import io.github.sorry4nothing.cevios.ui.areaTransition
 import io.github.sorry4nothing.cevios.ui.backOnTab
 import io.github.sorry4nothing.cevios.ui.reselect
-import io.github.sorry4nothing.cevios.lager.CampLinks
 import io.github.sorry4nothing.cevios.lager.placementOf
 import io.github.sorry4nothing.cevios.lager.PlanOverviewRules
 import io.github.sorry4nothing.cevios.lager.PlanOverviewScreen
@@ -1095,16 +1094,25 @@ private fun MainContent(
                     body = { c ->
                         if (rights.seeLeadershipStart) {
                             LeadershipStart(
-                                tasks, c, onOpenTask = { openedTask = it }, onOpenTasks = { go(Destination.TASKS) },
-                                onOpenTarget = openTarget, onOpenMeeting = { openedMeeting = it }, onOpenToday = { liveArea = LiveArea.TODAY },
+                                tasks, c, check, comms,
+                                readCheck = checkRights.read, readPinboard = campPermissions.may("pinnwand.lesen"),
+                                onOpenTask = { openedTask = it }, onOpenTasks = { go(Destination.TASKS) },
+                                onOpenCheck = { liveArea = LiveArea.CHECK }, onOpenPinboard = { pinboardOpen = true },
+                                onOpenMeeting = { openedMeeting = it },
+                                onOpenTimeline = if (campPermissions.may("zeitplan.lesen")) ({ liveArea = LiveArea.TIMELINE }) else null,
                             )
                         } else {
                             TeamStart(
-                                tasks, c, onOpenTask = { openedTask = it }, onOpenTasks = { go(Destination.TASKS) }, onOpenTarget = openTarget,
-                                live = live, onOpenToday = { liveArea = LiveArea.TODAY }, onOpenShifts = { planArea = PlanArea.SHIFTS }, onOpenPacking = { liveArea = LiveArea.PACKING },
+                                tasks, c, comms,
+                                readPinboard = campPermissions.may("pinnwand.lesen"),
+                                readPacking = campPermissions.may("packliste.lesen"),
+                                readEmergency = campPermissions.may("notfall.lesen"),
+                                onOpenTask = { openedTask = it }, onOpenTasks = { go(Destination.TASKS) },
+                                live = live, onOpenToday = { liveArea = LiveArea.TODAY }, onOpenShifts = { planArea = PlanArea.SHIFTS },
+                                onOpenPacking = { liveArea = LiveArea.PACKING }, onOpenPinboard = { pinboardOpen = true },
+                                onOpenEmergency = { liveArea = LiveArea.EMERGENCY },
                             )
                         }
-                        CampLinks(chatUnread, onPinboard = { pinboardOpen = true }, onChat = { campChatOpen = true })
                     },
                 )
             }
@@ -1847,7 +1855,6 @@ private fun MainContent(
                     if (archiveRights.readAddressBook) MoreEntry(R.string.ab_title, R.drawable.ic_book, onClick = chosen { liveArea = LiveArea.ADDRESSBOOK }) else null,
                     MoreEntry(R.string.print_title, R.drawable.ic_send, onClick = chosen { liveArea = LiveArea.PRINTOUTS }),
                     MoreEntry(R.string.dl_title, R.drawable.ic_download, onClick = chosen { liveArea = LiveArea.DOWNLOADS }),
-                    MoreEntry(R.string.search_title, R.drawable.ic_search, onClick = chosen { liveArea = LiveArea.SEARCH }),
                     MoreEntry(R.string.queue_title, R.drawable.ic_clock, onClick = chosen { queueOpen = true }),
                 )
             } else {
@@ -1861,6 +1868,7 @@ private fun MainContent(
                     if (files.isEmpty()) null else R.string.more_section_files to files,
                 ),
                 onDismiss = { moreOpen = false },
+                onSearch = if (campId != null) chosen { liveArea = LiveArea.SEARCH } else null,
             )
         }
     }

@@ -144,5 +144,5 @@ class CheckViewModel(
     }
 }
 
-// Objekttypen des Feeds, nach denen der Check neu rechnet (Namen des Servers sind nicht im Vertrag aufgezählt: Vorsilben).
-private val WATCHED = listOf("aufgabe", "meilenstein", "packliste", "notfall", "kontakt", "adressbuch", "check")
+// Objekttypen des Feeds, nach denen der Check neu rechnet (Vorsilben der Typen des Servers; der Typ der eigenen Punkte heisst `lager_check_punkt`).
+private val WATCHED = listOf("aufgabe", "meilenstein", "packliste", "notfall", "kontakt", "adressbuch", "lager_check")

@@ -415,13 +415,13 @@
     <string name="tasks_title">Aufgaben</string>
     <string name="tasks_loading">Aufgaben werden geladen</string>
     <string name="tasks_empty_title">Noch keine Aufgaben</string>
-    <string name="tasks_empty_text">Leg die erste Aufgabe an. Sie erscheint hier für alle, die sie sehen dürfen.</string>
+    <string name="tasks_empty_text">Lege die erste Aufgabe an. Mit «Schnell erfassen» schreibst du mehrere Zeilen auf einmal.</string>
     <string name="tasks_empty_text_view">Sobald dir jemand eine Aufgabe zuteilt, erscheint sie hier.</string>
     <string name="tasks_new">Neue Aufgabe</string>
     <string name="tasks_no_match">Keine Aufgaben passen zu diesem Filter.</string>
     <string name="tasks_mine_empty">Du hast keine offenen Aufgaben.</string>
-    <string name="tasks_filter_label">Filter und Ansicht</string>
-    <string name="tasks_filter_title">Filter und Ansicht</string>
+    <string name="tasks_filter_label">Filter und Auswahl</string>
+    <string name="tasks_filter_title">Filter und Auswahl</string>
     <string name="tasks_filter_show">Anzeigen</string>
     <string name="tasks_sort_title">Sortieren</string>
     <string name="filter_only_overdue">Nur überfällige</string>
@@ -466,7 +466,7 @@
     <string name="task_no_person">Ohne Verantwortliche</string>
     <string name="task_no_ressort">Kein Ressort</string>
     <string name="task_person_due">%1$s, Frist %2$s</string>
-    <string name="task_group_title">%1$s (%2$d)</string>
+    <string name="task_group_title">%1$s, %2$d</string>
     <string name="task_open">Aufgabe öffnen</string>
     <string name="task_tick_label">%1$s abhaken</string>
     <string name="task_reopen_label">%1$s wieder öffnen</string>

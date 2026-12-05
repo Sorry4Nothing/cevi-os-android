@@ -228,6 +228,8 @@ class CampViewModel(
                         ?: if (lasted) null else ApiError.UNKNOWN to null
                 }
                 if (failure == null) {
+                    // `ende` heisst oft: Rolle oder Rechte haben sich geändert. Die Knöpfe ziehen nach, bevor die Verbindung steht.
+                    launch { refreshRights(campId) }
                     delay(RECONNECT_MS)
                     continue
                 }

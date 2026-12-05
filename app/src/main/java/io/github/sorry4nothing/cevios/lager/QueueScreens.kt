@@ -138,14 +138,16 @@ fun QueueScreen(
             Modifier.fillMaxWidth().padding(horizontal = Spacing.s5, vertical = Spacing.s3),
             verticalArrangement = Arrangement.spacedBy(Spacing.s2),
         ) {
-            PrimaryButton(
-                stringResource(R.string.queue_send_now),
-                onSendNow,
-                Modifier.fillMaxWidth(),
-                enabled = queue.waiting > 0,
-                loading = queue.sending,
-                loadingText = stringResource(R.string.queue_sending),
-            )
+            // Ohne wartende Änderung gibt es nichts zu senden: Der Knopf fehlt, statt grau dazustehen.
+            if (queue.waiting > 0 || queue.sending) {
+                PrimaryButton(
+                    stringResource(R.string.queue_send_now),
+                    onSendNow,
+                    Modifier.fillMaxWidth(),
+                    loading = queue.sending,
+                    loadingText = stringResource(R.string.queue_sending),
+                )
+            }
             if (offline && queue.waiting > 0) {
                 Text(stringResource(R.string.queue_send_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -173,6 +175,10 @@ private fun ChangeRow(change: QueuedChange, onDecide: (QueuedChange) -> Unit, on
             Text(listOfNotNull(time, reason).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         StateChip(change)
+        if (decides) {
+            val decide = stringResource(R.string.change_decide)
+            TextActionButton(decide, { onDecide(change) }, Modifier.rowAction(decide, change.summary))
+        }
         if (change.state == ChangeState.REJECTED) {
             val discard = stringResource(R.string.change_discard)
             TextActionButton(discard, { onDiscard(change) }, Modifier.rowAction(discard, change.summary))

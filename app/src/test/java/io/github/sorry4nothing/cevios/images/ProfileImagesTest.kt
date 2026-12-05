@@ -82,8 +82,10 @@ class ProfileImagesTest {
 
     @Test
     fun anArticleImageComesFromTheMediaRouteAndMayBeBigger() {
-        assertEquals("/api/v1/medien/$id", mediumPath(id))
+        // Die App fragt die kleine Fassung an (`?breite=512` liefert die mit 640 Pixel), nie das Original mit bis zu 4096 Pixel.
+        assertEquals("/api/v1/medien/$id?breite=512", mediumPath(id))
         assertTrue(isProfileImagePath(mediumPath(id)))
+        assertTrue(isProfileImagePath("/api/v1/medien/$id"))
         assertFalse(isProfileImagePath("https://boese.example/api/v1/medien/$id"))
         assertFalse(isProfileImagePath("/api/v1/medien/$id/../../ich"))
         assertFalse(isProfileImagePath("/api/v1/admin/medien/$id"))

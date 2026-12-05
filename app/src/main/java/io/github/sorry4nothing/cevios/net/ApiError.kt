@@ -82,6 +82,20 @@ enum class ApiError(@StringRes val text: Int) {
     }
 }
 
+/** Eine Position (Artikel und Grösse), die der Server bei 422 `GROESSE_NICHT_VERFUEGBAR` nennt. */
+data class ErrorPosition(val itemId: String? = null, val variant: String? = null)
+
+/**
+ * Zahlen und Kennungen im Fehlerkörper des Lädelis: neue Summe, Mindestbestellung (beide in Rappen), die Artikel, die fehlen, und die
+ * Positionen, deren Grösse nicht mehr zu haben ist.
+ */
+data class ErrorDetails(
+    val totalCents: Long?,
+    val minimumCents: Long?,
+    val itemIds: List<String>,
+    val positions: List<ErrorPosition> = emptyList(),
+)
+
 /** Der Stand, den der Server bei `VERSION_KONFLIKT` mitliefert (`aktuell`, `abweichend`). */
 data class VersionConflict(val current: kotlinx.serialization.json.JsonObject, val differing: List<String>)
 
@@ -98,6 +112,8 @@ sealed interface ApiResult<out T> {
         val retryAfterSeconds: Int? = null,
         /** Nur bei `VERSION_KONFLIKT`: der aktuelle Stand der Zeile und die Felder, die jetzt anders stehen. */
         val conflict: VersionConflict? = null,
+        /** Nur beim Lädeli (409): was der Server zur Meldung mitschickt. */
+        val details: ErrorDetails? = null,
     ) : ApiResult<Nothing> {
         /** Der HTTP-Status der Antwort; `null`, wenn es keine gab. Bewusst ausserhalb von `equals` und `copy`. */
         var status: Int? = null

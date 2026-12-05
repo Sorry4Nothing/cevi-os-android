@@ -1,7 +1,10 @@
 package io.github.sorry4nothing.cevios.laden
 
 import io.github.sorry4nothing.cevios.programs.SWISS_ZONE
+import io.github.sorry4nothing.cevios.programs.shortDay
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
@@ -112,16 +115,63 @@ fun spokenChf(cents: Long): String {
 }
 
 private val ORDER_DAY = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.GERMAN)
-private val ORDER_DAY_SPOKEN = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMAN)
+private val ORDER_DAY_SPOKEN = DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy", Locale.GERMAN)
+private val ORDER_TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.GERMAN)
 
 /** «12.12.2026» in der Zone der Abteilung; leer, wenn die Zeit nicht lesbar ist. */
 fun orderDay(iso: String): String = formatDay(iso, ORDER_DAY)
 
-/** «12. Dezember 2026» zum Vorlesen. */
+/** «Samstag, 12. Dezember 2026» zum Vorlesen. */
 fun orderDaySpoken(iso: String): String = formatDay(iso, ORDER_DAY_SPOKEN)
 
-private fun formatDay(iso: String, format: DateTimeFormatter): String = try {
-    format.format(Instant.parse(iso).atZone(SWISS_ZONE))
-} catch (e: DateTimeParseException) {
-    ""
+/** «Sa 5.12.» (im laufenden Jahr) oder «Sa 5.12.2025» (sonst): der Tag einer Bestellung in der Zone der Abteilung; leer, wenn unlesbar. */
+fun orderShortDay(iso: String, today: LocalDate): String {
+    val date = zoned(iso)?.toLocalDate() ?: return ""
+    return shortDay(date) + if (date.year == today.year) "" else date.year.toString()
 }
+
+/** «Sa 5.12., 14:31»: Tag und Uhrzeit einer Bestellung (Titel der Karte); leer, wenn unlesbar. */
+fun orderTitle(iso: String, today: LocalDate): String {
+    val time = zoned(iso)?.let { ORDER_TIME.format(it) } ?: return ""
+    return orderShortDay(iso, today) + ", " + time
+}
+
+private fun zoned(iso: String): ZonedDateTime? = try {
+    Instant.parse(iso).atZone(SWISS_ZONE)
+} catch (e: DateTimeParseException) {
+    null
+}
+
+private fun formatDay(iso: String, format: DateTimeFormatter): String = zoned(iso)?.let { format.format(it) } ?: ""
+
+/** Name der Position mit Grösse: «Pullover, Grösse M». */
+fun ShopOrderLine.nameWithSize(sizeWord: String): String = if (variant != null) "$name, $sizeWord $variant" else name
+
+/** Hängt die nächste Seite an die bisherigen an; `weitere` und `naechste` gelten ab der neuen Seite. Doppelte Bestellungen fallen weg. */
+fun ShopOrderPage.plusPage(next: ShopOrderPage): ShopOrderPage {
+    val known = orders.mapTo(HashSet()) { it.id }
+    return ShopOrderPage(orders + next.orders.filter { it.id !in known }, next.more, next.next)
+}
+
+/** Ob unter der Liste «Weitere laden» steht: nur, wenn der Server `weitere` sagt und einen Anfang für die nächste Seite nennt. */
+fun ShopOrderPage.hasMore(): Boolean = more && next != null
+
+/**
+ * Der Versuch zu bestellen: Anfrage und Schlüssel gehören zusammen. Nach einem Netzfehler, bei dem offen ist, ob die Bestellung
+ * ankam, gilt derselbe Schlüssel nur für dieselbe Anfrage; ändert die Person den Warenkorb, gibt es einen neuen Schlüssel. Die App
+ * wiederholt nie von selbst.
+ */
+data class OrderAttempt(val request: ShopOrderRequest, val key: String, val at: Long) {
+    companion object {
+        /** Der Server behält einen Schlüssel 24 Stunden; die App hält ihn höchstens 12 Stunden (und nur im Arbeitsspeicher). */
+        const val KEEP_MS = 12 * 60 * 60 * 1000L
+
+        /** Den Schlüssel des offenen Versuchs weiterverwenden, wenn die Anfrage gleich und der Versuch nicht zu alt ist, sonst einen neuen. */
+        fun next(open: OrderAttempt?, request: ShopOrderRequest, now: Long, newKey: () -> String): OrderAttempt =
+            if (open != null && open.request == request && now - open.at < KEEP_MS) open else OrderAttempt(request, newKey(), now)
+    }
+}
+
+/** Eine Zeile der Bestätigung und der Rückfrage: «1 Cevi-Krawatte, 1 Pullover (134)», ohne Preise. */
+fun orderSummary(lines: List<ShopOrderLine>): String =
+    lines.joinToString(", ") { line -> if (line.variant != null) "${line.quantity} ${line.name} (${line.variant})" else "${line.quantity} ${line.name}" }

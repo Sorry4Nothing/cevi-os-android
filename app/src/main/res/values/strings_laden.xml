@@ -1,27 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Lädeli: Artikel, Warenkorb, Bestellen und Meine Bestellungen -->
+    <!-- Lädeli: Artikel, Warenkorb, Bestellen und Meine Bestellungen (Boards LA1, LA3, LA4, LA5) -->
     <string name="store_title">Lädeli</string>
     <string name="store_back">Zurück zum Lädeli</string>
     <string name="store_back_cart">Zurück zum Warenkorb</string>
     <string name="store_loading">Lädeli wird geladen</string>
     <string name="store_orders_action">Meine Bestellungen</string>
-    <string name="store_empty_title">Noch keine Artikel</string>
-    <string name="store_empty_text">Im Lädeli liegt im Moment nichts.</string>
+    <string name="store_empty_title">Im Lädeli liegt nichts</string>
+    <string name="store_empty_text">Sobald die Abteilung Artikel anbietet, stehen sie hier.</string>
     <string name="store_closed">Das Lädeli nimmt im Moment keine Bestellungen an.</string>
     <string name="store_item_gone">Im Moment nicht zu haben</string>
     <string name="store_sizes_gone">Nicht zu haben: %1$s</string>
     <string name="store_size">Grösse</string>
+    <string name="store_size_group">Grösse %1$s</string>
     <string name="store_size_missing">Wähle eine Grösse.</string>
     <string name="store_add">In den Warenkorb</string>
     <string name="store_add_label">In den Warenkorb, %1$s</string>
     <string name="store_in_cart">%1$d im Warenkorb</string>
-    <string name="store_cart_summary">%1$d Stück, %2$s</string>
-    <string name="store_cart_open">Warenkorb ansehen</string>
-    <plurals name="store_cart_mark">
-        <item quantity="one">Ein Stück im Warenkorb</item>
-        <item quantity="other">%d Stück im Warenkorb</item>
-    </plurals>
+    <string name="store_cart_open_summary">Warenkorb ansehen (%1$d Stück, %2$s)</string>
 
     <!-- Warenkorb -->
     <string name="store_cart_title">Warenkorb</string>
@@ -30,42 +26,49 @@
     <string name="store_cart_empty_text">Lege Artikel aus dem Lädeli hinein.</string>
     <string name="store_cart_empty_action">Zum Lädeli</string>
     <string name="store_line_size">Grösse %1$s</string>
+    <string name="store_line_unit">Einheitsgrösse</string>
     <string name="store_line_each">%1$s pro Stück</string>
     <string name="store_more_label">Ein Stück mehr, %1$s</string>
     <string name="store_less_label">Ein Stück weniger, %1$s</string>
-    <string name="store_remove">Entfernen</string>
     <string name="store_remove_label">Entfernen, %1$s</string>
     <string name="store_cart_too_many">Du kannst höchstens %1$d verschiedene Artikel bestellen.</string>
     <string name="store_cart_too_much">Von einem Artikel geht höchstens %1$d Stück.</string>
-    <string name="store_handover">Übergabe</string>
+    <string name="store_handover">Wie bekommst du die Bestellung?</string>
     <string name="store_handover_error">Wähle, wie du die Bestellung bekommst.</string>
-    <string name="store_total">Summe</string>
+    <string name="store_total">Total</string>
     <string name="store_payment">Bezahlung: %1$s</string>
     <string name="store_minimum">Die Mindestbestellung ist %1$s. Es fehlen noch %2$s.</string>
     <string name="store_closed_cart">Das Lädeli nimmt im Moment keine Bestellungen an. Dein Warenkorb bleibt, bis du die App schliesst.</string>
     <string name="store_terms">Bestellbedingungen</string>
-    <string name="store_order">Bestellen</string>
-    <string name="store_ordering">Bestellung wird gesendet</string>
+    <string name="store_order_bar">Bestellen, %1$s</string>
+    <string name="store_ordering">Wird bestellt …</string>
+    <string name="store_cart_note">Du bezahlst bei der Übergabe. Stornieren geht, solange die Bestellung offen ist.</string>
     <string name="store_check">Bitte prüfe die markierten Angaben.</string>
 
     <!-- Nach dem Bestellen -->
     <string name="store_sent_title">Bestellung gesendet</string>
-    <string name="store_sent_text">Deine Bestellung ist angekommen. Übergabe: %1$s. Die Summe ist %2$s.</string>
+    <string name="store_sent_banner">Die Leitung sieht deine Bestellung jetzt. Sieh unter «Meine Bestellungen» nach, ob sie bereit ist.</string>
+    <string name="store_sent_card_title">Bestellung vom %1$s</string>
+    <string name="store_sent_total">%1$s, bezahlen bei der Übergabe</string>
     <string name="store_sent_orders">Meine Bestellungen</string>
-    <string name="store_sent_back">Zum Lädeli</string>
+    <string name="store_sent_back">Zurück zum Lädeli</string>
 
-    <!-- Meldungen beim Bestellen -->
+    <!-- Meldungen beim Bestellen (Bereich 4, LA7: elf Meldungen und «wird noch verarbeitet») -->
     <string name="store_notice_closed">Das Lädeli nimmt im Moment keine Bestellungen an. Es wurde nichts bestellt.</string>
     <string name="store_notice_price">Ein Preis hat sich geändert. Es wurde nichts bestellt. Prüfe die neue Summe und bestelle nochmals.</string>
+    <string name="store_notice_price_total">Ein Preis hat sich geändert. Es wurde nichts bestellt. Die neue Summe ist %1$s. Prüfe sie und bestelle nochmals.</string>
     <string name="store_notice_minimum">Die Summe liegt unter der Mindestbestellung. Es wurde nichts bestellt.</string>
+    <string name="store_notice_minimum_amount">Die Summe liegt unter der Mindestbestellung von %1$s. Es wurde nichts bestellt.</string>
     <string name="store_notice_unavailable">Ein Artikel oder eine Grösse ist nicht mehr zu haben. Es wurde nichts bestellt. Was fehlt, ist aus dem Warenkorb genommen.</string>
+    <string name="store_notice_unavailable_names">Ein Artikel oder eine Grösse ist nicht mehr zu haben. Es wurde nichts bestellt. Aus dem Warenkorb genommen: %1$s.</string>
     <string name="store_notice_limit">Du hast schon die höchste Zahl offener Bestellungen. Warte, bis die Abteilung sie übergeben hat, oder storniere eine.</string>
     <string name="store_notice_lines">Das sind zu viele verschiedene Artikel. Nimm einige heraus.</string>
     <string name="store_notice_much">Von einem Artikel ist die Menge zu gross. Verringere sie.</string>
     <string name="store_notice_changed">Das Lädeli hat sich geändert. Es wurde nichts bestellt. Prüfe deinen Warenkorb und bestelle nochmals.</string>
     <string name="store_notice_fast">Du hast zu oft versucht zu bestellen. Warte einen Moment.</string>
-    <string name="store_notice_unsure">Es kam keine Antwort. Die Bestellung ist vielleicht trotzdem angekommen. Sieh in «Meine Bestellungen» nach, bevor du nochmals bestellst.</string>
-    <string name="store_notice_unsure_action">Meine Bestellungen ansehen</string>
+    <string name="store_notice_unsure">Keine Antwort. Es ist offen, ob deine Bestellung angekommen ist. Schau in «Meine Bestellungen» nach, bevor du nochmals bestellst.</string>
+    <string name="store_notice_unsure_action">Meine Bestellungen</string>
+    <string name="store_notice_in_progress">Die Bestellung wird noch verarbeitet. Warte einen Moment und sieh in «Meine Bestellungen» nach.</string>
     <string name="store_notice_failed">Das hat nicht geklappt. Dein Warenkorb ist noch da. Versuche es nochmals.</string>
 
     <!-- Meine Bestellungen -->
@@ -73,21 +76,24 @@
     <string name="store_orders_loading">Bestellungen werden geladen</string>
     <string name="store_orders_empty_title">Keine Bestellungen</string>
     <string name="store_orders_empty_text">Du hast noch nichts bestellt.</string>
+    <string name="store_orders_empty_action">Zum Lädeli</string>
+    <string name="store_orders_more">Weitere laden</string>
     <string name="store_status_open">Offen</string>
     <string name="store_status_ready">Bereit zur Übergabe</string>
     <string name="store_status_done">Übergeben</string>
     <string name="store_status_cancelled">Storniert</string>
-    <string name="store_order_date">Bestellt am %1$s</string>
     <string name="store_order_handover">Übergabe: %1$s</string>
-    <string name="store_order_line">%1$d × %2$s</string>
-    <string name="store_order_line_size">%1$d × %2$s, Grösse %3$s</string>
+    <string name="store_order_line">%1$d × %2$s, %3$s</string>
+    <string name="store_order_line_each">%1$d × %2$s, je %3$s</string>
     <string name="store_order_cancel">Stornieren</string>
     <string name="store_order_cancel_label">Stornieren, Bestellung vom %1$s</string>
     <string name="store_order_cancelling">Wird storniert</string>
     <string name="store_order_cancel_title">Bestellung stornieren?</string>
-    <string name="store_order_cancel_text">Die Bestellung vom %1$s über %2$s ist danach storniert. Das lässt sich nicht rückgängig machen.</string>
-    <string name="store_order_cancel_confirm">Bestellung stornieren</string>
+    <string name="store_order_cancel_text">Bestellung vom %1$s: %2$s, %3$s. Danach ist sie storniert. Das lässt sich nicht rückgängig machen.</string>
+    <string name="store_order_cancel_confirm">Stornieren</string>
+    <string name="store_order_cancel_keep">Behalten</string>
     <string name="store_list_cancelled">Die Bestellung ist storniert.</string>
     <string name="store_list_failed">Das hat nicht geklappt. Versuche es nochmals.</string>
     <string name="store_list_not_possible">Das geht nicht mehr: Die Abteilung hat die Bestellung schon bereitgestellt. Die Liste ist aktuell.</string>
+    <string name="store_list_more_failed">Weitere Bestellungen liessen sich nicht laden. Versuche es nochmals.</string>
 </resources>

@@ -42,8 +42,12 @@ import io.github.sorry4nothing.cevios.ui.theme.Radius
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
 
-/** Zustand einer eigenen Nachricht unter dem Text: gesendet, wartet (noch nicht beim Server) oder nicht gesendet (mit «Nochmals senden»). */
+/**
+ * Zustand einer eigenen Nachricht unter dem Text: wird gesendet, gesendet, wartet (noch nicht beim Server) oder nicht gesendet (mit
+ * «Nochmals senden»).
+ */
 enum class BubbleState(@StringRes val text: Int) {
+    SENDING(R.string.message_sending),
     SENT(R.string.change_sent),
     WAITING(R.string.change_waiting),
     NOT_SENT(R.string.bubble_not_sent),
@@ -63,7 +67,17 @@ fun bubbleMaxWidthFraction(fontScale: Float): Float = Metric(0.82f, 0.94f).at(fo
  * Screenreader-Aktionen daneben.
  */
 fun bubbleSpokenText(author: String?, text: String, time: String, state: String?): String =
-    listOfNotNull(author?.takeIf { it.isNotBlank() }?.let { "$it:" }, text, listOfNotNull(time, state).joinToString(", ")).joinToString(" ")
+    listOfNotNull(author?.takeIf { it.isNotBlank() }?.let { "$it:" }, text, bubbleMeta(time, state).takeIf { it.isNotEmpty() }).joinToString(" ")
+
+/**
+ * Die Zeile unter dem Text: «13:10, gesendet». Der Zustand steht klein nach der Zeit; steht keine Zeit da (die Nachricht ist noch
+ * nicht beim Server), steht er allein und gross geschrieben: «Nicht gesendet».
+ */
+fun bubbleMeta(time: String, state: String?): String = when {
+    state.isNullOrBlank() -> time
+    time.isBlank() -> state
+    else -> "$time, ${state.replaceFirstChar { it.lowercase() }}"
+}
 
 /**
  * Eine Nachricht als Blase. Fremde stehen links (`surfaceContainerLow` mit Rand, Name darüber in `accent`), eigene rechts (`secondary`).
@@ -126,7 +140,7 @@ fun ChatBubble(
                 if (!own && author != null) Text(author, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.cevi.accent)
                 Text(text, style = MaterialTheme.typography.bodyLarge, color = content)
                 subline?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = content) }
-                Text(listOfNotNull(time, stateText).joinToString(", "), style = MaterialTheme.typography.bodySmall, color = muted)
+                bubbleMeta(time, stateText).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted) }
             }
             if (state == BubbleState.NOT_SENT && onRetry != null) {
                 Text(

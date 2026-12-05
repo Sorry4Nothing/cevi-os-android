@@ -175,7 +175,7 @@ import io.github.sorry4nothing.cevios.chat.ChatListScreen
 import io.github.sorry4nothing.cevios.chat.ChatConversationScreen
 import io.github.sorry4nothing.cevios.chat.ChatViewModel
 import io.github.sorry4nothing.cevios.chat.Profile
-import io.github.sorry4nothing.cevios.chat.chatTitle
+import io.github.sorry4nothing.cevios.chat.Outbox
 import io.github.sorry4nothing.cevios.contacts.PhoneRules
 import io.github.sorry4nothing.cevios.images.LocalProfileImages
 import io.github.sorry4nothing.cevios.images.ProfileImageApi
@@ -214,6 +214,7 @@ import io.github.sorry4nothing.cevios.termine.RoomRequestScreen
 import io.github.sorry4nothing.cevios.termine.RoomsViewModel
 import io.github.sorry4nothing.cevios.laden.CartScreen
 import io.github.sorry4nothing.cevios.laden.OrdersScreen
+import io.github.sorry4nothing.cevios.laden.SentScreen
 import io.github.sorry4nothing.cevios.laden.ShopApi
 import io.github.sorry4nothing.cevios.laden.ShopScreen
 import io.github.sorry4nothing.cevios.laden.ShopViewModel
@@ -231,7 +232,6 @@ import io.github.sorry4nothing.cevios.programs.ProgramsViewModel
 import io.github.sorry4nothing.cevios.ui.MainScaffold
 import io.github.sorry4nothing.cevios.ui.Destination
 import io.github.sorry4nothing.cevios.ui.DockMark
-import io.github.sorry4nothing.cevios.chat.unreadBadgeText
 import io.github.sorry4nothing.cevios.ui.LocalDockMarks
 import androidx.compose.ui.res.pluralStringResource
 import io.github.sorry4nothing.cevios.termine.EventsScreen
@@ -457,6 +457,9 @@ private sealed interface Screen {
     data object Requests : Screen { override val depth = 1 }
     data object RoomRequest : Screen { override val depth = 2 }
     data object ShopCart : Screen { override val depth = 2 }
+
+    /** LA4: Die Bestellung ist gesendet; hier steht das Dock (Board), im Warenkorb davor nicht. */
+    data object ShopSent : Screen { override val depth = 2 }
     data object ShopOrders : Screen { override val depth = 2 }
     data object RoomDecisions : Screen { override val depth = 1 }
     data object Profile : Screen { override val depth = 1 }
@@ -728,6 +731,8 @@ private fun MainContent(
         if (destination == Destination.SHOP) { if (shop.view.value == null) shop.reload() else shop.refresh() }
     }
     LaunchedEffect(shopOrdersOpen) { if (shopOrdersOpen) shop.reloadOrders() }
+    // Eine Bestätigung («Bestellung gesendet») steht nur, solange der Warenkorb offen ist: Über das Dock verlassen, ist sie weg.
+    LaunchedEffect(shopCartOpen) { if (!shopCartOpen) shop.leaveCart() }
     LaunchedEffect(roomDecideOpen) { if (roomDecideOpen) roomDecisions.reload() }
     // Im Profil: der Kalenderlink, ob die Person Termine vorschlagen darf, und die eigenen Anfragen (für den Zähler und «Meine Anfragen»).
     LaunchedEffect(profileOpen) {
@@ -835,6 +840,7 @@ private fun MainContent(
     Surface(Modifier.fillMaxSize()) {
         val programId = openedProgram
         val chatId = openedChat
+        val shopSent = shop.send.collectAsState().value.sent
         val detail by programs.detail.collectAsState()
         val programProfile = (programs.profile.collectAsState().value as? ApiResult.Ok)?.value
         val assignedProgram = (detail as? ApiResult.Ok)?.value?.takeIf { it.id == programId }
@@ -961,6 +967,7 @@ private fun MainContent(
             profileOpen -> Screen.Profile
             !campArea && openedEvent != null -> Screen.Event(openedEvent!!)
             !campArea && shopOrdersOpen -> Screen.ShopOrders
+            !campArea && shopCartOpen && shopSent != null -> Screen.ShopSent
             !campArea && shopCartOpen -> Screen.ShopCart
             !campArea && programId != null && viewingRegistrations -> Screen.Registrations(programId)
             !campArea && programId != null -> Screen.Program(programId)
@@ -989,13 +996,11 @@ private fun MainContent(
         // Der Punkt am Reiter «Anlässe»: Er liest die Liste der Programme mit, es gibt keine eigene Anfrage.
         val eventsOpen = openEventCount(programs.list.collectAsState().value)
         val eventsMark = if (eventsOpen > 0) DockMark(null, pluralStringResource(R.plurals.events_open_mark, eventsOpen, eventsOpen)) else null
-        // Die Zahl am Reiter «Lädeli»: Stück im Warenkorb, nur wenn etwas drin ist.
-        val cartCount = shop.cart.collectAsState().value.count
-        val cartMark = unreadBadgeText(cartCount)?.let { DockMark(it, pluralStringResource(R.plurals.store_cart_mark, cartCount, cartCount)) }
-        // Der Punkt an «Mehr»: Es gibt Neues im Lager (ungelesene Benachrichtigungen).
+        // Der Punkt an «Mehr»: Es gibt Neues im Lager (ungelesene Benachrichtigungen). Am Reiter «Lädeli» steht keine Marke: Die Zahl im
+        // Warenkorb steht als Wort im Knopf (Board LA1), die rote Zahl bedeutet nur «ungelesen».
         val moreNews = if (campArea && campId != null && (campUnread[campId] ?: 0) > 0) DockMark(null, stringResource(R.string.dock_more_news)) else null
-        val dockMarks = remember(eventsMark, cartMark, moreNews) {
-            listOfNotNull(eventsMark?.let { Destination.EVENTS to it }, cartMark?.let { Destination.SHOP to it }, moreNews?.let { Destination.MORE to it }).toMap()
+        val dockMarks = remember(eventsMark, moreNews) {
+            listOfNotNull(eventsMark?.let { Destination.EVENTS to it }, moreNews?.let { Destination.MORE to it }).toMap()
         }
         // Das Dock: «Lädeli» fehlt ohne Artikel (`GET /laden`), «Einteilung» ohne Recht darauf. Unbekannt (lädt, Fehler) heisst: der Reiter steht.
         val shopView = (shop.view.collectAsState().value as? ApiResult.Ok)?.value
@@ -1061,12 +1066,13 @@ private fun MainContent(
         val chatList: @Composable (HeaderButton?) -> Unit = { back ->
             ChatListScreen(
                 chat.list.collectAsState().value,
-                (chat.profile.collectAsState().value as? ApiResult.Ok)?.value,
+                // Das Profil der Anmeldung gilt, bis das des Chats da ist: Die Abschnitte stehen von Anfang an richtig.
+                (chat.profile.collectAsState().value as? ApiResult.Ok)?.value ?: account,
+                chat.listStale.collectAsState().value,
                 chat.action.collectAsState().value,
                 onOpen = { openedChat = it },
                 onDirectChat = { ageGroupId -> chat.openDirectChat(ageGroupId, null) { openedChat = it } },
-                phoneVisible = PhoneRules.mayEdit((chat.profile.collectAsState().value as? ApiResult.Ok)?.value),
-                onPhone = { phoneOpen = true },
+                onDismissAction = chat::dismissAction,
                 onRetry = { chat.loadList() },
                 back = back,
             )
@@ -1150,16 +1156,30 @@ private fun MainContent(
                         onRetry = shop::reload,
                     )
                 }
+                Screen.ShopSent -> {
+                    val leave = { shopCartOpen = false; shop.leaveCart(); shop.dismissCartNotice() }
+                    BackHandler(onBack = leave)
+                    shopSent?.let { order ->
+                        SentScreen(
+                            order = order,
+                            settings = (shop.view.collectAsState().value as? ApiResult.Ok)?.value?.settings,
+                            onOrders = { shopCartOpen = false; shop.leaveCart(); shopOrdersOpen = true },
+                            onBack = leave,
+                        )
+                    }
+                }
                 Screen.ShopOrders -> {
                     val leave = { shopOrdersOpen = false; shop.dismissListNotice() }
                     BackHandler(onBack = leave)
                     OrdersScreen(
                         orders = shop.orders.collectAsState().value,
+                        stale = shop.ordersStale.collectAsState().value,
                         list = shop.list.collectAsState().value,
                         onCancel = { shop.cancel(it.id) },
+                        onMore = shop::loadMoreOrders,
                         onDismiss = shop::dismissListNotice,
                         onBack = leave,
-                        onRetry = shop::reloadOrders,
+                        onRetry = shop::retryOrders,
                     )
                 }
                 Screen.RoomDecisions -> {
@@ -1249,19 +1269,27 @@ private fun MainContent(
                     val profile by chat.profile.collectAsState()
                     val chatEntry = (list as? ApiResult.Ok)?.value?.chats?.firstOrNull { it.id == chatId }
                     ChatConversationScreen(
-                        title = chatTitle(chatEntry),
                         chat = chatEntry,
-                        profile = (profile as? ApiResult.Ok)?.value,
+                        profile = (profile as? ApiResult.Ok)?.value ?: account,
                         state = chat.conversation.collectAsState().value,
-                            loadingOlder = chat.loadingOlder.collectAsState().value,
+                        stale = chat.conversationStale.collectAsState().value,
+                        outbox = chat.outbox.collectAsState().value[chatId] ?: Outbox(),
+                        loadingOlder = chat.loadingOlder.collectAsState().value,
+                        olderError = chat.olderError.collectAsState().value,
                         send = chat.send.collectAsState().value,
                         action = chat.action.collectAsState().value,
                         draft = remember(chatId) { chat.draft(chatId) },
                         onDraft = { chat.setDraft(chatId, it) },
                         onSend = chat::send,
+                        onRetryMessage = chat::retry,
+                        onDiscard = chat::discard,
                         onOlder = chat::loadOlder,
+                        onDismissOlder = chat::dismissOlderError,
                         onDirectChat = { ageGroupId, parentId -> chat.openDirectChat(ageGroupId, parentId) { openedChat = it } },
-                            onBack = { openedChat = null },
+                        onReloadHistory = chat::reloadHistory,
+                        onDismissSend = chat::dismissSendNotice,
+                        onDismissAction = chat::dismissAction,
+                        onBack = { openedChat = null },
                         onRetry = { chat.openChat(chatId) },
                     )
                 }
@@ -1537,6 +1565,7 @@ private fun MainContent(
                                     // Das Lädeli darf jede angemeldete Person lesen und bestellen (Vertrag `holeLaden`, `bestelleImLaden`).
                                     Destination.SHOP -> ShopScreen(
                                         view = shop.view.collectAsState().value,
+                                        stale = shop.viewStale.collectAsState().value,
                                         cart = shop.cart.collectAsState().value,
                                         picked = shop.picked.collectAsState().value,
                                         sizeMissing = shop.sizeMissing.collectAsState().value,
@@ -1587,6 +1616,12 @@ private fun MainContent(
                         onLeave = { auth.clearPasswordSaved(); auth.clearImageError(); calendarLink.forget() },
                         termine = {
                             GroupsSection(account)
+                            // Die Telefonnummer gehört ins Profil (F-07), nicht mehr in die Chatliste; nur für die Stufenleitung. Bis zum Umbau des Profils (PR6) als Zeile hier.
+                            if (PhoneRules.mayEdit((chat.profile.collectAsState().value as? ApiResult.Ok)?.value ?: account)) {
+                                ListGroup {
+                                    ListRow(R.drawable.ic_phone, stringResource(R.string.phone_button), onClick = { phoneOpen = true }, chevron = true)
+                                }
+                            }
                             CalendarLinkSection(
                                 status = calendarLink.status.collectAsState().value,
                                 hasFresh = calendarLink.fresh.collectAsState().value != null,

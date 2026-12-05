@@ -11,6 +11,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 
 /**
@@ -29,11 +31,16 @@ fun ActionBar(
     enabled: Boolean = true,
     loading: Boolean = false,
     loadingText: String? = null,
+    /** Was der Screenreader statt des Wortes liest (ein Betrag in Franken statt «CHF»). */
+    spoken: String? = null,
 ) {
     Column(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.padding(start = Spacing.s5, end = Spacing.s5, top = Spacing.s3, bottom = Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-            PrimaryButton(label, onClick, Modifier.fillMaxWidth(), icon = icon, enabled = enabled, loading = loading, loadingText = loadingText)
+            PrimaryButton(
+                label, onClick, Modifier.fillMaxWidth().then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier),
+                icon = icon, enabled = enabled, loading = loading, loadingText = loadingText,
+            )
             note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }

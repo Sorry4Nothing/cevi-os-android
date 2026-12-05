@@ -24,6 +24,10 @@ fun displayName(name: String, ceviName: String?): String = ceviName?.trim()?.tak
 @Serializable
 data class ChatAgeGroup(val id: String, val name: String, @SerialName("kuerzel") val abbreviation: String)
 
+/** Ein Kind des Elternteils in der Stufe des Einzelchats. */
+@Serializable
+data class ChatChild(@SerialName("vorname") val firstName: String = "")
+
 /** Ein Chat der Person: `type` ist «stufe» (Gruppenchat) oder «direkt» (Einzelchat Eltern und Stufenleitung). */
 @Serializable
 data class Chat(
@@ -36,6 +40,11 @@ data class Chat(
     @SerialName("ungelesen") val unread: Int = 0,
     /** Neueste für die Person sichtbare Nachricht, vom Server auf 120 Zeichen gekürzt; `null`, solange es keine gibt. */
     @SerialName("letzteNachricht") val lastMessage: LastMessage? = null,
+    /**
+     * Die Vornamen der Kinder des Elternteils in der Stufe, nur für die Stufenleitung (F-50, Backend-Bedarf BE-20). «Route fehlt»: Der
+     * Vertrag kennt das Feld noch nicht; ohne es steht im Einzelchat «Elternteil» ohne Kind.
+     */
+    @SerialName("kinder") val children: List<ChatChild> = emptyList(),
 ) {
     val isGroup get() = type == "stufe"
 }

@@ -96,8 +96,8 @@ fun UndoBanner(text: String, onUndo: () -> Unit, onClose: () -> Unit, modifier: 
  * bietet das Prüfen an. Die App sendet nie still nochmals.
  */
 @Composable
-fun MaybeSentBanner(text: String, onCheck: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) =
-    ActionBanner(NoticeKind.WARNING, text, stringResource(R.string.maybe_sent_check), onCheck, onClose, modifier)
+fun MaybeSentBanner(text: String, onCheck: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, actionLabel: String? = null) =
+    ActionBanner(NoticeKind.WARNING, text, actionLabel ?: stringResource(R.string.maybe_sent_check), onCheck, onClose, modifier)
 
 @Composable
 private fun BannerRow(

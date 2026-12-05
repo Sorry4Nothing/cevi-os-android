@@ -18,6 +18,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.longOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -118,8 +119,12 @@ class ApiClient(
         return result
     }
 
-    suspend inline fun <reified B, reified T> post(path: String, body: B): ApiResult<T> =
-        send(request(path).post(jsonBody(json.encodeToString(body))).build()) { json.decodeFromString<T>(it) }
+    /**
+     * POST mit JSON-Body. Mit `idempotencyKey` sendet die App den Kopf `Idempotency-Key`: Eine Wiederholung mit demselben Schlüssel und
+     * demselben Körper legt nichts doppelt an (der Server gibt die erste Antwort zurück). Der Aufrufer wiederholt nie von selbst.
+     */
+    suspend inline fun <reified B, reified T> post(path: String, body: B, idempotencyKey: String? = null): ApiResult<T> =
+        send(request(path).apply { idempotencyKey?.let { header(IDEMPOTENCY_HEADER, it) } }.post(jsonBody(json.encodeToString(body))).build()) { json.decodeFromString<T>(it) }
 
     /** PUT mit JSON-Body; die Antwort hat keinen Inhalt (204). */
     suspend inline fun <reified B> put(path: String, body: B): ApiResult<Unit> =
@@ -300,7 +305,9 @@ class ApiClient(
         val code = if (response.code == 403 && read !in SECOND_FACTOR_CODES) null else read
         val retryAfter = if (response.code == 429) response.header(RETRY_AFTER)?.toIntOrNull()?.coerceIn(1, MAX_RETRY_AFTER) else null
         val conflict = if (code == VERSION_CONFLICT_CODE && body?.current != null) VersionConflict(body.current, body.differing) else null
-        return ApiResult.Failure(ApiError.from(response.code, code), code, retryAfter, conflict).also { it.status = response.code }
+        val details = body?.takeIf { it.totalCents != null || it.minimumCents != null || it.itemIds.isNotEmpty() || it.positions.isNotEmpty() }
+            ?.let { ErrorDetails(it.totalCents, it.minimumCents, it.itemIds, it.positions) }
+        return ApiResult.Failure(ApiError.from(response.code, code), code, retryAfter, conflict, details).also { it.status = response.code }
     }
 
     private fun <T> evaluate(response: Response, accept: (Response) -> Boolean, decode: (Response) -> T): ApiResult<T> {
@@ -330,9 +337,30 @@ class ApiClient(
         val code: String? = null,
         @kotlinx.serialization.SerialName("aktuell") val current: kotlinx.serialization.json.JsonObject? = null,
         @kotlinx.serialization.SerialName("abweichend") val differing: List<String> = emptyList(),
-    )
+        // Lädeli: `summeRappen` bei `PREIS_GEAENDERT`, `mindestRappen` bei `MINDESTBESTELLUNG`, `artikelIds` bei `ARTIKEL_NICHT_VERFUEGBAR`,
+        // `positionen` bei 422. Als rohes JSON gelesen: Ein anderer Aufbau bei einer anderen Route darf den `code` nie verlieren.
+        @kotlinx.serialization.SerialName("summeRappen") val totalRaw: kotlinx.serialization.json.JsonElement? = null,
+        @kotlinx.serialization.SerialName("mindestRappen") val minimumRaw: kotlinx.serialization.json.JsonElement? = null,
+        @kotlinx.serialization.SerialName("artikelIds") val itemIdsRaw: kotlinx.serialization.json.JsonElement? = null,
+        @kotlinx.serialization.SerialName("positionen") val positionsRaw: kotlinx.serialization.json.JsonElement? = null,
+    ) {
+        val totalCents: Long? get() = (totalRaw as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull
+        val minimumCents: Long? get() = (minimumRaw as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull
+        val itemIds: List<String> get() = (itemIdsRaw as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
+        val positions: List<ErrorPosition>
+            get() = (positionsRaw as? kotlinx.serialization.json.JsonArray)?.mapNotNull { element ->
+                (element as? kotlinx.serialization.json.JsonObject)?.let { obj ->
+                    ErrorPosition(
+                        (obj["artikelId"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content,
+                        (obj["variante"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content,
+                    )
+                }
+            }.orEmpty()
+    }
 
     companion object {
+        /** Kopf für sichere Wiederholungen (UUID, 24 Stunden gültig); public, weil `post` inline ist. */
+        const val IDEMPOTENCY_HEADER = "Idempotency-Key"
         private const val SIGN_IN_PATH = "/api/auth/sign-in"
         private const val PROOF_PATH = "/api/v1/app/nachweis"
         /** Antworten, deren Fehlercode die App liest: 400, 403 (zweiter Faktor), 409, 410 (Feed), 422 (Lädeli: Grösse nicht mehr zu haben) und 503 (Wartung). */

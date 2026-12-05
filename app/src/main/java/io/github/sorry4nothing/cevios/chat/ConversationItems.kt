@@ -13,7 +13,14 @@ sealed interface ConversationItem {
     data class Message(val message: ChatMessage) : ConversationItem
 
     data class DayDivider(val date: LocalDate) : ConversationItem
+
+    /** Eine eigene Nachricht, die noch nicht beim Server ist («Wird gesendet …» oder «Nicht gesendet»). */
+    data class Pending(val message: PendingMessage) : ConversationItem
 }
+
+/** Der Verlauf von unten nach oben (neueste zuerst): zuerst die Nachrichten, die noch nicht beim Server sind, dann die gesendeten mit Tagestrennern. */
+fun conversationItems(messages: List<ChatMessage>, outbox: Outbox): List<ConversationItem> =
+    outbox.messages.asReversed().map { ConversationItem.Pending(it) } + withDayDividers(messages)
 
 /** Wie ein Tagestrenner heisst: «Heute», «Gestern» oder das Datum. Der Text kommt aus den Ressourcen. */
 sealed interface DayLabel {

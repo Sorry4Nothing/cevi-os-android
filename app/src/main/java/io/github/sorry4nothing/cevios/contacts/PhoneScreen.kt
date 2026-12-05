@@ -52,7 +52,7 @@ fun PhoneScreen(
     val trimmed = input.trim()
     val invalid = trimmed.isNotEmpty() && !PhoneRules.valid(trimmed)
     val changed = trimmed != phone.orEmpty().trim()
-    val back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_chat), onBack)
+    val back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_profile), onBack)
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
         Header(
             title = stringResource(R.string.phone_title),

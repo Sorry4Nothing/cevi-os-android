@@ -63,6 +63,12 @@ val LocalModeSwitch = compositionLocalOf<ModeSwitch?> { null }
 class HeaderButton(@DrawableRes val icon: Int, val description: String, val onClick: () -> Unit)
 
 /**
+ * Eine Aktion im Kopf mit Wort («Meine Bestellungen»): Was wichtig ist und Platz hat, bekommt ein Wort statt eines Symbols. Bei grosser
+ * Schrift steht sie unter dem Titel, damit nichts abgeschnitten wird.
+ */
+class HeaderWord(val text: String, val onClick: () -> Unit)
+
+/**
  * Der Profil-Knopf: Avatar rechts im Kopf jedes Bildschirms, in beiden Bereichen gleich. Er öffnet das Profil, ohne den Bereich zu
  * wechseln. `news` ist der Punkt für Neues bei «Meine Anfragen» oder «Raumanfragen entscheiden».
  */
@@ -103,19 +109,23 @@ fun Header(
     titleStyle: TextStyle = MaterialTheme.typography.headlineLarge,
     focusOnTitle: Boolean = false,
     profile: ProfileEntry? = LocalProfileEntry.current,
+    /** Eine Aktion mit Wort links neben dem Profil-Knopf; bei grosser Schrift unter dem Titel. */
+    wordAction: HeaderWord? = null,
 ) {
+    val stacked = rememberStacked()
     Column(
         modifier.fillMaxWidth().padding(start = Spacing.s3, top = Spacing.s2, end = Spacing.s3, bottom = Spacing.s4),
         verticalArrangement = Arrangement.spacedBy(Spacing.s2),
     ) {
         // Ohne Knopf fällt die Zeile weg: Auf den Startscreens steht der Titel direkt oben.
-        if (back != null || action != null || extraAction != null || mode != null || profile != null) {
+        if (back != null || action != null || extraAction != null || mode != null || profile != null || (wordAction != null && !stacked)) {
             Row(Modifier.fillMaxWidth().heightIn(min = Metrics.roundButton.dp()), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
                 back?.let { RoundButton(it) }
                 mode?.let { ModePill(it, Modifier.weight(1f, fill = false)) }
                 Spacer(Modifier.weight(1f))
                 extraAction?.let { RoundButton(it) }
                 action?.let { RoundButton(it) }
+                if (!stacked) wordAction?.let { TextActionButton(it.text, it.onClick) }
                 profile?.let { ProfileButton(it) }
             }
         }
@@ -138,6 +148,7 @@ fun Header(
                     }
                 }
             }
+            if (stacked) wordAction?.let { Box(Modifier.padding(horizontal = Spacing.s1)) { TextActionButton(it.text, it.onClick) } }
             if (groups.isNotEmpty()) {
                 FlowRow(
                     Modifier.padding(horizontal = Spacing.s2),

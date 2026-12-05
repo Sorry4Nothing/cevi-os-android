@@ -48,7 +48,10 @@ import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.CeviCard
 import io.github.sorry4nothing.cevios.ui.ChipKind
+import io.github.sorry4nothing.cevios.ui.ScheduleSlot
+import io.github.sorry4nothing.cevios.ui.monthHeading
 import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.NoticeKind
@@ -127,12 +130,26 @@ fun TimelineScreen(frame: LiveFrame, archive: ArchiveViewModel, onOpenTask: (Str
     }
 }
 
+/**
+ * Die Liste nach Monat (Board T31): Die Monatsüberschrift nennt das Jahr nur, wenn es nicht das laufende ist («Dezember», «März 2027»),
+ * darunter steht je Eintrag das Datum links und die Karte mit Titel und Art rechts (bei grosser Schrift darüber).
+ */
 @Composable
 private fun TimelineList(entries: List<TimelineEntry>, onOpenTask: (String) -> Unit) {
+    val today = remember { todayInCamp() }
     TimelineRules.byMonth(entries).forEach { (month, rows) ->
-        LiveSection(monthTitle(month)) { rows.forEach { TimelineRow(it, onOpenTask) } }
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s3)) {
+            Text(
+                monthHeading(month.atDay(1), today), style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = Spacing.s1).semantics { heading() },
+            )
+            rows.forEach { entry -> ScheduleSlot(shortDate(entry.date)) { TimelineRow(entry, onOpenTask) } }
+        }
     }
 }
+
+/** «Di 15.12.»: Wochentag kurz, Tag und Monat. */
+private fun shortDate(date: LocalDate): String = weekdayName(date).take(2) + " " + date.dayOfMonth + "." + date.monthValue + "."
 
 /** Die Texte einer Zeile: Titel, zweite Zeile und Art. Aus ihnen entsteht auch der ganze Satz für den Screenreader. */
 private class RowTexts(val title: String, val detail: String, val kind: String)
@@ -166,24 +183,16 @@ private fun rowTexts(entry: TimelineEntry): RowTexts = when (entry.kind) {
 private fun TimelineRow(entry: TimelineEntry, onOpenTask: (String) -> Unit) {
     val texts = rowTexts(entry)
     val spoken = stringResource(R.string.timeline_row_spoken, texts.kind, texts.title, texts.detail)
-    val shape = MaterialTheme.shapes.small
     val open = entry.id?.takeIf { entry.kind == TimelineKind.DUE }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget)
-            .focusRing(shape)
-            .clip(shape)
-            .then(if (open != null) Modifier.clickable(onClickLabel = stringResource(R.string.search_open_named, texts.title), role = Role.Button) { onOpenTask(open) } else Modifier)
-            .semantics(mergeDescendants = true) { contentDescription = spoken }
-            .padding(vertical = Spacing.s1),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s3),
-        verticalAlignment = Alignment.CenterVertically,
+    // Eine Karte (Board T31): Titel, was dazugehört (Ort, Ressort), darunter die Art als Etikett. Nur eine Frist lässt sich öffnen;
+    // Meilensteine sind nur zum Lesen (F-37).
+    CeviCard(
+        description = spoken,
+        onClick = open?.let { id -> { onOpenTask(id) } },
+        onClickLabel = stringResource(R.string.search_open_named, texts.title),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(texts.title, style = MaterialTheme.typography.bodyLarge)
-            Text(texts.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Text(texts.title, style = MaterialTheme.typography.titleMedium)
+        entry.detail?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         StatusChip(ChipKind.AGE_GROUP, texts.kind)
     }
 }

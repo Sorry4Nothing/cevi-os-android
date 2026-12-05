@@ -43,7 +43,7 @@ class Downloads(private val root: File, private val now: () -> Long = System::cu
      * gibt es nicht halb: Es bleibt nichts liegen. Fehler beim Lesen von `source` kommen unverändert als [IOException].
      */
     @Throws(IOException::class)
-    fun save(campId: String, name: String, source: InputStream, maxBytes: Long): DownloadedFile {
+    fun save(campId: String, name: String, source: InputStream, maxBytes: Long, onProgress: (Long) -> Unit = {}): DownloadedFile {
         val camp = campFolder(campId) ?: throw StorageException(IOException("Lager unbekannt"))
         val folder = File(camp, UUID.randomUUID().toString())
         val target = File(folder, safeName(name))
@@ -58,6 +58,7 @@ class Downloads(private val root: File, private val now: () -> Long = System::cu
                     if (read < 0) break
                     total += read
                     if (total > maxBytes) throw TooBigException()
+                    onProgress(total)
                     try {
                         out.write(buffer, 0, read)
                     } catch (e: IOException) {

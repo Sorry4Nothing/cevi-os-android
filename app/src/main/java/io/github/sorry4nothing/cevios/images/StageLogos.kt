@@ -16,6 +16,9 @@ import kotlinx.coroutines.launch
 fun stageLogoPaths(list: AgeGroupList): Map<String, String> =
     list.ageGroups.mapNotNull { group -> group.logoUrl?.let { group.id to it } }.toMap()
 
+/** Stufen-ID zu Name («Wölfe»), für Zeilen, in denen eine Person ihre Stufe zeigt (Wer kommt?). */
+fun stageNames(list: AgeGroupList): Map<String, String> = list.ageGroups.associate { it.id to it.name }
+
 /**
  * Die Logo-Pfade der Stufen, einmal pro Sitzung geladen. Schlägt das Laden fehl, bleibt die Karte leer und alle Stufen zeigen das
  * Cevi-Logo. shortcut: kein erneuter Versuch in der Sitzung, nachrüsten, wenn das im Feld stört.
@@ -24,12 +27,21 @@ class StageLogos(api: ProgramsApi) : ViewModel() {
     private val _paths = MutableStateFlow<Map<String, String>>(emptyMap())
     val paths: StateFlow<Map<String, String>> = _paths.asStateFlow()
 
+    private val _names = MutableStateFlow<Map<String, String>>(emptyMap())
+    val names: StateFlow<Map<String, String>> = _names.asStateFlow()
+
     init {
         viewModelScope.launch(Background()) {
-            (api.ageGroups() as? ApiResult.Ok)?.let { _paths.value = stageLogoPaths(it.value) }
+            (api.ageGroups() as? ApiResult.Ok)?.let {
+                _paths.value = stageLogoPaths(it.value)
+                _names.value = stageNames(it.value)
+            }
         }
     }
 }
 
 /** Die Logo-Pfade der Stufen der angemeldeten Person; leer ausserhalb einer Sitzung. */
 val LocalStageLogos = compositionLocalOf<Map<String, String>> { emptyMap() }
+
+/** Die Namen der Stufen der angemeldeten Person; leer ausserhalb einer Sitzung. */
+val LocalStageNames = compositionLocalOf<Map<String, String>> { emptyMap() }

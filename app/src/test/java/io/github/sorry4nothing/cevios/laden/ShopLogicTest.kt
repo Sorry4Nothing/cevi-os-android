@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 class ShopLogicTest {
@@ -143,7 +144,66 @@ class ShopLogicTest {
         assertEquals("12.12.2026", orderDay("2026-12-12T10:00:00Z"))
         // 23:30 UTC ist in Zürich schon der nächste Tag.
         assertEquals("13.12.2026", orderDay("2026-12-12T23:30:00Z"))
-        assertEquals("13. Dezember 2026", orderDaySpoken("2026-12-12T23:30:00Z"))
+        assertEquals("Sonntag, 13. Dezember 2026", orderDaySpoken("2026-12-12T23:30:00Z"))
         assertEquals("", orderDay("kaputt"))
+    }
+
+    @Test
+    fun theTitleOfAnOrderIsWeekdayDateAndTime() {
+        val today = LocalDate.of(2026, 12, 5)
+        assertEquals("Sa 5.12., 14:31", orderTitle("2026-12-05T13:31:00Z", today))
+        // Ein anderes Jahr nennt das Jahr; ein Datum, das keines ist, gibt nichts.
+        assertEquals("Fr 3.10.2025", orderShortDay("2025-10-03T08:00:00Z", today))
+        assertEquals("Fr 3.10.2025, 10:00", orderTitle("2025-10-03T08:00:00Z", today))
+        assertEquals("", orderTitle("kaputt", today))
+        assertEquals("", orderShortDay("kaputt", today))
+    }
+
+    @Test
+    fun theLinesOfAnOrderAreSummedUpWithSizesAndNamed() {
+        val lines = listOf(ShopOrderLine("a", "Cevi-Krawatte", null, 1, 1250), ShopOrderLine("b", "Pullover", "134", 2, 3900))
+        assertEquals("1 Cevi-Krawatte, 2 Pullover (134)", orderSummary(lines))
+        assertEquals("Pullover, Grösse 134", lines[1].nameWithSize("Grösse"))
+        assertEquals("Cevi-Krawatte", lines[0].nameWithSize("Grösse"))
+        assertEquals("", orderSummary(emptyList()))
+    }
+
+    @Test
+    fun morePagesOfOrdersAreAppendedWithoutDoubles() {
+        fun order(id: String) = ShopOrder(id, "offen", "Abholung", 100, "2026-12-12T10:00:00Z")
+        val first = ShopOrderPage(listOf(order("1"), order("2")), more = true, next = "2")
+        val second = ShopOrderPage(listOf(order("2"), order("3")), more = false, next = null)
+        val all = first.plusPage(second)
+        assertEquals(listOf("1", "2", "3"), all.orders.map { it.id })
+        assertFalse(all.hasMore())
+        assertTrue(first.hasMore())
+        // Ohne Anfang für die nächste Seite gibt es kein «Weitere laden».
+        assertFalse(ShopOrderPage(listOf(order("1")), more = true, next = null).hasMore())
+    }
+
+    @Test
+    fun theSameRequestKeepsItsKeyAfterNoAnswerAndAChangedCartGetsANewOne() {
+        val request = orderRequest(Cart(listOf(CartLine("shirt", "M", 1))), "Abholung", 2500)
+        var counter = 0
+        val newKey = { "key-${++counter}" }
+        val first = OrderAttempt.next(null, request, 1_000, newKey)
+        // Dieselbe Anfrage nach einem Netzfehler: derselbe Schlüssel, der Server legt nichts doppelt an.
+        assertEquals(first, OrderAttempt.next(first, request, 2_000, newKey))
+        assertEquals(1, counter)
+        // Ändert die Person den Warenkorb, ist es eine andere Bestellung: neuer Schlüssel.
+        val changed = orderRequest(Cart(listOf(CartLine("shirt", "M", 2))), "Abholung", 5000)
+        assertEquals("key-2", OrderAttempt.next(first, changed, 3_000, newKey).key)
+        // Nach zwölf Stunden gilt der Schlüssel nicht mehr (der Server vergisst ihn nach 24).
+        assertEquals("key-3", OrderAttempt.next(first, request, 1_000 + OrderAttempt.KEEP_MS, newKey).key)
+    }
+
+    @Test
+    fun whatLeftTheCartIsNamedForTheNotice() {
+        val items = listOf(ShopItem("shirt", "Pullover", 3900, SIZE_LIST, listOf("S", "M")), ShopItem("mug", "Tasse", 800))
+        val before = Cart(listOf(CartLine("shirt", "M", 1), CartLine("mug", null, 2), CartLine("kept", null, 1)))
+        val after = Cart(listOf(CartLine("kept", null, 1)))
+        // Ein Artikel, den es gar nicht mehr gibt, hat keinen Namen mehr und fehlt in der Liste.
+        assertEquals(listOf("Pullover (M)", "Tasse"), removedNames(before, items, after))
+        assertEquals(emptyList<String>(), removedNames(before, items, before))
     }
 }

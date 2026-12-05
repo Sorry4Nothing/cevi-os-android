@@ -92,12 +92,14 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = false,
+    /** Wort für den Rückzug, wenn «Abbrechen» nicht passt («Behalten»). */
+    dismissLabel: String? = null,
 ) {
     CeviDialog(
         title = title,
         onDismiss = onDismiss,
         confirmButton = { if (destructive) DangerButton(confirmLabel, onConfirm) else PrimaryButton(confirmLabel, onConfirm) },
-        dismissButton = { TextActionButton(stringResource(R.string.cancel), onDismiss) },
+        dismissButton = { TextActionButton(dismissLabel ?: stringResource(R.string.cancel), onDismiss) },
     ) { DialogText(text) }
 }
 

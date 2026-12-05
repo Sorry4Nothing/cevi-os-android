@@ -15,7 +15,7 @@
         android:layout_width="14dp"
         android:layout_height="14dp"
         android:importantForAccessibility="no"
-        android:src="@drawable/ic_clock"
+        android:src="@drawable/ic_warning"
         android:tint="@color/widget_warn_text"
         tools:ignore="UseAppTint" />
 

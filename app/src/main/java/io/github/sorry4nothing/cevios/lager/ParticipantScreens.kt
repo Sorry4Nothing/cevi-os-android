@@ -2,21 +2,15 @@ package io.github.sorry4nothing.cevios.lager
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,38 +19,41 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
+import io.github.sorry4nothing.cevios.ui.ActionBar
+import io.github.sorry4nothing.cevios.ui.ActionRowsSheet
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.CeviSheet
 import io.github.sorry4nothing.cevios.ui.ChipKind
-import io.github.sorry4nothing.cevios.ui.ErrorState
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.LabeledTextField
-import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.ListGroup
 import io.github.sorry4nothing.cevios.ui.PickPill
-import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.PrimaryButton
+import io.github.sorry4nothing.cevios.ui.SearchField
+import io.github.sorry4nothing.cevios.ui.SectionTitle
+import io.github.sorry4nothing.cevios.ui.SheetAction
 import io.github.sorry4nothing.cevios.ui.StatePage
 import io.github.sorry4nothing.cevios.ui.StatusChip
+import io.github.sorry4nothing.cevios.ui.TextActionButton
+import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
-import io.github.sorry4nothing.cevios.ui.CeviCard
-import io.github.sorry4nothing.cevios.ui.ActionSheet
-import io.github.sorry4nothing.cevios.ui.ConfirmDialog
-import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Die Teilnehmenden des Lagers: Name, Stufe und «Nicht dabei». Wer `teilnehmer.bearbeiten` hat (Standard: Lagerleitung), sieht den
- * Cevi-Namen und kann erfassen, ändern, löschen und aus eingefügtem Text importieren. Nur Vorname, Nachname und Stufe: Der Server
- * kennt weder Gesundheitsangaben noch Telefon oder Adresse.
+ * Die Teilnehmenden des Lagers (Board B6-01): Suche, Filter nach Stufe, Zeilen mit Avatar, Stufe und «Nicht dabei». Wer
+ * `teilnehmer.bearbeiten` hat (Standard: Lagerleitung), sieht den Cevi-Namen und erfasst, ändert, löscht und importiert; wer einteilen darf,
+ * wählt ab und weist Zimmer und Fahrt zu. Das Team sieht alle mit Name und Stufe (F-52). Nur Vorname, Nachname und Stufe: Der Server
+ * kennt weder Gesundheitsangaben noch Telefon oder Adresse, und ein Teilnehmender hat nie ein Bild.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -71,48 +68,64 @@ fun ParticipantsScreen(
 ) {
     val state by vm.participants.collectAsState()
     var stage by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
     var editor by remember { mutableStateOf<Participant?>(null) }
     var creating by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var actions by remember { mutableStateOf<Participant?>(null) }
     var deleting by remember { mutableStateOf<Participant?>(null) }
+    var roomFor by remember { mutableStateOf<Participant?>(null) }
+    var tripFor by remember { mutableStateOf<Participant?>(null) }
     LaunchedEffect(camp?.id) { vm.loadParticipants() }
 
     CampPage(
         title = stringResource(R.string.participants_title),
         subtitle = (state as? ApiResult.Ok)?.value?.let { pluralStringResource(R.plurals.plan_people_count, it.size, it.size) },
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), onBack),
-        action = if (rights.editParticipants) HeaderButton(R.drawable.ic_list_check, stringResource(R.string.participants_import)) { vm.clearImport(); importing = true } else null,
+        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_plan), onBack),
         banners = { PlanNoticeBanner(vm) },
     ) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.participants_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { vm.loadParticipants() })
+            is ApiResult.Failure -> PlanErrorState(result.error) { vm.loadParticipants() }
             is ApiResult.Ok -> {
                 val all = PlanRules.sortedParticipants(result.value)
                 val stages = PlanRules.stages(all)
-                val shown = all.filter { stage == null || it.stage == stage }
+                val shown = PlanRules.filterParticipants(all, stage, query, rights.editParticipants)
                 if (all.isEmpty()) {
                     StatePage(R.drawable.ic_group, stringResource(R.string.participants_empty_title), stringResource(R.string.participants_empty_text)) {
                         if (rights.editParticipants) PrimaryButton(stringResource(R.string.participants_add), { creating = true }, icon = R.drawable.ic_plus)
                     }
                 } else {
-                    LazyColumn(
-                        Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = if (rights.editParticipants) 96.dp else Spacing.s4),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-                    ) {
-                        if (stages.isNotEmpty()) item {
-                            FlowRow(Modifier.pickGroup(stringResource(R.string.group_filter_stage)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                                PickPill(stringResource(R.string.filter_all), stage == null, { stage = null })
-                                stages.forEach { s -> PickPill(s, stage == s, { stage = s }) }
+                    Column(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s3, vertical = Spacing.s2),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
+                        ) {
+                            SearchField(query, { query = it }, stringResource(R.string.participants_search), Modifier.fillMaxWidth())
+                            if (stages.isNotEmpty()) {
+                                FlowRow(Modifier.pickGroup(stringResource(R.string.group_filter_stage)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                                    PickPill(stringResource(R.string.filter_all), stage == null, { stage = null })
+                                    stages.forEach { s -> PickPill(s, stage == s, { stage = s }) }
+                                }
+                            }
+                            if (shown.isEmpty()) {
+                                Text(stringResource(R.string.participants_no_match), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                ListGroup {
+                                    shown.forEachIndexed { index, person ->
+                                        if (index > 0) ListDivider()
+                                        ParticipantRow(person, rights) { actions = person }
+                                    }
+                                }
                             }
                         }
-                        items(shown, key = { it.id }) { person -> ParticipantRow(person, rights) { actions = person } }
-                    }
-                    if (rights.editParticipants) {
-                        PrimaryButton(stringResource(R.string.participants_add), { creating = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus)
+                        if (rights.editParticipants) {
+                            ActionBar(
+                                stringResource(R.string.participants_add), { creating = true },
+                                secondaryLabel = stringResource(R.string.participants_import), onSecondary = { vm.clearImport(); importing = true },
+                            )
+                        }
                     }
                 }
             }
@@ -120,19 +133,25 @@ fun ParticipantsScreen(
     }
 
     actions?.let { person ->
-        val entries = buildList {
-            if (rights.editParticipants) add(stringResource(R.string.participants_edit) to { editor = person })
+        val list = buildList {
+            if (rights.editParticipants) add(SheetAction(stringResource(R.string.participants_edit_short), { editor = person }, R.drawable.ic_edit))
+            if (rights.edit && !person.excluded) {
+                add(SheetAction(stringResource(R.string.participants_assign_room), { vm.loadRooms(silent = true); roomFor = person }, R.drawable.ic_bed))
+                add(SheetAction(stringResource(R.string.participants_assign_trip), { vm.loadTrips(silent = true); tripFor = person }, R.drawable.ic_car))
+            }
             if (rights.edit) {
                 val label = if (person.excluded) R.string.participants_include else R.string.participants_exclude
-                add(stringResource(label) to { vm.setExcluded(listOf(person.id), !person.excluded) })
+                add(SheetAction(stringResource(label), { vm.setExcluded(listOf(person.id), !person.excluded, person.fullName) }, if (person.excluded) R.drawable.ic_check else R.drawable.ic_cross))
             }
-            if (rights.editParticipants) add(stringResource(R.string.participants_delete) to { deleting = person })
+            if (rights.editParticipants) add(SheetAction(stringResource(R.string.participants_delete), { deleting = person }, R.drawable.ic_trash, danger = true))
         }
-        ActionSheet(person.fullName, entries) { actions = null }
+        ActionRowsSheet(person.fullName, list) { actions = null }
     }
+    roomFor?.let { person -> AssignRoomOrTrip(vm, person, room = true, onDismiss = { roomFor = null }) }
+    tripFor?.let { person -> AssignRoomOrTrip(vm, person, room = false, onDismiss = { tripFor = null }) }
     if (creating || editor != null) {
         ParticipantEditorSheet(
-            editor,
+            editor, PlanRules.stages((state as? ApiResult.Ok)?.value.orEmpty()),
             onSave = { first, last, stageText, cevi ->
                 val existing = editor
                 if (existing == null) {
@@ -153,8 +172,8 @@ fun ParticipantsScreen(
     }
     deleting?.let { person ->
         ConfirmDialog(
-            stringResource(R.string.participants_delete_title, person.fullName), stringResource(R.string.participants_delete_text), stringResource(R.string.participants_delete),
-            onConfirm = { deleting = null; vm.deleteParticipant(person) }, onDismiss = { deleting = null },
+            stringResource(R.string.participants_delete_title, person.fullName), stringResource(R.string.participants_delete_text, person.firstName), stringResource(R.string.participants_delete),
+            onConfirm = { deleting = null; vm.deleteParticipant(person) }, onDismiss = { deleting = null }, destructive = true,
         )
     }
     if (importing) ImportSheet(vm, onDismiss = { importing = false; vm.clearImport() })
@@ -163,92 +182,153 @@ fun ParticipantsScreen(
 @Composable
 private fun ParticipantRow(person: Participant, rights: PlanRights, onOpen: () -> Unit) {
     val excluded = stringResource(R.string.participants_excluded)
-    val description = joinDetail(person.fullName, person.ceviName?.takeIf { rights.editParticipants }, person.stage, if (person.excluded) excluded else null).orEmpty()
+    val cevi = person.ceviName?.takeIf { rights.editParticipants && it.isNotBlank() }
+    val spoken = joinDetail(person.fullName, cevi?.let { stringResource(R.string.participants_cevi_spoken, it) }, person.stage, if (person.excluded) excluded else null).orEmpty()
     val manage = rights.edit || rights.editParticipants
-    CeviCard(
-        description = description,
-        onClick = if (manage) onOpen else null,
-        onClickLabel = stringResource(R.string.participants_actions),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(person.fullName, style = MaterialTheme.typography.titleMedium)
-                person.ceviName?.takeIf { rights.editParticipants && it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+    AvatarRow(
+        person.fullName, null, spoken,
+        subtitle = cevi?.let { stringResource(R.string.participants_cevi_spoken, it) }, modifier = Modifier.padding(horizontal = Spacing.s3),
+        onClick = if (manage) onOpen else null, clickLabel = stringResource(R.string.participants_actions),
+        trailing = {
             person.stage?.takeIf { it.isNotBlank() }?.let { StatusChip(ChipKind.AGE_GROUP, it) }
             if (person.excluded) StatusChip(ChipKind.NO, excluded)
+        },
+    )
+}
+
+/** «Zimmer zuweisen» und «Fahrt zuweisen» aus der Person heraus (Board B6-01.1): ein Ziel wählen; wer schon sitzt, wird verschoben. */
+@Composable
+private fun AssignRoomOrTrip(vm: PlanningViewModel, person: Participant, room: Boolean, onDismiss: () -> Unit) {
+    val rooms = (vm.rooms.collectAsState().value as? ApiResult.Ok)?.value?.rooms.orEmpty()
+    val trips = (vm.trips.collectAsState().value as? ApiResult.Ok)?.value.orEmpty()
+    val roomWord = stringResource(R.string.rooms_kind_room)
+    val tentWord = stringResource(R.string.rooms_kind_tent)
+    val car = stringResource(R.string.trips_car)
+    val pt = stringResource(R.string.trips_pt)
+    val there = stringResource(R.string.trips_there)
+    val back = stringResource(R.string.trips_back)
+    val here = stringResource(R.string.participants_here_now)
+    if (room) {
+        val current = rooms.firstOrNull { r -> r.members.any { it.isParticipant && it.id == person.id } }
+        val targets = rooms.map { r -> MoveTarget(r.id, PlanOverviewRules.roomTitle(r, roomWord, tentWord), if (r.id == current?.id) here else r.seats?.let { stringResource(R.string.rooms_fill, r.occupied, it) }, here = r.id == current?.id) }
+        MoveSheet(
+            stringResource(R.string.participants_room_title, person.fullName), stringResource(R.string.rooms_search), targets,
+            onApply = { key ->
+                onDismiss()
+                val to = rooms.firstOrNull { it.id == key } ?: return@MoveSheet
+                val member = RoomMember("teilnehmer", person.id, person.fullName)
+                if (current != null) vm.moveToRoom(current.id, to.id, member) else vm.assignToRoom(to.id, listOf(person.id), emptyList())
+            },
+            onDismiss = onDismiss,
+        )
+    } else {
+        val targets = trips.sortedWith(compareBy({ it.direction.ordinal }, { it.date.orEmpty() }, { it.time.orEmpty() })).map { t ->
+            val who = t.name?.takeIf { it.isNotBlank() } ?: t.driver?.name.orEmpty()
+            val mine = t.passengers.any { it.teilnehmerId == person.id }
+            val title = (if (t.isCar) car else pt).format(who).trim()
+            MoveTarget(t.id, (if (t.direction == TripDirection.THERE) there else back) + ": " + title, if (mine) here else null, here = mine)
         }
+        MoveSheet(
+            stringResource(R.string.participants_trip_title, person.fullName), stringResource(R.string.trips_search), targets,
+            onApply = { key ->
+                onDismiss()
+                val to = trips.firstOrNull { it.id == key } ?: return@MoveSheet
+                val from = trips.firstOrNull { t -> t.direction == to.direction && t.passengers.any { it.teilnehmerId == person.id } }
+                val seated = from?.passengers?.firstOrNull { it.teilnehmerId == person.id }
+                if (from != null && seated != null) vm.movePassenger(from, seated, to) else vm.addPassengers(to, listOf(TripCandidate(null, person.id, person.fullName, person.stage)))
+            },
+            onDismiss = onDismiss,
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ParticipantEditorSheet(initial: Participant?, onSave: (String, String, String, String) -> Unit, onDismiss: () -> Unit) {
+private fun ParticipantEditorSheet(initial: Participant?, stages: List<String>, onSave: (String, String, String, String) -> Unit, onDismiss: () -> Unit) {
     var first by remember { mutableStateOf(initial?.firstName.orEmpty()) }
     var last by remember { mutableStateOf(initial?.lastName.orEmpty()) }
     var stage by remember { mutableStateOf(initial?.stage.orEmpty()) }
     var cevi by remember { mutableStateOf(initial?.ceviName.orEmpty()) }
     var showErrors by remember { mutableStateOf(false) }
-    CeviSheetFrame(onDismiss) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
-        ) {
-            Text(
-                stringResource(if (initial == null) R.string.participants_add else R.string.participants_edit),
-                style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() },
-            )
-            LabeledTextField(
-                stringResource(R.string.participants_first_name), first, { first = it }, 100, Modifier.fillMaxWidth(),
-                hint = if (showErrors && first.isBlank()) stringResource(R.string.error_field_required) else null,
-            )
-            LabeledTextField(
-                stringResource(R.string.participants_last_name), last, { last = it }, 100, Modifier.fillMaxWidth(),
-                hint = if (showErrors && last.isBlank()) stringResource(R.string.error_field_required) else null,
-            )
-            LabeledTextField(stringResource(R.string.participants_stage), stage, { stage = it }, 50, Modifier.fillMaxWidth())
-            LabeledTextField(stringResource(R.string.participants_cevi_name), cevi, { cevi = it }, 50, Modifier.fillMaxWidth(), hint = stringResource(R.string.participants_cevi_name_hint))
+    CeviSheet(
+        onDismiss, stringResource(if (initial == null) R.string.participants_add else R.string.participants_edit),
+        footer = {
             PrimaryButton(stringResource(R.string.save), { if (first.isBlank() || last.isBlank()) showErrors = true else onSave(first, last, stage, cevi) }, Modifier.fillMaxWidth())
-            OutlinedPillButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+            TextActionButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+        },
+    ) {
+        LabeledTextField(
+            stringResource(R.string.participants_first_name), first, { first = it }, 100, Modifier.fillMaxWidth(),
+            hint = if (showErrors && first.isBlank()) stringResource(R.string.error_field_required) else null,
+        )
+        LabeledTextField(
+            stringResource(R.string.participants_last_name), last, { last = it }, 100, Modifier.fillMaxWidth(),
+            hint = if (showErrors && last.isBlank()) stringResource(R.string.error_field_required) else null,
+        )
+        LabeledTextField(stringResource(R.string.participants_cevi_name), cevi, { cevi = it }, 50, Modifier.fillMaxWidth(), hint = stringResource(R.string.participants_cevi_name_hint))
+        // Die Stufen, die es schon gibt, als Pillen; eine neue Stufe schreibt die Person ins Feld (der Server führt keine Stufenliste).
+        if (stages.isNotEmpty()) {
+            PillChoice(stringResource(R.string.participants_stage_pick), stages.map { it to it }, stage.takeIf { it in stages }, onPick = { stage = it })
         }
+        LabeledTextField(stringResource(R.string.participants_stage), stage, { stage = it }, 50, Modifier.fillMaxWidth())
     }
 }
 
-/** Teilnehmende aus eingefügtem Text: zuerst die Vorschau mit Fehlern und Doppelten, dann «Übernehmen». */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Teilnehmende aus eingefügtem Text: zuerst die Vorschau mit «Neu», «Doppelt» und Fehlern, dann «n Personen übernehmen». */
 @Composable
 private fun ImportSheet(vm: PlanningViewModel, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val preview by vm.importPreview.collectAsState()
     val busy by vm.busy.collectAsState()
-    CeviSheetFrame(onDismiss) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
-        ) {
-            Text(stringResource(R.string.participants_import), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.participants_import_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LabeledTextField(
-                stringResource(R.string.participants_import_field), text, { text = it; vm.clearImport() }, 40000, Modifier.fillMaxWidth(), minLines = 6,
-            )
-            preview?.let { result ->
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
-                    Text(pluralStringResource(R.plurals.participants_import_new, result.rows.size, result.rows.size), style = MaterialTheme.typography.titleMedium)
-                    result.failures.forEach { Text(stringResource(R.string.participants_import_failure, it.line, stringResource(importFailureText(it.code))), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
-                    result.duplicates.forEach {
-                        Text(stringResource(R.string.participants_import_duplicate, it.line, stringResource(if (it.reason == "vorhanden") R.string.participants_import_known else R.string.participants_import_twice)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            val ready = preview?.rows?.isNotEmpty() == true
-            if (ready) {
-                PrimaryButton(stringResource(R.string.task_apply), { vm.applyImport(text, onDismiss) }, Modifier.fillMaxWidth(), loading = busy, loadingText = stringResource(R.string.plan_saving))
+    val result = preview
+    val ready = result?.rows?.isNotEmpty() == true
+    CeviSheet(
+        onDismiss, stringResource(R.string.participants_import),
+        footer = {
+            if (ready && result != null) {
+                PrimaryButton(pluralStringResource(R.plurals.participants_import_apply, result.rows.size, result.rows.size), { vm.applyImport(text, onDismiss) }, Modifier.fillMaxWidth(), loading = busy, loadingText = stringResource(R.string.plan_saving))
             } else {
                 PrimaryButton(stringResource(R.string.plan_preview), { vm.previewImport(text) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank(), loading = busy, loadingText = stringResource(R.string.plan_loading_preview))
             }
-            OutlinedPillButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+            TextActionButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+        },
+    ) {
+        LabeledTextField(
+            stringResource(R.string.participants_import_field), text, { text = it; vm.clearImport() }, 40000, Modifier.fillMaxWidth(), minLines = 6,
+            hint = stringResource(R.string.participants_import_hint),
+        )
+        result?.let { r ->
+            val count = r.rows.size + r.duplicates.size + r.failures.size
+            SectionTitle(pluralStringResource(R.plurals.participants_import_preview, count, count))
+            ListGroup {
+                var first = true
+                @Composable fun divider() { if (!first) ListDivider(); first = false }
+                r.rows.forEach { row ->
+                    divider()
+                    AvatarRow(
+                        "${row.firstName} ${row.lastName}", null, joinDetail("${row.firstName} ${row.lastName}", row.stage, stringResource(R.string.participants_import_new_word)).orEmpty(),
+                        subtitle = row.stage, modifier = Modifier.padding(horizontal = Spacing.s3),
+                        trailing = { StatusChip(ChipKind.INFO, stringResource(R.string.participants_import_new_word)) },
+                    )
+                }
+                r.duplicates.forEach { dup ->
+                    divider()
+                    val why = stringResource(if (dup.reason == "vorhanden") R.string.participants_import_known else R.string.participants_import_twice)
+                    AvatarRow(
+                        stringResource(R.string.participants_import_line, dup.line), null, joinDetail(stringResource(R.string.participants_import_line, dup.line), why).orEmpty(),
+                        subtitle = why, modifier = Modifier.padding(horizontal = Spacing.s3),
+                        trailing = { StatusChip(ChipKind.REVIEW, stringResource(R.string.participants_import_double_word)) },
+                    )
+                }
+                r.failures.forEach { f ->
+                    divider()
+                    val why = stringResource(importFailureText(f.code))
+                    AvatarRow(
+                        stringResource(R.string.participants_import_line, f.line), null, joinDetail(stringResource(R.string.participants_import_line, f.line), why).orEmpty(),
+                        subtitle = why, modifier = Modifier.padding(horizontal = Spacing.s3),
+                        trailing = { StatusChip(ChipKind.NO, stringResource(R.string.participants_import_error_word)) },
+                    )
+                }
+            }
         }
     }
 }

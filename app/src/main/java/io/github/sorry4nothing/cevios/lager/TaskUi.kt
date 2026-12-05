@@ -248,7 +248,7 @@ fun SelectBox(title: String, selected: Boolean, onToggle: () -> Unit) {
 
 /** Das Menü mit den Aktionen einer Aufgabe. */
 @Composable
-private fun TaskMenuButton(task: CampTask, actions: TaskActions, moveLabel: Boolean) {
+internal fun TaskMenuButton(task: CampTask, actions: TaskActions, moveLabel: Boolean) {
     var open by remember { mutableStateOf(false) }
     Box {
         val description = stringResource(if (moveLabel) R.string.task_move_label else R.string.task_actions_label, task.title)
@@ -285,5 +285,74 @@ private fun TaskMenuButton(task: CampTask, actions: TaskActions, moveLabel: Bool
             actions.onSelect?.let { item(R.string.task_select, it) }
             actions.onDelete?.let { item(R.string.task_delete, it) }
         }
+    }
+}
+
+/**
+ * Zweitzeile einer Aufgabe in einer Liste (Boards L2, L5): «Mara, seit Di 1.12.» bei Überfälligen, sonst «Mara, Frist Fr 11.12.»
+ * oder nur der Name. Ohne Person steht «Niemand zugeteilt».
+ */
+@Composable
+fun taskRowLine(task: CampTask, today: LocalDate): String {
+    val who = task.assignee?.display?.takeIf { it.isNotBlank() } ?: stringResource(R.string.task_unassigned)
+    val due = task.due
+    return when {
+        due != null && TaskRules.overdueDays(task, today) != null -> stringResource(R.string.task_since_row, who, formatDay(due))
+        due != null -> stringResource(R.string.task_person_due, who, formatDay(due))
+        else -> who
+    }
+}
+
+/** Das eine Wort einer Aufgabe in der Liste: Überfällig, Bald, Wartet (nicht gesendet) oder der Status; höchstens eines, ein Zustand genügt. */
+@Composable
+internal fun taskRowMark(task: CampTask, today: LocalDate, showStatus: Boolean): Pair<ChipKind, String>? = when {
+    task.pending -> ChipKind.WAITING to stringResource(R.string.change_waiting)
+    TaskRules.overdueDays(task, today) != null -> ChipKind.NO to stringResource(R.string.task_overdue)
+    TaskRules.isSoon(task, today) -> ChipKind.PENDING to stringResource(R.string.task_soon)
+    showStatus && task.status != TaskStatus.OPEN && task.status != TaskStatus.DONE -> ChipKind.AGE_GROUP to stringResource(statusText(task.status))
+    else -> null
+}
+
+/**
+ * Eine Aufgabe als Zeile einer [io.github.sorry4nothing.cevios.ui.ListGroup] (Boards L2, L5): Titel, Person und Frist, rechts das
+ * eine Wort. Bei grosser Schrift rutscht das Wort unter den Titel. In der Auswahl steht ein Kästchen statt des Chevrons.
+ */
+@Composable
+fun TaskListRow(
+    task: CampTask,
+    today: LocalDate,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    showStatus: Boolean = false,
+    actions: TaskActions? = null,
+) {
+    val mark = taskRowMark(task, today, showStatus)
+    val line = taskRowLine(task, today)
+    val stacked = io.github.sorry4nothing.cevios.ui.rememberStacked()
+    val open = stringResource(R.string.task_open)
+    val state = stringResource(statusText(task.status))
+    val selectedWord = stringResource(if (selected) R.string.state_selected else R.string.state_not_selected)
+    Box(
+        modifier.semantics(mergeDescendants = true) {
+            contentDescription = listOfNotNull(task.title, line, mark?.second).joinToString(", ")
+            stateDescription = if (selecting) selectedWord else state
+        },
+    ) {
+        io.github.sorry4nothing.cevios.ui.ListRow(
+            icon = if (selecting) (if (selected) R.drawable.ic_check_selected else R.drawable.ic_check) else null,
+            title = task.title,
+            subtitle = line,
+            value = if (stacked) mark?.second else null,
+            onClick = onOpen,
+            clickLabel = open,
+            chevron = !selecting,
+            trailing = when {
+                actions != null -> ({ TaskMenuButton(task, actions, moveLabel = false) })
+                !stacked && mark != null -> ({ StatusChip(mark.first, mark.second) })
+                else -> null
+            },
+        )
     }
 }

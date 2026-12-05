@@ -18,6 +18,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.longOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -74,6 +75,11 @@ class ApiClient(
     /** Ob ein Sitzungs-Cookie da ist; ohne eins gibt es nichts zu entsperren. */
     fun hasSession(): Boolean = storage?.read() != null
 
+    private val _maintenance = MutableStateFlow<Maintenance?>(null)
+
+    /** Die Wartung, die der Server zuletzt gemeldet hat; die Zustandsseite «in Wartung» liest sie (Bereich, Ende, Text der Abteilung). */
+    val maintenance: StateFlow<Maintenance?> = _maintenance.asStateFlow()
+
     private val _staleSince = MutableStateFlow<Long?>(null)
 
     /** Wann der Stand ist, den die App zuletzt aus dem Zwischenspeicher zeigte (das Netz fehlte); `null`, sobald eine Antwort wieder frisch vom Server kommt. */
@@ -118,8 +124,12 @@ class ApiClient(
         return result
     }
 
-    suspend inline fun <reified B, reified T> post(path: String, body: B): ApiResult<T> =
-        send(request(path).post(jsonBody(json.encodeToString(body))).build()) { json.decodeFromString<T>(it) }
+    /**
+     * POST mit JSON-Body. Mit `idempotencyKey` sendet die App den Kopf `Idempotency-Key`: Eine Wiederholung mit demselben Schlüssel und
+     * demselben Körper legt nichts doppelt an (der Server gibt die erste Antwort zurück). Der Aufrufer wiederholt nie von selbst.
+     */
+    suspend inline fun <reified B, reified T> post(path: String, body: B, idempotencyKey: String? = null): ApiResult<T> =
+        send(request(path).apply { idempotencyKey?.let { header(IDEMPOTENCY_HEADER, it) } }.post(jsonBody(json.encodeToString(body))).build()) { json.decodeFromString<T>(it) }
 
     /** PUT mit JSON-Body; die Antwort hat keinen Inhalt (204). */
     suspend inline fun <reified B> put(path: String, body: B): ApiResult<Unit> =
@@ -300,8 +310,19 @@ class ApiClient(
         val code = if (response.code == 403 && read !in SECOND_FACTOR_CODES) null else read
         val retryAfter = if (response.code == 429) response.header(RETRY_AFTER)?.toIntOrNull()?.coerceIn(1, MAX_RETRY_AFTER) else null
         val conflict = if (code == VERSION_CONFLICT_CODE && body?.current != null) VersionConflict(body.current, body.differing) else null
-        return ApiResult.Failure(ApiError.from(response.code, code), code, retryAfter, conflict).also { it.status = response.code }
+        val details = body?.takeIf { it.totalCents != null || it.minimumCents != null || it.itemIds.isNotEmpty() || it.positions.isNotEmpty() }
+            ?.let { ErrorDetails(it.totalCents, it.minimumCents, it.itemIds, it.positions) }
+        val error = ApiError.from(response.code, code)
+        val maintenance = if (error == ApiError.MAINTENANCE) maintenanceOf(path, body) else null
+        if (maintenance != null) _maintenance.value = maintenance
+        return ApiResult.Failure(error, code, retryAfter, conflict, details, maintenance).also { it.status = response.code }
     }
+
+    private fun maintenanceOf(path: String, body: ErrorBody?): Maintenance = Maintenance(
+        MaintenanceArea.forPath(path),
+        body?.hint?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_HINT),
+        body?.end?.let { try { java.time.OffsetDateTime.parse(it).toInstant() } catch (e: java.time.format.DateTimeParseException) { null } },
+    )
 
     private fun <T> evaluate(response: Response, accept: (Response) -> Boolean, decode: (Response) -> T): ApiResult<T> {
         if (!accept(response)) return failure(response)
@@ -328,15 +349,39 @@ class ApiClient(
     @Serializable
     private class ErrorBody(
         val code: String? = null,
+        // Wartung (503): Text der Abteilung und geplantes Ende.
+        @kotlinx.serialization.SerialName("hinweis") val hint: String? = null,
+        @kotlinx.serialization.SerialName("ende") val end: String? = null,
         @kotlinx.serialization.SerialName("aktuell") val current: kotlinx.serialization.json.JsonObject? = null,
         @kotlinx.serialization.SerialName("abweichend") val differing: List<String> = emptyList(),
-    )
+        // Lädeli: `summeRappen` bei `PREIS_GEAENDERT`, `mindestRappen` bei `MINDESTBESTELLUNG`, `artikelIds` bei `ARTIKEL_NICHT_VERFUEGBAR`,
+        // `positionen` bei 422. Als rohes JSON gelesen: Ein anderer Aufbau bei einer anderen Route darf den `code` nie verlieren.
+        @kotlinx.serialization.SerialName("summeRappen") val totalRaw: kotlinx.serialization.json.JsonElement? = null,
+        @kotlinx.serialization.SerialName("mindestRappen") val minimumRaw: kotlinx.serialization.json.JsonElement? = null,
+        @kotlinx.serialization.SerialName("artikelIds") val itemIdsRaw: kotlinx.serialization.json.JsonElement? = null,
+        @kotlinx.serialization.SerialName("positionen") val positionsRaw: kotlinx.serialization.json.JsonElement? = null,
+    ) {
+        val totalCents: Long? get() = (totalRaw as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull
+        val minimumCents: Long? get() = (minimumRaw as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull
+        val itemIds: List<String> get() = (itemIdsRaw as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content }.orEmpty()
+        val positions: List<ErrorPosition>
+            get() = (positionsRaw as? kotlinx.serialization.json.JsonArray)?.mapNotNull { element ->
+                (element as? kotlinx.serialization.json.JsonObject)?.let { obj ->
+                    ErrorPosition(
+                        (obj["artikelId"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content,
+                        (obj["variante"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content,
+                    )
+                }
+            }.orEmpty()
+    }
 
     companion object {
+        /** Kopf für sichere Wiederholungen (UUID, 24 Stunden gültig); public, weil `post` inline ist. */
+        const val IDEMPOTENCY_HEADER = "Idempotency-Key"
         private const val SIGN_IN_PATH = "/api/auth/sign-in"
         private const val PROOF_PATH = "/api/v1/app/nachweis"
         /** Antworten, deren Fehlercode die App liest: 400, 403 (zweiter Faktor), 409, 410 (Feed), 422 (Lädeli: Grösse nicht mehr zu haben) und 503 (Wartung). */
-        private val CODE_STATUSES = setOf(400, 403, 409, 410, 422, 503)
+        private val CODE_STATUSES = setOf(400, 403, 409, 410, 413, 422, 503)
         private val SECOND_FACTOR_CODES = setOf("ZWEITER_FAKTOR_FEHLT", "ZWEITER_FAKTOR_SITZUNG")
         private const val VERSION_CONFLICT_CODE = "VERSION_KONFLIKT"
         private const val STREAM_TIMEOUT_SECONDS = 70L
@@ -346,6 +391,9 @@ class ApiClient(
         /** Wartezeit in Sekunden bei 429; eine Stunde ist die Obergrenze, was der Server schickt, ist nicht vertrauenswürdig. */
         private const val RETRY_AFTER = "X-Retry-After"
         private const val MAX_RETRY_AFTER = 3600
+
+        /** Der Server begrenzt den Hinweis auf 500 Zeichen; mehr ist nicht vertrauenswürdig. */
+        private const val MAX_HINT = 500
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
 
         /** Ohne Weiterleitungen: OkHttp würde den Cookie-Header sonst auch an fremde Hosts mitschicken. */

@@ -213,6 +213,35 @@ class AuthApiTest {
     }
 
     @Test
+    fun theCurrentImageIsFetchedForUndoOnlyFromAProfileImagePath() {
+        reply(200, "jpeg")
+        val path = "/api/v1/personen/11111111-2222-3333-4444-555555555555/bild?v=3"
+        assertEquals("jpeg", (runBlocking { auth.currentImage(path) } as ApiResult.Ok).value.decodeToString())
+        assertEquals("GET $path HTTP/1.1", server.takeRequest().requestLine)
+        // Eine fremde Adresse bekäme das Sitzungscookie: Die App fragt gar nicht erst.
+        val foreign = runBlocking { auth.currentImage("https://example.org/bild") }
+        assertEquals(ApiResult.Failure(ApiError.NOT_FOUND), foreign)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun aTooLargeOrUnsupportedImageHasItsOwnSentence() {
+        reply(413, "{}")
+        reply(415, "{}")
+        val tooLarge = runBlocking { auth.uploadImage(byteArrayOf(1)) } as ApiResult.Failure
+        val format = runBlocking { auth.uploadImage(byteArrayOf(1)) } as ApiResult.Failure
+        assertEquals(R.string.error_image_too_large, imageErrorText(tooLarge))
+        assertEquals(R.string.error_image_format, imageErrorText(format))
+        assertEquals(ApiError.UNKNOWN.text, imageErrorText(ApiResult.Failure(ApiError.UNKNOWN)))
+    }
+
+    @Test
+    fun lockedAndMaintenanceAreTheirOwnErrors() {
+        assertEquals(ApiError.LOCKED, ApiError.from(423, "GESPERRT"))
+        assertEquals(ApiError.MAINTENANCE, ApiError.from(503, "IN_WARTUNG"))
+    }
+
+    @Test
     fun tooManyUploadsAreRateLimited() {
         reply(429, "{}")
         assertEquals(ApiResult.Failure(ApiError.TOO_MANY_REQUESTS), runBlocking { auth.uploadImage(byteArrayOf(1)) })

@@ -3,6 +3,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_desc_camp"
     android:initialLayout="@layout/widget_initial"
+    android:previewLayout="@layout/widget_preview_camp"
     android:configure="io.github.sorry4nothing.cevios.widget.WidgetConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
     android:minWidth="250dp"

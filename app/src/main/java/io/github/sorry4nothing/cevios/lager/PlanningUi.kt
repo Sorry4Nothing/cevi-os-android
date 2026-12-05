@@ -36,6 +36,7 @@ import io.github.sorry4nothing.cevios.ui.NoticeKind
 import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
 import io.github.sorry4nothing.cevios.ui.PrimaryButton
 import io.github.sorry4nothing.cevios.ui.TextActionButton
+import io.github.sorry4nothing.cevios.ui.UndoBanner
 import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
@@ -92,6 +93,15 @@ fun PickerSheet(
 @Composable
 fun PlanNoticeBanner(vm: PlanningViewModel) {
     val notice by vm.notice.collectAsState()
+    val undo by vm.undo.collectAsState()
+    undo?.let { u ->
+        val text = when (u.kind) {
+            PlanUndo.Kind.TAKEN_OUT -> stringResource(R.string.plan_undo_taken_out, u.name, u.place.orEmpty())
+            PlanUndo.Kind.EXCLUDED -> stringResource(R.string.plan_undo_excluded, u.name)
+        }
+        UndoBanner(text, { vm.dismissNotice(); u.undo() }, vm::dismissNotice)
+        return
+    }
     val text = when (notice) {
         null -> return
         PlanNotice.SWAP_ACCEPTED -> R.string.plan_notice_swap_accepted
@@ -106,6 +116,27 @@ fun PlanNoticeBanner(vm: PlanningViewModel) {
     }
     ActionBanner(NoticeKind.INFO, stringResource(text), null, null, vm::dismissNotice)
 }
+
+/**
+ * Die Zustandsseite der Einteilung: Ohne Netz steht «Geht ohne Netz nicht» (die App speichert Namen von Kindern nicht auf dem Telefon,
+ * F-46), bei Wartung ein Satz ohne das Versprechen, Änderungen würden warten (die Einteilung kennt keine Warteschlange).
+ */
+@Composable
+fun PlanErrorState(error: io.github.sorry4nothing.cevios.net.ApiError, onRetry: () -> Unit) =
+    io.github.sorry4nothing.cevios.ui.ErrorState(
+        error, onRetry,
+        offlineTitle = R.string.state_no_net_title, offlineText = R.string.state_no_net_plan,
+        maintenanceText = R.string.state_maintenance_direct,
+    )
+
+/** Die Zustandsseite für Bereiche mit Namen, die die App nicht speichert: ohne Netz «Geht ohne Netz nicht» mit dem Satz `offlineText`. */
+@Composable
+fun NoNetErrorState(error: io.github.sorry4nothing.cevios.net.ApiError, @androidx.annotation.StringRes offlineText: Int, modifier: Modifier = Modifier, onRetry: () -> Unit) =
+    io.github.sorry4nothing.cevios.ui.ErrorState(
+        error, onRetry, modifier,
+        offlineTitle = R.string.state_no_net_title, offlineText = offlineText,
+        maintenanceText = R.string.state_maintenance_direct,
+    )
 
 /** Ein Wort für Stufe oder Art mit der Zahl dahinter: «Wölfe, 5». */
 fun joinDetail(vararg parts: String?): String? = parts.filterNotNull().filter { it.isNotBlank() }.joinToString(", ").ifBlank { null }

@@ -41,6 +41,11 @@ import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
+import io.github.sorry4nothing.cevios.ui.ActionBar
+import io.github.sorry4nothing.cevios.ui.DashedButton
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListRow
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
 import io.github.sorry4nothing.cevios.ui.ChipKind
 import io.github.sorry4nothing.cevios.ui.ErrorState
@@ -83,6 +88,8 @@ fun MeetingListScreen(
     onOpenQueue: () -> Unit,
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
+    /** Der Weg zurück in Worten: «Zurück zu Mehr», wenn die Seite aus «Mehr» kam (Board L11). */
+    backLabel: String = LocalMoreBack.current ?: stringResource(R.string.back_to_camp),
 ) {
     val state by vm.meetings.collectAsState()
     val today = remember { todayInCamp() }
@@ -92,7 +99,7 @@ fun MeetingListScreen(
     CampPage(
         title = stringResource(R.string.meetings_title),
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), onBack),
+        back = HeaderButton(R.drawable.ic_back, backLabel, onBack),
     ) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.meetings_loading))
@@ -121,14 +128,11 @@ fun MeetingListScreen(
                     }
                 }
                 if (rights.editMeetings && result.value.isNotEmpty()) {
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-                    ) {
-                        PrimaryButton(stringResource(R.string.meetings_new), { editor = MeetingDraft.blank() }, icon = R.drawable.ic_plus)
-                        OutlinedPillButton(stringResource(R.string.meetings_like_last), { editor = MeetingDraft.like(MeetingRules.last(result.value)) })
-                    }
+                    // Anlegen über die Aktionsleiste unten (Board L11).
+                    ActionBar(
+                        stringResource(R.string.meetings_new), { editor = MeetingDraft.blank() }, Modifier.align(Alignment.BottomCenter), icon = R.drawable.ic_plus,
+                        secondaryLabel = stringResource(R.string.meetings_like_last), onSecondary = { editor = MeetingDraft.like(MeetingRules.last(result.value)) },
+                    )
                 }
             }
         }
@@ -148,17 +152,16 @@ fun MeetingListScreen(
 @Composable
 private fun MeetingCard(meeting: Meeting, rights: MeetingRights, onOpen: () -> Unit) {
     val count = meeting.agendaCount
-    val whenText = formatMeetingWhen(meeting)
+    val whenText = formatMeetingShort(meeting)
     val details = listOfNotNull(meeting.place?.takeIf { it.isNotBlank() }, count?.let { pluralStringResource(R.plurals.start_agenda, it, it) }).joinToString(", ")
     val hasMinutes = meeting.minutesId != null
     val description = listOfNotNull(meeting.title, whenText, details.ifBlank { null }, if (hasMinutes) stringResource(R.string.meetings_has_minutes) else null).joinToString(", ")
     CeviCard(description = description, onClick = onOpen, onClickLabel = stringResource(R.string.meetings_open)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-            Text(meeting.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (hasMinutes && rights.readAll) StatusChip(ChipKind.SENT, stringResource(R.string.meetings_minutes_chip))
-        }
+        // Board L11: Titel, Zeit, Ort mit Zahl der Traktanden, darunter die Etiketten (Protokoll nur mit Lesen aller).
+        Text(meeting.title, style = MaterialTheme.typography.titleMedium)
         Text(whenText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (hasMinutes && rights.readAll) StatusChip(ChipKind.AGE_GROUP, stringResource(R.string.meetings_minutes_chip))
     }
 }
 
@@ -284,9 +287,11 @@ fun AgendaScreen(
     }
 
     val meeting = (current?.meeting as? ApiResult.Ok)?.value
+    // Board L12: Der Titel ist der Höck, darunter steht «Traktanden».
     CampPage(
-        title = stringResource(R.string.agenda_title),
-        subtitle = meeting?.let { it.title + ", " + formatMeetingDay(it.date) },
+        title = meeting?.title ?: stringResource(R.string.agenda_title),
+        subtitle = stringResource(R.string.agenda_title),
+        titleStyle = MaterialTheme.typography.headlineSmall,
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
         back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_meetings), onBack),
         action = if (meeting != null) HeaderButton(R.drawable.ic_more_horizontal, stringResource(R.string.agenda_more)) { menu = true } else null,
@@ -309,10 +314,10 @@ fun AgendaScreen(
                 val items = MeetingRules.sorted(m.agenda)
                 LazyColumn(
                     Modifier.fillMaxWidth(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = Spacing.s6),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = if (rights.readAll) 120.dp else Spacing.s6),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s2),
                 ) {
-                    item { MeetingFacts(m) }
+                    item { MeetingFacts(m, if (rights.readAll) onOpenMinutes else null) }
                     if (reorder) item { Text(stringResource(R.string.agenda_reorder_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (!rights.readAll) {
                         // Das Team sieht von einem Team-Höck nur Datum, Zeit, Titel und Ort.
@@ -353,20 +358,18 @@ fun AgendaScreen(
                             }
                         }
                     }
+                    // Board L12: Hinzufügen steht gestrichelt in der Liste, «Höck starten» fest unten.
                     if (rights.editMeetings) {
                         item {
-                            Column(Modifier.padding(top = Spacing.s3), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                                OutlinedPillButton(stringResource(R.string.agenda_from_tasks), { pickTask = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_list_check)
-                                PrimaryButton(stringResource(R.string.agenda_add), { adding = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_plus)
+                            Column(Modifier.padding(top = Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                                DashedButton(stringResource(R.string.agenda_add), { adding = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_plus)
+                                DashedButton(stringResource(R.string.agenda_from_tasks), { pickTask = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_list_check)
                             }
                         }
                     }
-                    item {
-                        Column(Modifier.padding(top = Spacing.s3), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                            OutlinedPillButton(stringResource(R.string.agenda_open_minutes), onOpenMinutes, Modifier.fillMaxWidth())
-                            if (rights.readAll) OutlinedPillButton(stringResource(R.string.agenda_start_mode), onStartMode, Modifier.fillMaxWidth())
-                        }
-                    }
+                }
+                if (rights.readAll) {
+                    ActionBar(stringResource(R.string.agenda_start_mode), onStartMode, Modifier.align(Alignment.BottomCenter))
                 }
                 if (menu) {
                     ActionSheet(
@@ -461,15 +464,30 @@ private fun itemFields(old: AgendaItem, draft: ItemDraft): Map<String, JsonEleme
     if (MeetingRules.minutesOf(draft.minutes) != old.minutes) put("dauerMinuten", MeetingRules.minutesOf(draft.minutes)?.let { JsonPrimitive(it) } ?: JsonNull)
 }
 
+/**
+ * Die Eckdaten als Listengruppe (Board L12): Zeit mit Ort und Gästen, darunter die Zeile «Protokoll». Sie öffnet die Seite des
+ * Protokolls (L13: Datei im SharePoint, Anwesende, Beschlüsse); `onOpenMinutes` fehlt für das Team, das kein Protokoll sieht.
+ */
 @Composable
-private fun MeetingFacts(meeting: Meeting) {
-    Column(Modifier.padding(horizontal = Spacing.s2), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(formatMeetingWhen(meeting), style = MaterialTheme.typography.bodyLarge)
-        meeting.place?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        meeting.guests?.takeIf { it.isNotBlank() }?.let { Text(stringResource(R.string.meeting_guests, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (meeting.kind == MeetingKind.TEAM) {
-            Text(stringResource(R.string.meeting_kind_team_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun MeetingFacts(meeting: Meeting, onOpenMinutes: (() -> Unit)?) {
+    val guests = meeting.guests?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.meeting_guests, it) }
+    val place = listOfNotNull(meeting.place?.takeIf { it.isNotBlank() }, guests).joinToString(", ").ifBlank { null }
+    ListGroup {
+        ListRow(R.drawable.ic_calendar, formatMeetingShort(meeting), subtitle = place)
+        if (onOpenMinutes != null) {
+            ListDivider()
+            ListRow(
+                R.drawable.ic_file, stringResource(R.string.minutes_title),
+                subtitle = stringResource(if (meeting.minutesId != null) R.string.agenda_minutes_has else R.string.agenda_minutes_none),
+                onClick = onOpenMinutes, clickLabel = stringResource(R.string.agenda_open_minutes), chevron = true,
+            )
         }
+    }
+    if (meeting.kind == MeetingKind.TEAM) {
+        Text(
+            stringResource(R.string.meeting_kind_team_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Spacing.s2, vertical = Spacing.s1),
+        )
     }
 }
 

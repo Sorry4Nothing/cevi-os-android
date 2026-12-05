@@ -4,6 +4,10 @@ import io.github.sorry4nothing.cevios.chat.Profile
 import io.github.sorry4nothing.cevios.net.ApiClient
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult
+import io.github.sorry4nothing.cevios.images.isProfileImagePath
+
+/** Ein Profilbild ist ein JPEG von 256 × 256 Pixeln; alles über 512 KB ist keines. */
+private const val MAX_PROFILE_IMAGE_BYTES = 512 * 1024
 
 /** `integrity` ist `null`, wenn der Build keinen Nachweis kann (keine Projektnummer): Die App meldet sich dann ohne Ticket an. */
 class AuthApi(private val api: ApiClient, private val integrity: IntegrityProvider? = null) {
@@ -54,6 +58,10 @@ class AuthApi(private val api: ApiClient, private val integrity: IntegrityProvid
 
     /** Setzt das eigene Profilbild (JPEG, höchstens 5 MiB); ein vorhandenes wird ersetzt. */
     suspend fun uploadImage(jpeg: ByteArray): ApiResult<Unit> = api.putBytes("/api/v1/ich/bild", jpeg, "image/jpeg")
+
+    /** Das eigene Profilbild als Bytes, damit «Rückgängig» es nach dem Entfernen wieder setzen kann; nur Adressen der Form «Profilbild». */
+    suspend fun currentImage(path: String): ApiResult<ByteArray> =
+        if (isProfileImagePath(path)) api.getBytes(path, MAX_PROFILE_IMAGE_BYTES) else ApiResult.Failure(ApiError.NOT_FOUND)
 
     /** Löscht das eigene Profilbild; ohne Bild ebenfalls 204. */
     suspend fun removeImage(): ApiResult<Unit> = api.delete("/api/v1/ich/bild")

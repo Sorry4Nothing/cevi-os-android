@@ -84,7 +84,7 @@ fun dayNameShort(date: LocalDate): String = SHORT_DAYS[date.dayOfWeek.value - 1]
 
 fun dayNameLong(day: DayOfWeek): String = LONG_DAYS[day.value - 1]
 
-/** «Sa 12.12., 14:00–18:00»; über mehrere Tage «Sa 12.12., 14:00 – So 13.12., 10:00». Leer ohne lesbare Zeit. */
+/** «Sa 12.12., 14:00 bis 18:00»; über mehrere Tage «Sa 12.12., 14:00 bis So 13.12., 10:00». Leer ohne lesbare Zeit. */
 fun roomWhen(startIso: String, endIso: String): String = roomWhenText(startIso, endIso, spoken = false)
 
 /** Wie [roomWhen], aber zum Vorlesen: «Samstag, 12. Dezember, 14:00 bis 18:00». TalkBack liest «Sa» und «12.12.» sonst Zeichen für Zeichen. */
@@ -99,9 +99,9 @@ private fun roomWhenText(startIso: String, endIso: String, spoken: Boolean): Str
         else "${dayNameShort(date)} ${zoned.dayOfMonth}.${zoned.monthValue}."
     }
     if (start.toLocalDate() == end.toLocalDate()) {
-        "${day(start)}, ${ROOM_TIME.format(start)}${if (spoken) " bis " else "–"}${ROOM_TIME.format(end)}"
+        "${day(start)}, ${ROOM_TIME.format(start)} bis ${ROOM_TIME.format(end)}"
     } else {
-        "${day(start)}, ${ROOM_TIME.format(start)}${if (spoken) " bis " else " – "}${day(end)}, ${ROOM_TIME.format(end)}"
+        "${day(start)}, ${ROOM_TIME.format(start)} bis ${day(end)}, ${ROOM_TIME.format(end)}"
     }
 } catch (e: DateTimeParseException) {
     ""

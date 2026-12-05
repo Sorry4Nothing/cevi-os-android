@@ -227,8 +227,18 @@ class ComponentLogicTest {
     @Test
     fun aBubbleIsReadAsOneSentence() {
         assertEquals("Lea: Wer bringt Laternen? 14:02", bubbleSpokenText("Lea", "Wer bringt Laternen?", "14:02", null))
-        assertEquals("Ich bringe sie. 14:03, Gesendet", bubbleSpokenText(null, "Ich bringe sie.", "14:03", "Gesendet"))
+        assertEquals("Ich bringe sie. 14:03, gesendet", bubbleSpokenText(null, "Ich bringe sie.", "14:03", "Gesendet"))
         assertEquals("Ich bringe sie. 14:03", bubbleSpokenText("  ", "Ich bringe sie.", "14:03", null))
+        // Ohne Zeit (noch nicht beim Server) steht nur der Zustand.
+        assertEquals("Ich bringe sie. Nicht gesendet", bubbleSpokenText(null, "Ich bringe sie.", "", "Nicht gesendet"))
+    }
+
+    @Test
+    fun theLineUnderABubbleHasTimeAndStateInSmallLetters() {
+        assertEquals("13:10, gesendet", bubbleMeta("13:10", "Gesendet"))
+        assertEquals("13:10", bubbleMeta("13:10", null))
+        assertEquals("Wird gesendet …", bubbleMeta("", "Wird gesendet …"))
+        assertEquals("", bubbleMeta("", null))
     }
 
     @Test

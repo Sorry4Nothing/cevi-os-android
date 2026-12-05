@@ -35,6 +35,7 @@ import io.github.sorry4nothing.cevios.ui.RoundButton
 import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.ActionSheet
 import io.github.sorry4nothing.cevios.ui.CheckRow
 
@@ -44,7 +45,7 @@ import io.github.sorry4nothing.cevios.ui.CheckRow
  * dessen Quelle die Rolle nicht lesen darf, fehlt in der Antwort und damit hier. Zustand steht immer als Symbol und Wort.
  */
 @Composable
-fun CheckScreen(frame: LiveFrame, check: CheckViewModel, rights: CheckRights) {
+fun CheckScreen(frame: LiveFrame, check: CheckViewModel, rights: CheckRights, nav: LiveNav) {
     val state by check.data.collectAsState()
     val busy by check.busy.collectAsState()
     var adding by remember { mutableStateOf(false) }
@@ -57,7 +58,7 @@ fun CheckScreen(frame: LiveFrame, check: CheckViewModel, rights: CheckRights) {
         title = stringResource(R.string.check_title),
         subtitle = frame.camp?.title,
         camp = frame.camp, queue = frame.queue, online = frame.online, onOpenQueue = frame.onOpenQueue, writer = check.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), frame.onBack),
+        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_start), frame.onBack),
         banners = { CheckNoticeBanner(check) },
     ) {
         when (val result = state) {
@@ -70,7 +71,7 @@ fun CheckScreen(frame: LiveFrame, check: CheckViewModel, rights: CheckRights) {
                     data.check?.let { SummaryCard(it) }
                     data.check?.let { current ->
                         // Sind die eigenen Punkte unten zu sehen, steht ihr Prüfer nicht noch einmal als Karte da.
-                        CheckRules.sortedCheckers(current).filterNot { it.id == OWN_CHECKER && points != null }.forEach { CheckerCard(it) }
+                        CheckRules.sortedCheckers(current).filterNot { it.id == OWN_CHECKER && points != null }.forEach { checker -> CheckerCard(checker, checkerGoal(checker, nav)) }
                     }
                     if (points != null) {
                         PointsSection(
@@ -166,7 +167,7 @@ private fun SummaryCard(check: CampCheck) {
 }
 
 @Composable
-private fun CheckerCard(checker: CheckChecker) {
+private fun CheckerCard(checker: CheckChecker, goal: CheckGoal?) {
     CeviCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s3), verticalAlignment = Alignment.CenterVertically) {
             Text(checker.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
@@ -176,7 +177,21 @@ private fun CheckerCard(checker: CheckChecker) {
             Text(stringResource(R.string.check_nothing_to_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         checker.notes.forEach { NoteBlock(it) }
+        // Der Weg zur Ursache (Board N3): nur, wo es etwas zu tun gibt.
+        if (goal != null && checker.level != CheckLevel.READY) TextActionButton(stringResource(goal.label), goal.open)
     }
+}
+
+/** Wohin ein Prüfer führt: die Seite, auf der man behebt, was er meldet. */
+private class CheckGoal(@androidx.annotation.StringRes val label: Int, val open: () -> Unit)
+
+private fun checkerGoal(checker: CheckChecker, nav: LiveNav): CheckGoal? = when (checker.id) {
+    "aufgaben" -> nav.onOpenTasks?.let { CheckGoal(R.string.check_go_tasks, it) }
+    "meilensteine" -> CheckGoal(R.string.check_go_timeline) { nav.onOpenArea(LiveArea.TIMELINE) }
+    "packliste" -> CheckGoal(R.string.check_go_packing) { nav.onOpenArea(LiveArea.PACKING) }
+    "notfall" -> CheckGoal(R.string.check_go_emergency) { nav.onOpenArea(LiveArea.EMERGENCY) }
+    "adressbuch" -> CheckGoal(R.string.check_go_addressbook) { nav.onOpenArea(LiveArea.ADDRESSBOOK) }
+    else -> null
 }
 
 @Composable

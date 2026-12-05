@@ -14,18 +14,23 @@
     <string name="role_function_leading">Leitung</string>
 
     <string name="cal_link_title">Mein Kalender-Link</string>
-    <string name="cal_link_text">Abonniere nur deine Termine in Handy oder Outlook. Der Link gehört nur dir.</string>
     <string name="cal_link_loading">Link wird geladen</string>
-    <string name="cal_link_none">Du hast noch keinen Link.</string>
-    <string name="cal_link_active">Dein Link ist aktiv und endet auf «%1$s». Er wird dir nur einmal angezeigt.</string>
+    <string name="cal_link_none">Du hast noch keinen Link. Mit einem Link holen Kalender-Apps deine Programme.</string>
+    <string name="cal_link_active">Dein Link ist aktiv und endet auf «%1$s». Kalender-Apps holen damit deine Programme.</string>
     <string name="cal_link_create">Link erzeugen</string>
     <string name="cal_link_copy">Link kopieren</string>
     <string name="cal_link_copied">Link kopiert.</string>
     <string name="cal_link_renew">Link neu erzeugen</string>
-    <string name="cal_link_renew_hint">Der alte Link funktioniert nach «Link neu erzeugen» nicht mehr.</string>
-    <string name="cal_link_fresh">Neuer Link: Kopiere ihn jetzt. Später zeigt ihn die App nicht mehr. Gib ihn nicht weiter.</string>
+    <string name="cal_link_renew_title">Kalender-Link neu erzeugen?</string>
+    <string name="cal_link_renew_text">Der alte Link hört sofort auf. Kalender, die ihn abonniert haben, bekommen keine Programme mehr, bis du den neuen eingibst.</string>
+    <string name="cal_link_renew_confirm">Neu erzeugen</string>
+    <string name="cal_link_fresh">Link erzeugt. Kopiere ihn jetzt, später zeigt die App ihn nicht mehr. Gib ihn nicht weiter.</string>
     <string name="cal_link_revoke">Link widerrufen</string>
+    <string name="cal_link_revoke_title">Kalender-Link widerrufen?</string>
+    <string name="cal_link_revoke_text">Der Link hört sofort auf. Deine Kalender-Apps zeigen keine neuen Programme mehr.</string>
+    <string name="cal_link_revoke_confirm">Widerrufen</string>
     <string name="cal_link_saving">Link wird erzeugt</string>
+    <string name="cal_link_failed_title">Der Link lässt sich nicht laden</string>
     <string name="cal_link_failed">Das hat nicht geklappt. Versuche es nochmals.</string>
     <string name="cal_link_clipboard_label">Kalender-Link</string>
 
@@ -38,8 +43,8 @@
     <string name="events_title">Anlässe</string>
     <string name="events_loading">Anlässe werden geladen</string>
     <string name="events_empty_title">Keine Anlässe zur Anmeldung</string>
-    <string name="events_empty_text">Hier stehen Anlässe, zu denen du dich oder deine Kinder anmelden kannst. Sobald es einen gibt, siehst du ihn hier.</string>
-    <string name="events_section_open">Offene Anmeldungen</string>
+    <string name="events_empty_text">Hier stehen Anlässe, zu denen du dich oder deine Kinder anmelden kannst. Sobald es einen gibt, steht er hier und am Reiter erscheint ein Punkt.</string>
+    <string name="events_section_open">Anmeldung offen</string>
     <string name="events_section_registered">Angemeldet</string>
     <string name="events_section_closed">Anmeldung geschlossen</string>
     <string name="events_open">Anmeldung öffnen</string>
@@ -49,7 +54,6 @@
     </plurals>
     <!-- Meine Anfragen: Terminvorschläge und Raumanfragen in einem Bildschirm -->
     <string name="requests_row">Meine Anfragen</string>
-    <string name="requests_row_count">%1$d offen</string>
     <string name="requests_title">Meine Anfragen</string>
     <string name="requests_back_profile">Zurück zu Profil</string>
     <string name="requests_tab_proposals">Terminvorschläge</string>
@@ -66,11 +70,11 @@
     <string name="proposal_field_last_day">Letzter Tag</string>
     <string name="proposal_field_from">Von</string>
     <string name="proposal_field_to">Bis</string>
-    <string name="proposal_field_time_hint">Zeit, zum Beispiel 14:00</string>
-    <string name="proposal_field_place">Ort (freiwillig)</string>
+    <string name="proposal_field_time_hint">z. B. 14:00</string>
+    <string name="proposal_field_place">Ort</string>
     <string name="proposal_field_groups">Wer soll den Termin sehen?</string>
     <string name="proposal_section_stages">Stufen</string>
-    <string name="proposal_section_leaders">Leitende (Funktion und Team)</string>
+    <string name="proposal_section_leaders">Leitende</string>
     <string name="proposal_section_camp">Lager</string>
     <string name="proposal_section_event">Anlass</string>
     <string name="proposal_section_other">Weitere Gruppen</string>
@@ -80,7 +84,7 @@
     <string name="proposal_seen_members">Sichtbar für alle, die zu einer der gewählten Gruppen gehören.</string>
     <string name="proposal_seen_stages_leaders">Sichtbar für Eltern und Leitende der gewählten Stufen und für Leitende der gewählten Funktionen und Teams.</string>
     <string name="proposal_seen_mixed">Sichtbar für alle, die zu einer der gewählten Gruppen gehören. Bei Stufen sehen es auch die Eltern.</string>
-    <string name="proposal_field_description">Beschreibung (freiwillig)</string>
+    <string name="proposal_field_description">Beschreibung</string>
     <string name="proposal_pick_date">Datum wählen</string>
     <string name="proposal_no_date">Nicht gewählt</string>
     <string name="proposal_send">Vorschlag senden</string>
@@ -108,9 +112,10 @@
     <string name="proposal_all_day_word">ganztägig</string>
 
     <!-- Anlass-Anmeldung -->
-    <string name="anlass_title">Anmeldung %1$s</string>
+    <string name="anlass_title">%1$s</string>
     <string name="anlass_loading">Anmeldung wird geladen</string>
     <string name="back_to_event">Zurück zum Termin</string>
+    <string name="back_to_events">Zurück zu Anlässe</string>
     <string name="anlass_account">Aus deinem Konto</string>
     <string name="anlass_account_hint">Stimmt etwas nicht? Ändere es im Profil.</string>
     <string name="anlass_extra">Zusätzliche Angaben</string>
@@ -126,7 +131,7 @@
     <string name="anlass_unregister">Abmelden</string>
     <string name="anlass_registered">Angemeldet</string>
     <string name="anlass_saving">Anmeldung wird gesendet</string>
-    <string name="anlass_done_registered">%1$s ist angemeldet.</string>
+    <string name="anlass_done_registered">%1$s ist angemeldet. Die Leitung sieht die Anmeldung jetzt.</string>
     <string name="anlass_done_changed">Die Änderung ist gespeichert.</string>
     <string name="anlass_done_unregistered">%1$s ist abgemeldet.</string>
     <string name="anlass_failed">Das hat nicht geklappt. Deine Eingabe ist noch da. Versuche es nochmals.</string>
@@ -139,7 +144,6 @@
 
     <!-- Benachrichtigungen -->
     <string name="notifications_lager_title">Lager</string>
-    <string name="notifications_lager_failed">Die Schalter für das Lager sind nicht geladen. Versuche es nochmals.</string>
 
     <!-- Push-Ziel -->
     <string name="channel_termine">Termine</string>
@@ -161,7 +165,7 @@
     <string name="room_cancel_booking">Buchung absagen</string>
     <string name="room_cancel_booking_label">Buchung von «%1$s» absagen</string>
     <string name="room_cancel_title">Buchung absagen?</string>
-    <string name="room_cancel_text">«%1$s» ist dann am %2$s nicht mehr für dich reserviert.</string>
+    <string name="room_cancel_text">%1$s, %2$s. Der Raum wird für andere frei.</string>
     <string name="room_notice_withdrawn">Deine Anfrage ist zurückgezogen.</string>
     <string name="room_notice_cancelled">Die Buchung ist abgesagt.</string>
     <string name="room_notice_failed">Das hat nicht geklappt. Versuche es nochmals.</string>
@@ -176,7 +180,7 @@
     <string name="room_field_date">Datum</string>
     <string name="room_field_from">Von</string>
     <string name="room_field_to">Bis</string>
-    <string name="room_field_time_hint">Zeit, zum Beispiel 14:00</string>
+    <string name="room_field_time_hint">z. B. 14:00</string>
     <string name="room_field_purpose">Zweck</string>
     <string name="room_field_purpose_hint">Eine Zeile. Bitte keine Angaben zur Gesundheit.</string>
     <string name="room_send">Raum anfragen</string>
@@ -210,9 +214,9 @@
     <string name="decide_reject">Ablehnen</string>
     <string name="decide_deciding">Entscheid wird gesendet</string>
     <string name="decide_confirm_title">Anfrage bestätigen?</string>
-    <string name="decide_confirm_text">«%1$s» ist am %2$s reserviert. Die anfragende Person bekommt eine Mitteilung. Du kannst das nicht zurücknehmen.</string>
+    <string name="decide_confirm_text">%1$s, %2$s</string>
     <string name="decide_reject_title">Anfrage ablehnen</string>
-    <string name="decide_reject_label">Begründung (die anfragende Person liest sie)</string>
+    <string name="decide_reject_label">Begründung</string>
     <string name="decide_check">Liste prüfen</string>
     <string name="decide_notice_confirmed">Bestätigt. Die anfragende Person bekommt eine Mitteilung.</string>
     <string name="decide_notice_rejected">Abgelehnt. Die anfragende Person sieht deine Begründung.</string>
@@ -223,4 +227,50 @@
     <string name="decide_notice_not_allowed">Du darfst diese Anfrage nicht entscheiden. Die Liste ist aktuell.</string>
     <string name="decide_notice_offline">Ohne Netz. Es ist offen, ob dein Entscheid angekommen ist. Prüfe die Liste, bevor du ihn nochmals sendest.</string>
     <string name="decide_notice_failed">Das hat nicht geklappt. Es ist offen, ob dein Entscheid angekommen ist. Prüfe die Liste, bevor du ihn nochmals sendest.</string>
+    <string name="events_intro">Termine mit Anmeldung. Programme ohne Anmeldung stehen unter «Programme».</string>
+    <string name="events_section_not_yet">Anmeldung noch nicht offen</string>
+    <string name="event_not_yet">Anmeldung noch nicht offen</string>
+    <string name="event_not_yet_from">Ab %1$s</string>
+    <string name="event_partly_registered">%1$d von %2$d angemeldet</string>
+    <string name="event_deadline_short">Anmeldung bis %1$s</string>
+    <string name="requests_kind">Art der Anfrage</string>
+    <string name="request_waiting">Wartet auf Entscheid</string>
+    <string name="request_confirmed">Bestätigt</string>
+    <string name="proposal_for_stages">Für Eltern und Leitende der %1$s</string>
+    <string name="proposal_for_leaders">Nur für Leitende: %1$s</string>
+    <string name="proposal_for_groups">Für %1$s</string>
+    <string name="proposal_in_calendar">Steht jetzt im Kalender.</string>
+    <string name="proposal_offline">Keine Verbindung. Deine Eingabe ist noch da. Sende den Vorschlag nochmals, sobald du wieder Netz hast.</string>
+    <string name="proposal_section_when">Wann und was</string>
+    <string name="field_optional">Freiwillig</string>
+    <string name="room_cancel_keep">Behalten</string>
+    <string name="room_section_when">Wann</string>
+    <string name="room_busy_field">Der Raum ist zu dieser Zeit schon belegt. Wähle eine andere Zeit.</string>
+    <string name="decide_intro">Älteste zuerst. Du entscheidest für: %1$s.</string>
+    <string name="decide_confirm_for">, für %1$s</string>
+    <string name="decide_confirm_after">. Danach ist der Raum für diese Zeit belegt.</string>
+    <string name="decide_reject_hint">Die anfragende Person sieht diesen Satz.</string>
+    <string name="decide_reject_hint_named">%1$s sieht diesen Satz.</string>
+    <string name="anlass_already_registered">Schon angemeldet</string>
+    <string name="anlass_registered_on">Angemeldet am %1$s</string>
+    <string name="anlass_register_named">%1$s anmelden</string>
+    <string name="anlass_unregister_named">%1$s abmelden</string>
+    <string name="anlass_change_answers">Antworten ändern</string>
+    <string name="anlass_no_mail">Du bekommst keine E-Mail. Die Anmeldung steht danach hier und unter «Anlässe».</string>
+    <string name="anlass_deadline_short">Anmeldung bis %1$s.</string>
+    <string name="anlass_deadline_children">Anmeldung bis %1$s. Du meldest jedes Kind einzeln an.</string>
+    <string name="anlass_closed_since">Die Anmeldung ist seit %1$s geschlossen.</string>
+    <string name="anlass_closed_plain">Die Anmeldung ist geschlossen.</string>
+    <string name="anlass_closed_ask">%1$s Für Änderungen schreib der Leitung.</string>
+    <string name="anlass_not_registered_closed">Nicht angemeldet</string>
+    <string name="anlass_not_target">Der Anlass richtet sich nicht an %1$s. Die Anmeldung ist nicht möglich.</string>
+    <string name="anlass_gone_text">Diesen Anlass gibt es nicht mehr. Vielleicht wurde er verschoben oder abgesagt.</string>
+    <string name="anlass_too_many">Zu viele Anmeldungen in kurzer Zeit. Warte einen Moment und versuche es dann nochmals.</string>
+    <string name="anlass_offline">Keine Verbindung. Deine Eingabe ist noch da. Versuche es nochmals, sobald du wieder Netz hast.</string>
+    <string name="date_apply">Übernehmen</string>
+    <string name="date_past_hint">Vergangene Tage sind nicht wählbar.</string>
+    <plurals name="event_children_registered">
+        <item quantity="one">%d Kind angemeldet</item>
+        <item quantity="other">%d Kinder angemeldet</item>
+    </plurals>
 </resources>

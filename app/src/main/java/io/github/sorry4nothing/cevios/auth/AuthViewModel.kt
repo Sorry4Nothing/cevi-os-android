@@ -8,13 +8,19 @@ import androidx.lifecycle.viewModelScope
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.chat.Profile
 import io.github.sorry4nothing.cevios.net.ApiError
+import io.github.sorry4nothing.cevios.lager.OfflineEntry
 import io.github.sorry4nothing.cevios.net.ApiResult
+import io.github.sorry4nothing.cevios.net.Background
 import io.github.sorry4nothing.cevios.security.LockState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+private const val OFFLINE_RETRY_MS = 15_000L
 
 /**
  * Die ViewModels (Programme, Chat) einer angemeldeten Person. Sie liegen in einem eigenen Speicher, der beim Abmelden
@@ -22,6 +28,43 @@ import kotlinx.coroutines.launch
  */
 class SessionScope : ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()
+}
+
+/**
+ * Der Speicher der angemeldeten Person und was nach dem Sperren mit ihm geschieht. Beim Sperren bleibt er stehen (`keepForRelock`),
+ * damit Chat-Entwürfe und angefangene Formulare nach dem Entsperren noch da sind (F-62); das nächste Betreten (`enter`) nimmt ihn
+ * wieder auf. In jedem anderen Fall (Abmelden, Sitzungsende, anderer Schritt) wird er geleert (`drop`).
+ */
+class SessionScopes {
+    var current: SessionScope? = null
+        private set
+    private var keep = false
+
+    /** Ob das letzte [enter] den Speicher von vor dem Sperren wieder aufgenommen hat: Dann laden die Listen vom Server neu. */
+    var resumed = false
+        private set
+
+    fun keepForRelock() {
+        keep = current != null
+    }
+
+    /** Der Speicher fürs Betreten der App: der bestehende nach dem Sperren, sonst ein frischer (der alte wird geleert). */
+    fun enter(): SessionScope {
+        val existing = current
+        val reuse = keep && existing != null
+        keep = false
+        resumed = reuse
+        if (reuse) return existing!!
+        existing?.viewModelStore?.clear()
+        return SessionScope().also { current = it }
+    }
+
+    /** Der Speicher endet: Die nächste Person oder der nächste Schritt sieht nichts davon. */
+    fun drop() {
+        keep = false
+        current?.viewModelStore?.clear()
+        current = null
+    }
 }
 
 sealed interface AuthState {
@@ -32,10 +75,18 @@ sealed interface AuthState {
     data object Locked : AuthState
 
     /** Die Antwort kam nicht (offline, Fehler); `error` sagt warum. */
-    data class Failed(val error: ApiError) : AuthState
+    data class Failed(
+        val error: ApiError,
+        val retryAfterSeconds: Int? = null,
+        /** Ohne Netz, aber mit gespeichertem Lager: «Lager ohne Netz öffnen» (F-45). */
+        val offline: OfflineEntry? = null,
+    ) : AuthState
 
-    /** Niemand angemeldet. `expired`: Die Sitzung ist abgelaufen oder wurde beendet. */
-    data class SignedOut(val expired: Boolean) : AuthState
+    /**
+     * Niemand angemeldet. `expired`: Die Sitzung ist abgelaufen oder wurde beendet. `biometricChanged`: Fingerabdruck oder Gesicht
+     * auf dem Gerät haben sich geändert; die Person meldet sich einmal mit dem Passwort an (Board AU7).
+     */
+    data class SignedOut(val expired: Boolean, val biometricChanged: Boolean = false) : AuthState
 
     /** Die Person hat noch ein Startpasswort und muss ein eigenes wählen. */
     data object MustChangePassword : AuthState
@@ -43,7 +94,14 @@ sealed interface AuthState {
     /** Erster Start: Die Person nimmt die Datenschutzerklärung zur Kenntnis. */
     data class Welcome(val profile: Profile) : AuthState
 
-    data class SignedIn(val profile: Profile, val scope: SessionScope) : AuthState
+    /** `resumed`: Die App kommt aus der Sperre und hat den Speicher von vorher wieder (F-62); die Listen laden neu. */
+    data class SignedIn(val profile: Profile, val scope: SessionScope, val resumed: Boolean = false) : AuthState
+
+    /**
+     * Kaltstart ohne Netz mit gespeicherter Sitzung (F-45): Die App öffnet das zuletzt benutzte Lager aus dem verschlüsselten
+     * Zwischenspeicher, mit dem Stand von damals. Sie fragt im Hintergrund nach dem Netz und wechselt dann in die volle App.
+     */
+    data class Offline(val profile: Profile, val campId: String, val scope: SessionScope) : AuthState
 }
 
 /** Zustand eines Formulars (Anmelden, Passwort, Datenschutz): läuft gerade etwas, und was ging schief. */
@@ -68,6 +126,8 @@ class AuthViewModel(
     private val forgetSession: () -> Unit,
     private val lock: LockState,
     private val hasSession: () -> Boolean,
+    /** Das Lager, das die App ohne Netz öffnen kann (verschlüsselter Zwischenspeicher); `null`: es bleibt bei der Fehlerseite. */
+    private val offlineEntry: () -> OfflineEntry? = { null },
 ) : ViewModel() {
     private val _state = MutableStateFlow<AuthState>(AuthState.Loading)
     val state: StateFlow<AuthState> = _state.asStateFlow()
@@ -82,6 +142,10 @@ class AuthViewModel(
     /** Zustand von «Profilbild ändern» und «Profilbild entfernen» (getrennt von Abmelden und Passwort). */
     private val _imageForm = MutableStateFlow(FormState())
     val imageForm: StateFlow<FormState> = _imageForm.asStateFlow()
+
+    /** Nach «Bild entfernen»: Das Bild von vorher steht bereit, damit «Rückgängig» es zurückbringt (nur im Arbeitsspeicher). */
+    private val _imageRemoved = MutableStateFlow<ImageRemoved?>(null)
+    val imageRemoved: StateFlow<ImageRemoved?> = _imageRemoved.asStateFlow()
 
     /**
      * Das Passwort des Logins, nur im Arbeitsspeicher und nur, bis der Pflichtwechsel durch ist: Der Server verlangt zum Ändern
@@ -104,7 +168,9 @@ class AuthViewModel(
     /** Gilt ab dem Entsperren, bis der Prozess endet: Danach fragt der Start wieder. */
     private var unlocked = false
 
-    private var scope: SessionScope? = null
+    private val scopes = SessionScopes()
+    private fun sessionScope() = scopes.enter()
+    private fun dropScope() = scopes.drop()
 
     init {
         start()
@@ -124,15 +190,16 @@ class AuthViewModel(
     }
 
     /**
-     * Die App war eine Weile im Hintergrund: Mit eingeschaltetem Entsperren zeigt sie wieder den Sperrbildschirm. Die Daten der
-     * Sitzung verlassen den Arbeitsspeicher, die Sitzung selbst bleibt; nach dem Ausweis lädt die App neu.
+     * Die App war eine Weile im Hintergrund: Mit eingeschaltetem Entsperren zeigt sie wieder den Sperrbildschirm. Angefangene
+     * Eingaben (Chat-Entwurf, Formulare) bleiben nach dem Entsperren erhalten (F-62): Der Speicher der Sitzung bleibt, nur die
+     * Daten vom Server lädt die App neu. Er endet mit Abmelden, Sitzungsende und Wechsel der Person.
      */
     fun relock() {
-        if (!lock.enabled || _state.value !is AuthState.SignedIn) return
+        if (!lock.enabled || (_state.value !is AuthState.SignedIn && _state.value !is AuthState.Offline)) return
         unlocked = false
-        scope?.viewModelStore?.clear()
-        scope = null
+        scopes.keepForRelock()
         _imageForm.value = FormState()
+        _imageRemoved.value = null
         _form.value = FormState()
         _passwordSaved.value = false
         _state.value = AuthState.Locked
@@ -154,7 +221,7 @@ class AuthViewModel(
     fun lockInvalidated() {
         turnLockOff()
         leave(expired = false)
-        _form.value = FormState(error = R.string.lock_changed)
+        _state.value = AuthState.SignedOut(expired = false, biometricChanged = true)
     }
 
     /** Die Person hat das Entsperren eingeschaltet (der Schlüssel ist angelegt und einmal benutzt). */
@@ -233,6 +300,7 @@ class AuthViewModel(
     fun uploadImage(prepare: suspend () -> ByteArray?) {
         if (_imageForm.value.running) return
         _imageForm.value = FormState(running = true)
+        _imageRemoved.value = null
         viewModelScope.launch {
             val jpeg = prepare()
             if (jpeg == null) {
@@ -243,15 +311,36 @@ class AuthViewModel(
         }
     }
 
+    /**
+     * Entfernt das Profilbild sofort beim Server. Vorher holt die App das Bild, damit «Rückgängig» es wieder setzen kann; geht das
+     * nicht, steht der Hinweis ohne «Rückgängig».
+     */
     fun removeImage() {
         if (_imageForm.value.running) return
+        val path = (_state.value as? AuthState.SignedIn)?.profile?.imageUrl
+        _imageRemoved.value = null
         _imageForm.value = FormState(running = true)
-        viewModelScope.launch { finishImageChange(api.removeImage()) }
+        viewModelScope.launch {
+            val previous = path?.let { (api.currentImage(it) as? ApiResult.Ok)?.value }
+            val result = api.removeImage()
+            finishImageChange(result)
+            if (result is ApiResult.Ok) _imageRemoved.value = ImageRemoved(previous)
+        }
+    }
+
+    /** «Rückgängig» nach «Bild entfernen»: setzt das Bild von vorher wieder. */
+    fun undoRemoveImage() {
+        val previous = _imageRemoved.value?.previous ?: return
+        uploadImage { previous }
+    }
+
+    fun closeImageNotice() {
+        _imageRemoved.value = null
     }
 
     private suspend fun finishImageChange(result: ApiResult<Unit>) {
         when (result) {
-            is ApiResult.Failure -> _imageForm.value = if (result.error == ApiError.NOT_SIGNED_IN) FormState() else failureForm(result, result.error.text)
+            is ApiResult.Failure -> _imageForm.value = if (result.error == ApiError.NOT_SIGNED_IN) FormState() else failureForm(result, imageErrorText(result))
             is ApiResult.Ok -> {
                 val fresh = (api.profile() as? ApiResult.Ok)?.value
                 val current = _state.value
@@ -278,11 +367,11 @@ class AuthViewModel(
     /** Das Profil lädt neu: Danach zeigt die App, ob noch ein Schritt fehlt (Passwort, Datenschutz). */
     private suspend fun resolve() {
         when (val result = api.session()) {
-            is ApiResult.Failure -> fail(result.error)
+            is ApiResult.Failure -> fail(result)
             is ApiResult.Ok -> {
                 val session = result.value
                 if (session == null) leave(expired = false)
-                else if (session.user.mussPasswortAendern) _state.value = AuthState.MustChangePassword
+                else if (session.user.mussPasswortAendern) { dropScope(); _state.value = AuthState.MustChangePassword }
                 else loadProfile()
             }
         }
@@ -290,27 +379,59 @@ class AuthViewModel(
 
     private suspend fun loadProfile() {
         when (val result = api.profile()) {
-            is ApiResult.Failure -> fail(result.error)
+            is ApiResult.Failure -> fail(result)
             is ApiResult.Ok -> {
                 val profile = result.value
                 when {
-                    profile.mustChangePassword -> _state.value = AuthState.MustChangePassword
-                    profile.privacyReadAt == null -> _state.value = AuthState.Welcome(profile)
+                    profile.mustChangePassword -> { dropScope(); _state.value = AuthState.MustChangePassword }
+                    profile.privacyReadAt == null -> { dropScope(); _state.value = AuthState.Welcome(profile) }
                     else -> enter(profile)
                 }
             }
         }
     }
 
-    /** Bei 429 mit Wartezeit sagt der Text, wie lange; sonst der Text des Aufrufs. */
-    private fun fail(error: ApiError) {
-        if (error == ApiError.NOT_SIGNED_IN) leave(expired = true) else _state.value = AuthState.Failed(error)
+    /**
+     * Fehlt nur das Netz und gibt es ein gespeichertes Lager, bietet die Fehlerseite «Lager ohne Netz öffnen» an (F-45, Board
+     * SYS1/AU2); die App öffnet es nicht von selbst. Bei 429 trägt der Zustand die Wartezeit, damit sie sichtbar abläuft.
+     */
+    private fun fail(failure: ApiResult.Failure) {
+        val error = failure.error
+        when {
+            error == ApiError.NOT_SIGNED_IN -> leave(expired = true)
+            error == ApiError.NETWORK && hasSession() -> _state.value = AuthState.Failed(error, offline = offlineEntry())
+            else -> _state.value = AuthState.Failed(error, failure.retryAfterSeconds)
+        }
+    }
+
+    /** «Lager ohne Netz öffnen»: das zuletzt benutzte Lager aus dem verschlüsselten Zwischenspeicher. */
+    fun openOfflineCamp() {
+        (_state.value as? AuthState.Failed)?.offline?.let(::enterOffline)
+    }
+
+    private var retry: Job? = null
+
+    private fun enterOffline(entry: OfflineEntry) {
+        // Schon offen: Das Netz fehlt weiter, die App bleibt, wie sie ist (ein neuer Speicher der Sitzung liesse alles neu laden).
+        if (_state.value is AuthState.Offline) return
+        val fresh = sessionScope()
+        _state.value = AuthState.Offline(entry.profile, entry.campId, fresh)
+        retry?.cancel()
+        // Alle 15 Sekunden still fragen, ob das Netz da ist; die Anfrage zählt nicht als Aktion der Person (kein Ladekreis über der App).
+        retry = viewModelScope.launch(Background()) {
+            while (_state.value is AuthState.Offline) {
+                delay(OFFLINE_RETRY_MS)
+                if (_state.value !is AuthState.Offline) break
+                val result = api.session()
+                if (result is ApiResult.Failure && result.error == ApiError.NETWORK) continue
+                resolve()
+            }
+        }
     }
 
     private fun enter(profile: Profile) {
-        scope?.viewModelStore?.clear()
-        val fresh = SessionScope().also { scope = it }
-        _state.value = AuthState.SignedIn(profile, fresh)
+        val scope = sessionScope()
+        _state.value = AuthState.SignedIn(profile, scope, scopes.resumed)
     }
 
     private var rechecking = false
@@ -326,8 +447,7 @@ class AuthViewModel(
             try {
                 val profile = (api.profile() as? ApiResult.Ok)?.value
                 if (profile != null && profile.mustChangePassword) {
-                    scope?.viewModelStore?.clear()
-                    scope = null
+                    dropScope()
                     _state.value = AuthState.MustChangePassword
                 }
             } finally {
@@ -340,9 +460,9 @@ class AuthViewModel(
     private fun leave(expired: Boolean) {
         rememberStartPassword(null)
         forgetSession()
-        scope?.viewModelStore?.clear()
-        scope = null
+        dropScope()
         _imageForm.value = FormState()
+        _imageRemoved.value = null
         _form.value = FormState()
         _passwordSaved.value = false
         _state.value = AuthState.SignedOut(expired)
@@ -358,6 +478,6 @@ class AuthViewModel(
     }
 
     override fun onCleared() {
-        scope?.viewModelStore?.clear()
+        scopes.drop()
     }
 }

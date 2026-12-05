@@ -1,25 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Platzhalter beim Laden: statische Balken in der Form des Inhalts, kein Schimmer. -->
+<!-- Platzhalter beim Laden: drei statische Balken (70, 90 und 50 Prozent), kein Schimmer. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="0dp"
-    android:layout_weight="1"
+    android:layout_height="wrap_content"
     android:importantForAccessibility="no"
     android:orientation="vertical">
 
-    <FrameLayout
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="18dp"
+        android:layout_height="20dp"
         android:layout_marginTop="10dp"
-        android:background="@drawable/widget_bar" />
-    <FrameLayout
+        android:orientation="horizontal"
+        android:weightSum="100">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="70"
+            android:background="@drawable/widget_bar" />
+    </LinearLayout>
+
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="12dp"
         android:layout_marginTop="10dp"
-        android:background="@drawable/widget_bar" />
-    <FrameLayout
+        android:orientation="horizontal"
+        android:weightSum="100">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="90"
+            android:background="@drawable/widget_bar" />
+    </LinearLayout>
+
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="12dp"
         android:layout_marginTop="10dp"
-        android:background="@drawable/widget_bar" />
+        android:orientation="horizontal"
+        android:weightSum="100">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="50"
+            android:background="@drawable/widget_bar" />
+    </LinearLayout>
 </LinearLayout>

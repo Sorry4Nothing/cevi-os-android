@@ -2,6 +2,7 @@ package io.github.sorry4nothing.cevios.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -56,26 +57,27 @@ import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.cevi
 
 /**
- * Die Ziele der beiden Docks. Die Reihenfolge ist die Richtung des Übergangs: Wer weiter hinten liegt, schiebt von rechts herein.
- * Im Bereich Programme gilt [PROGRAM], im Lager [CAMP]; der Chat ist in beiden derselbe.
+ * Die Ziele der beiden Docks (Board N0). Programme: [PROGRAM], Lager: [CAMP]. Das Profil ist kein Ziel, sondern der Avatar im Kopf;
+ * Pinnwand und Chat liegen im Lager im Start und im Blatt «Mehr». «Mehr» öffnet ein Blatt und ist nur aktiv, solange eine Seite
+ * daraus offen ist.
  */
 enum class Destination(@StringRes val text: Int, @DrawableRes val icon: Int) {
     START(R.string.tab_start, R.drawable.ic_home),
     TASKS(R.string.tab_tasks, R.drawable.ic_list_check),
-    PINBOARD(R.string.tab_pinboard, R.drawable.ic_pin),
+    PLAN(R.string.tab_plan, R.drawable.ic_bed),
     PROGRAMS(R.string.tab_programs, R.drawable.ic_calendar),
     EVENTS(R.string.tab_events, R.drawable.ic_calendar_plus),
     CHAT(R.string.tab_chat, R.drawable.ic_chat),
     SHOP(R.string.tab_shop, R.drawable.ic_bag),
-    PROFILE(R.string.tab_profile, R.drawable.ic_profile),
     MORE(R.string.tab_more, R.drawable.ic_more_horizontal),
     ;
 
-    companion object {
-        val PROGRAM = listOf(PROGRAMS, EVENTS, CHAT, SHOP, PROFILE)
+    /** Zu welchem Bereich das Ziel gehört. */
+    val area: Area get() = if (this in CAMP) Area.CAMP else Area.PROGRAMS
 
-        /** Im Lager kommen die Ziele der Module dazu, sobald es sie gibt (Einteilung und «Im Lager» mit A3 und A4). */
-        val CAMP = listOf(START, TASKS, PINBOARD, CHAT, MORE)
+    companion object {
+        val PROGRAM = listOf(PROGRAMS, EVENTS, CHAT, SHOP)
+        val CAMP = listOf(START, TASKS, PLAN, MORE)
     }
 }
 
@@ -103,20 +105,28 @@ fun MainScaffold(
     destinations: List<Destination> = Destination.PROGRAM,
     content: @Composable () -> Unit,
 ) {
+    val motion = rememberMotionEnabled()
+    // Beim Wechsel des Bereichs überblendet das Dock mit dem Inhalt (260 ms); ein Dock mit einem Ziel weniger tauscht nur still aus.
+    val dock: @Composable (List<Destination>, Boolean, Modifier) -> Unit = { list, vertical, modifier ->
+        AnimatedContent(
+            list,
+            modifier = modifier,
+            transitionSpec = { areaTransition(motion) },
+            contentKey = { it.firstOrNull()?.area },
+            label = "dock",
+        ) { shown -> Dock(active, shown, onDestination, unread, vertical, Modifier) }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (maxWidth >= WideBreakpoint) {
             Row(Modifier.fillMaxSize().padding(start = Spacing.s3)) {
-                Dock(active, destinations, onDestination, unread, vertical = true, Modifier.padding(vertical = Spacing.s3).widthIn(min = Sizes.dockWidth).width(IntrinsicSize.Max))
+                dock(destinations, true, Modifier.padding(vertical = Spacing.s3).widthIn(min = Sizes.dockWidth).width(IntrinsicSize.Max))
                 Spacer(Modifier.width(Spacing.s4))
                 content()
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f)) { content() }
-                Dock(
-                    active, destinations, onDestination, unread, vertical = false,
-                    Modifier.padding(start = Spacing.s3, end = Spacing.s3, top = Spacing.s2, bottom = Spacing.s3),
-                )
+                dock(destinations, false, Modifier.padding(start = Spacing.s3, end = Spacing.s3, top = Spacing.s2, bottom = Spacing.s3))
             }
         }
     }

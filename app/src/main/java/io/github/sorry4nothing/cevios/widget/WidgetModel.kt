@@ -5,15 +5,16 @@ import java.time.ZonedDateTime
 
 /**
  * Das Datenmodell der Widgets. Es enthält nur, was ein Widget zeigen darf: **keine Kindernamen** (der Stand der Zusagen ist eine Zahl),
- * **keine Chat-Inhalte oder Namen** (nur Zähler), **keine Telefonnummern**, **keine Namen anderer Personen**, Adressen nur als
- * Treffpunkt in [ProgramRow.place]. Die verbotenen Felder gibt es hier gar nicht; `WidgetRedactionTest` hält das fest.
+ * **keine Chat-Inhalte oder Namen** (nur Zähler), **keine Namen anderer Personen**, **keine Freitexte aus dem Lager** («Wichtig heute»
+ * und Aufgaben sind nur Zahlen, F-53), Adressen nur als Treffpunkt in [ProgramRow.place]. Die verbotenen Felder gibt es hier gar nicht;
+ * `WidgetRedactionTest` hält das fest. Die Nummern der Notfall-Zeilen werden nie angezeigt, nur gewählt.
  */
 enum class WidgetKind(val wire: String, val needsCamp: Boolean) {
     PROGRAM("programm", false),
     CALENDAR("kalender", false),
     CAMP_TODAY("lager_heute", true),
     TASKS("aufgaben", true),
-    EMERGENCY("notfall", true),
+    EMERGENCY("notfall", false),
     CHAT("chat", false),
 }
 
@@ -29,20 +30,35 @@ data class ProgramRow(
     val title: String,
     val date: LocalDate?,
     val time: String?,
-    /** Der Treffpunkt; nur auf dem Homescreen gezeigt, nie in der Redaktion. */
+    /** Der Treffpunkt; nur auf dem Homescreen gezeigt (gross), nie auf dem Sperrbildschirm. */
     val place: String?,
-    val groups: List<String>,
     val status: ProgramStatus?,
 )
 
-data class CalendarRow(val id: String, val title: String, val date: LocalDate?, val time: String?, val groups: List<String>)
+data class CalendarRow(val id: String, val title: String, val date: LocalDate?, val time: String?)
 
-/** Der eigene Dienst heute: Dienstname, Abschnitt und Zeit (nie, wer sonst noch eingeteilt ist). */
-data class DutyLine(val title: String, val section: String?, val time: String?)
+/** Der eigene Dienst heute: Dienstname und Beginn (nie, wer sonst noch eingeteilt ist). */
+data class DutyLine(val title: String, val time: String?)
 
-enum class Urgency { OVERDUE, SOON, LATER, NONE }
+/** Die Warnungen des Wetters, die das Widget nennt; das Wort steht in den Ressourcen. */
+enum class WeatherWarning(val wire: String) {
+    THUNDER("gewitter"),
+    GUSTS("boeen"),
+    HEAT("hitze"),
+    RAIN("regen"),
+    ;
 
-data class TaskRow(val id: String, val title: String, val due: LocalDate?, val urgency: Urgency)
+    companion object {
+        /** Die wichtigste Warnung des Tages (Reihenfolge der Entwurfs: Gewitter zuerst); unbekannte Codes fallen weg. */
+        fun first(codes: List<String>): WeatherWarning? = entries.firstOrNull { it.wire in codes }
+    }
+}
+
+/** Eine Zeile des Notfall-Widgets: `role` ist die Beschriftung («Lagerleitung», nie ein Personenname), `number` wird nur gewählt. */
+data class DialLine(val role: String, val number: String)
+
+/** Wozu die Fusszeile des Notfall-Widgets etwas sagt. */
+enum class EmergencyNote { NONE, OFFLINE, NO_CAMP }
 
 sealed interface WidgetContent {
     val isEmpty: Boolean
@@ -51,21 +67,34 @@ sealed interface WidgetContent {
         override val isEmpty get() = rows.isEmpty()
     }
 
-    data class Calendar(val total: Int, val rows: List<CalendarRow>) : WidgetContent {
+    /** `total` zählt alle kommenden Termine, `inThirtyDays` die der nächsten 30 Tage (die Zahl auf dem Sperrbildschirm). */
+    data class Calendar(val total: Int, val inThirtyDays: Int, val rows: List<CalendarRow>) : WidgetContent {
         override val isEmpty get() = rows.isEmpty()
     }
 
-    /** `day` ist `null` ausserhalb der Lagertage. `important` sind die Titel von «Wichtig heute». */
-    data class CampToday(val campId: String, val day: Int?, val days: Int, val duty: DutyLine?, val important: List<String>) : WidgetContent {
-        override val isEmpty get() = duty == null && important.isEmpty()
+    /**
+     * `day` ist `null` ausserhalb der Lagertage; `daysToStart` ist dann die Zahl der Tage bis zum Beginn (negativ: vorbei).
+     * `important` ist die Zahl der Blöcke «Wichtig heute» (nie ihr Text, F-53); `null` ohne Recht.
+     */
+    data class CampToday(
+        val campId: String,
+        val day: Int?,
+        val days: Int,
+        val daysToStart: Int,
+        val duty: DutyLine?,
+        val important: Int?,
+        val weather: WeatherWarning?,
+    ) : WidgetContent {
+        override val isEmpty get() = day == null
     }
 
-    data class Tasks(val campId: String, val overdue: Int, val open: Int, val rows: List<TaskRow>) : WidgetContent {
+    /** Nur Zahlen (F-53): offene und überfällige eigene Aufgaben, die heute fälligen und die nächste Frist (ein Datum, kein Titel). */
+    data class Tasks(val campId: String, val open: Int, val overdue: Int, val dueToday: Int, val nextDue: LocalDate?) : WidgetContent {
         override val isEmpty get() = open == 0
     }
 
-    /** `campId` ist `null`, solange kein Lager bekannt ist: Der Knopf funktioniert trotzdem. */
-    data class Emergency(val campId: String?) : WidgetContent {
+    /** `campId` ist `null`, solange kein Lager bekannt ist; `extra` sind die Zeilen aus den Nummern des Lagers (höchstens zwei). */
+    data class Emergency(val campId: String?, val extra: List<DialLine> = emptyList(), val note: EmergencyNote = EmergencyNote.NONE) : WidgetContent {
         override val isEmpty get() = false
     }
 
@@ -75,15 +104,16 @@ sealed interface WidgetContent {
     }
 }
 
-/** Was von einem Widget bleibt, wenn die App gesperrt ist oder es auf dem Sperrbildschirm steht: Art, Zeit und Zähler. */
+/** Was auf dem Sperrbildschirm bleibt: Art, Zeit und Zähler. */
 data class Redacted(
     val kind: WidgetKind,
     /** Datum und Zeit der Zeilen; ohne Titel, Ort und Gruppe. */
     val whens: List<Pair<LocalDate?, String?>> = emptyList(),
     val counter: Int? = null,
+    /** Die zweite Zahl: überfällige Aufgaben. */
+    val secondary: Int? = null,
     val day: Int? = null,
     val days: Int? = null,
-    val dutyTime: String? = null,
 )
 
 /** Wie aktuell der gezeigte Stand ist. */
@@ -91,27 +121,31 @@ enum class Freshness { FRESH, OFFLINE, STALE }
 
 data class Stand(val freshness: Freshness, val at: ZonedDateTime, val hours: Int = 0)
 
-/** Der Zustand des Widgets; die Buchstaben sind die Codes des Entwurfs (Teil 4.5). */
+/** Der Zustand des Widgets; die Buchstaben sind die Codes des Entwurfs. */
 sealed interface WidgetScreen {
-    /** N, T, E (leer), V (veraltet), O (ohne Netz): Inhalt mit Stand. */
+    /** Inhalt mit Stand. Ist der Stand nicht frisch (ohne Netz, veraltet), zeigt das Widget statt des Inhalts den Satz und die Zeit. */
     data class Showing(val content: WidgetContent, val stand: Stand) : WidgetScreen
 
-    /** P: statische Balken. */
+    /** Auf dem Sperrbildschirm (Host «keyguard»): nur Zahlen und Zeiten, nie Titel, Namen oder Texte. */
+    data class LockScreen(val redacted: Redacted, val stand: Stand) : WidgetScreen
+
+    /** Platzhalter: statische Balken. */
     data object Placeholder : WidgetScreen
 
-    /** I: nichts geladen und nichts da; `offline`, wenn das Netz fehlt. */
+    /** Nichts geladen und nichts da; `offline`, wenn das Netz fehlt. */
     data class NeverOpened(val offline: Boolean = false) : WidgetScreen
 
-    /** U */
     data object SignedOut : WidgetScreen
 
-    /** S: App gesperrt oder Sperrbildschirm. `redacted` ist `null`, solange nichts geladen ist. */
-    data class Locked(val redacted: Redacted?) : WidgetScreen
+    /** App-Sperre aktiv: nur der Satz und «Gesperrt», keine Daten. */
+    data object Locked : WidgetScreen
 
-    /** R: kein Lager oder keine Rolle. */
+    /** Kein Lager oder keine Rolle. */
     data object NoCamp : WidgetScreen
 
-    /** F */
+    /** Das Konto darf dieses Widget nicht haben (Kinder-Konto ohne Chat oder ohne Lager): nur der Satz. */
+    data object NoAccess : WidgetScreen
+
     data object Failed : WidgetScreen
 }
 
@@ -120,13 +154,19 @@ enum class SizeClass { SMALL, MEDIUM, LARGE }
 
 /** Wohin ein Tippen führt. Die App baut daraus dasselbe Ziel wie bei einem Push (`PushTarget`). */
 sealed interface WidgetTarget {
-    data object Programs : WidgetTarget
-    data class Program(val id: String) : WidgetTarget
-    data object Chat : WidgetTarget
-    data class CampToday(val campId: String?) : WidgetTarget
-    data class CampTasks(val campId: String?) : WidgetTarget
+    /** Ziele, die die App öffnen. */
+    sealed interface InApp : WidgetTarget
 
-    /** Die Aufgabe liegt im Lager; die App löst das Lager über den Server auf. */
-    data class CampTask(val id: String) : WidgetTarget
-    data class CampEmergency(val campId: String?) : WidgetTarget
+    data object Programs : InApp
+    data class Program(val id: String) : InApp
+    data object Chat : InApp
+    data class CampToday(val campId: String?) : InApp
+    data class CampTasks(val campId: String?) : InApp
+    data class CampEmergency(val campId: String?) : InApp
+
+    /** Ein Anruf: öffnet die Telefon-App mit der Nummer (die Person wählt selbst). */
+    data class Call(val number: String) : WidgetTarget
+
+    /** «Tippe, um es nochmals zu versuchen»: lädt das Widget neu, ohne die App zu öffnen. */
+    data object Retry : WidgetTarget
 }

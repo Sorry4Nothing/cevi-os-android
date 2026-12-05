@@ -40,6 +40,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
+import java.time.LocalDate
+import io.github.sorry4nothing.cevios.ui.LocalAreaSubtitle
+import io.github.sorry4nothing.cevios.ui.StatusChip
+import io.github.sorry4nothing.cevios.ui.ChipKind
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.Avatar
@@ -56,16 +60,22 @@ import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
 import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.ListGroup
 import io.github.sorry4nothing.cevios.ui.SwitchRow
 
 /** Alle Ressorts des Lagers als Baum (Entwurf: Einstieg über «Mehr»). Tippen öffnet die Seite des Ressorts. */
 @Composable
 fun RessortListScreen(vm: TasksViewModel, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val state by vm.ressorts.collectAsState()
+    val allTasks by vm.tasks.collectAsState()
     LaunchedEffect(Unit) { vm.loadRessortsIfNeeded() }
+    // Stand je Ressort aus der Aufgabenliste: erledigt von allen, überfällig (Board N4). Fehlt die Liste, fehlt die Zeile.
+    val stats = remember(allTasks) { (allTasks as? ApiResult.Ok)?.value?.let { ressortStats(it, todayInCamp()) } }
     Column(Modifier.fillMaxSize()) {
         Header(
             title = stringResource(R.string.ressorts_title),
+            subtitle = LocalAreaSubtitle.current,
             back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_more)) { onBack() },
             focusOnTitle = true,
         )
@@ -80,7 +90,7 @@ fun RessortListScreen(vm: TasksViewModel, onBack: () -> Unit, onOpen: (String) -
                         contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = Spacing.s4),
                         verticalArrangement = Arrangement.spacedBy(Spacing.s2),
                     ) {
-                        items(ressortTree(result.value), key = { it.first.id }) { (ressort, depth) -> RessortCard(ressort, depth, onOpen) }
+                        items(ressortTree(result.value), key = { it.first.id }) { (ressort, depth) -> RessortCard(ressort, depth, stats?.get(ressort.id), onOpen) }
                     }
                 }
         }
@@ -88,11 +98,14 @@ fun RessortListScreen(vm: TasksViewModel, onBack: () -> Unit, onOpen: (String) -
 }
 
 @Composable
-private fun RessortCard(ressort: Ressort, depth: Int, onOpen: (String) -> Unit) {
+private fun RessortCard(ressort: Ressort, depth: Int, stats: RessortStats?, onOpen: (String) -> Unit) {
     val shape = MaterialTheme.shapes.medium
     val lead = ressort.leader?.display?.takeIf { it.isNotBlank() }
     val quiet = if (ressort.quiet) stringResource(R.string.ressort_quiet_label) else null
-    val sentence = listOfNotNull(ressort.name, lead?.let { stringResource(R.string.ressort_lead_line, it) }, quiet).joinToString(", ")
+    val progress = stats?.takeIf { it.total > 0 }?.let { stringResource(R.string.ressort_progress, it.done, it.total) }
+    val overdue = stats?.overdue?.takeIf { it > 0 }?.let { stringResource(R.string.start_overdue_count, it) }
+    val line = listOfNotNull(lead, progress).joinToString(", ").ifBlank { null }
+    val sentence = listOfNotNull(ressort.name, line, overdue, quiet).joinToString(", ")
     Row(
         Modifier
             .padding(start = (depth * 16).coerceAtMost(48).dp)
@@ -111,9 +124,10 @@ private fun RessortCard(ressort: Ressort, depth: Int, onOpen: (String) -> Unit) 
         RessortCode(ressort.abbreviation)
         Column(Modifier.weight(1f)) {
             Text(ressort.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            lead?.let { Text(stringResource(R.string.ressort_lead_line, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             quiet?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+        overdue?.let { StatusChip(ChipKind.NO, it) }
         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -154,7 +168,10 @@ fun RessortScreen(
             val ressort = result.value.ressort
             val own = (tasks as? ApiResult.Ok)?.value.orEmpty().filter { it.ressortId == ressort.id || it.ressort?.id == ressort.id }.filterNot { it.done }
             Column(Modifier.fillMaxSize()) {
-                Header(title = ressort.name, subtitle = stringResource(R.string.ressort_subtitle, ressort.abbreviation), back = back, focusOnTitle = true)
+                Header(
+                    title = ressort.name, subtitle = stringResource(R.string.ressort_subtitle, ressort.abbreviation), back = back,
+                    titleStyle = MaterialTheme.typography.headlineSmall, focusOnTitle = true,
+                )
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s3).padding(bottom = Spacing.s4),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s4),
@@ -166,19 +183,36 @@ fun RessortScreen(
                             vm::dismissError,
                         )
                     }
+                    // Board L35: Der Schalter «Ruhiges Ressort» steht zuerst, in einer Listengruppe.
                     if (rights.editRessorts) {
-                        SwitchRow(
-                            R.drawable.ic_group, stringResource(R.string.ressort_quiet), stringResource(R.string.ressort_quiet_hint), ressort.quiet, true,
-                        ) { vm.setRessortQuiet(ressort, it) }
+                        ListGroup {
+                            SwitchRow(
+                                R.drawable.ic_group, stringResource(R.string.ressort_quiet), stringResource(R.string.ressort_quiet_hint), ressort.quiet, true,
+                            ) { vm.setRessortQuiet(ressort, it) }
+                        }
                     }
                     SectionBlock(R.string.ressort_people) {
                         val lead = ressort.leader
                         val deputy = ressort.deputy
                         if (lead == null && deputy == null) {
                             Text(stringResource(R.string.ressort_no_people), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            ListGroup {
+                                lead?.let { PersonRow(it.display, stringResource(R.string.task_role_lead), it.imageUrl) }
+                                if (lead != null && deputy != null) ListDivider()
+                                deputy?.let { PersonRow(it.display, stringResource(R.string.ressort_role_deputy), it.imageUrl) }
+                            }
                         }
-                        lead?.let { PersonRow(it.display, stringResource(R.string.task_role_lead), it.imageUrl) }
-                        deputy?.let { PersonRow(it.display, stringResource(R.string.ressort_role_deputy), it.imageUrl) }
+                    }
+                    // Die offenen Aufgaben stehen vor den Notizen, mit ihrer Zahl in der Überschrift (Board).
+                    if (own.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                            Text(
+                                stringResource(R.string.ressort_tasks_count, own.size), style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            TaskListGroup(own, today) { onOpenTask(it) }
+                        }
                     }
                     SectionBlock(R.string.ressort_notes) {
                         if (result.value.notes.isEmpty()) {
@@ -188,6 +222,8 @@ fun RessortScreen(
                             )
                         }
                         result.value.notes.forEach { NoteCard(it) }
+                        // Das Schreiben ist ein Textknopf unter den Notizen, kein fester Knopf unten (Board L35).
+                        if (rights.editRessorts) TextActionButton(stringResource(R.string.ressort_note_add), { writing = true })
                     }
                     if (result.value.links.isNotEmpty()) {
                         SectionBlock(R.string.ressort_links) {
@@ -220,27 +256,12 @@ fun RessortScreen(
                             entries.forEach { entry ->
                                 // Bei einer anonymen Meldung steht nur «anonym» und der Tag, nie ein Name.
                                 val who = if (entry.anonymous) stringResource(R.string.inbox_anonymous) else entry.from?.display?.takeIf { it.isNotBlank() } ?: stringResource(R.string.inbox_unknown_sender)
-                                CeviCard(description = stringResource(R.string.inbox_meta, who, formatDay(entry.createdOn)) + ", " + entry.text) {
-                                    Text(stringResource(R.string.inbox_meta, who, formatDay(entry.createdOn)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                CeviCard(description = stringResource(R.string.inbox_meta, who, formatMeetingShortDay(entry.createdOn)) + ", " + entry.text) {
+                                    Text(stringResource(R.string.inbox_meta, who, formatMeetingShortDay(entry.createdOn)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(entry.text, style = MaterialTheme.typography.bodyLarge)
                                 }
                             }
                         }
-                    }
-                    if (own.isNotEmpty()) {
-                        SectionBlock(R.string.ressort_tasks) {
-                            own.forEach { task ->
-                                TaskCard(
-                                    task, today, TaskActions(), canTick = false, selecting = false, selected = false,
-                                    onOpen = { onOpenTask(task.id) }, onTick = {}, onToggleSelected = {},
-                                )
-                            }
-                        }
-                    }
-                }
-                if (rights.editRessorts) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.s3).padding(bottom = Spacing.s3)) {
-                        PrimaryButton(stringResource(R.string.ressort_note_add), { writing = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_plus)
                     }
                 }
             }
@@ -265,13 +286,18 @@ private fun SectionBlock(title: Int, content: @Composable () -> Unit) {
 
 @Composable
 private fun PersonRow(name: String, role: String, imageUrl: String?) {
+    // Eine Zeile der Listengruppe (Board L35): Avatar, Name, darunter die Rolle; der Screenreader liest «Lea, verantwortlich».
+    val spoken = stringResource(R.string.task_person_role, name, role)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = Sizes.touchTarget).semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics(mergeDescendants = true) { contentDescription = spoken }.padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s3),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Avatar(name, size = 32.dp, imageUrl = imageUrl)
-        Text(stringResource(R.string.task_person_role, name, role), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
+            Text(role, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -291,7 +317,7 @@ private fun NoteCard(note: RessortNote) {
     ) {
         Text(note.text, style = MaterialTheme.typography.bodyLarge, maxLines = if (expanded || !long) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
         Text(
-            listOfNotNull(author, formatDay(note.createdAt.take(10))).joinToString(", "),
+            listOfNotNull(author, formatMeetingShortDay(note.createdAt.take(10))).joinToString(", "),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (long) TextActionButton(stringResource(if (expanded) R.string.note_collapse else R.string.note_expand), { expanded = !expanded })
@@ -302,3 +328,12 @@ private const val NOTE_FOLD = 160
 
 /** Ruhige Ressorts erscheinen blasser; der Text «Ruhig» steht dabei, die Farbe allein sagt es nicht. Bei 0,85 bleibt `onSurfaceVariant` im Tag-Thema über 4,5:1 (bei 0,72 nur 4,1:1). */
 private const val QUIET_ALPHA = 0.85f
+
+/** Wie weit die Aufgaben eines Ressorts sind: erledigte und alle, dazu die überfälligen. */
+data class RessortStats(val done: Int, val total: Int, val overdue: Int)
+
+/** Der Stand je Ressort aus der Aufgabenliste (Schlüssel ist die Ressort-ID); Aufgaben ohne Ressort zählen nirgends. */
+fun ressortStats(tasks: List<CampTask>, today: LocalDate): Map<String, RessortStats> =
+    tasks.mapNotNull { task -> (task.ressortId ?: task.ressort?.id)?.let { it to task } }
+        .groupBy({ it.first }, { it.second })
+        .mapValues { (_, list) -> RessortStats(done = list.count { it.done }, total = list.size, overdue = list.count { TaskRules.isOverdue(it, today) }) }

@@ -3,6 +3,7 @@ package io.github.sorry4nothing.cevios.laden
 import io.github.sorry4nothing.cevios.net.ApiClient
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult
+import io.github.sorry4nothing.cevios.net.ErrorPosition
 import io.github.sorry4nothing.cevios.net.SessionStorage
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
@@ -42,6 +43,7 @@ class ShopApiTest {
     private val shirt = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
     private val mug = "9b2f1c3e-5a41-4d6c-8e1f-0a1b2c3d4e5f"
     private val orderId = "11111111-1111-4111-8111-111111111111"
+    private val key = "0f8fad5b-d9cb-469f-a165-70867728950e"
 
     private val shopBody = """{
         "angemeldetAls": null,
@@ -89,9 +91,11 @@ class ShopApiTest {
             ),
         )
         val cart = Cart(listOf(CartLine(shirt, "M", 2)))
-        val order = (runBlocking { api.order(orderRequest(cart, "Abholung im Lädeli", 5000)) } as ApiResult.Ok).value
+        val order = (runBlocking { api.order(orderRequest(cart, "Abholung im Lädeli", 5000), key) } as ApiResult.Ok).value
         val request = server.takeRequest()
         assertEquals("POST /api/v1/laden/bestellungen HTTP/1.1", request.requestLine)
+        // Der Schlüssel gehört zu dieser Anfrage: Wiederholt die Person nach einem Netzfehler, legt der Server nichts doppelt an.
+        assertEquals(key, request.headers["Idempotency-Key"])
         val body = request.body!!.utf8()
         assertTrue(body, body.contains("\"artikelId\":\"$shirt\""))
         assertTrue(body, body.contains("\"variante\":\"M\""))
@@ -108,7 +112,7 @@ class ShopApiTest {
     @Test
     fun aUnitItemSendsNoSize() {
         server.enqueue(json(400, """{"code":"VARIANTE_UNGUELTIG","message":"x"}"""))
-        runBlocking { api.order(orderRequest(Cart(listOf(CartLine(mug, null, 1))), "Abholung im Lädeli", 0)) }
+        runBlocking { api.order(orderRequest(Cart(listOf(CartLine(mug, null, 1))), "Abholung im Lädeli", 0), key) }
         val body = server.takeRequest().body!!.utf8()
         assertFalse(body, body.contains("variante"))
     }
@@ -120,8 +124,55 @@ class ShopApiTest {
         server.enqueue(json(409, """{"code":"MINDESTBESTELLUNG","message":"x","mindestRappen":1000}"""))
         server.enqueue(json(422, """{"code":"GROESSE_NICHT_VERFUEGBAR","feld":"positionen","message":"x","positionen":[]}"""))
         val request = orderRequest(Cart(listOf(CartLine(shirt, "M", 1))), "Abholung im Lädeli", 2500)
-        val codes = List(4) { (runBlocking { api.order(request) } as ApiResult.Failure).code }
-        assertEquals(listOf("PREIS_GEAENDERT", "LADEN_GESCHLOSSEN", "MINDESTBESTELLUNG", "GROESSE_NICHT_VERFUEGBAR"), codes)
+        val failures = List(4) { runBlocking { api.order(request, key) } as ApiResult.Failure }
+        assertEquals(listOf("PREIS_GEAENDERT", "LADEN_GESCHLOSSEN", "MINDESTBESTELLUNG", "GROESSE_NICHT_VERFUEGBAR"), failures.map { it.code })
+        // Was der Server zur Meldung mitschickt, kommt an: die neue Summe, die Mindestbestellung und die betroffenen Positionen.
+        assertEquals(5500L, failures[0].details?.totalCents)
+        assertNull(failures[1].details)
+        assertEquals(1000L, failures[2].details?.minimumCents)
+    }
+
+    @Test
+    fun theUnavailableItemsAndSizesOfAFailedOrderAreNamed() {
+        server.enqueue(json(409, """{"code":"ARTIKEL_NICHT_VERFUEGBAR","message":"x","artikelIds":["$mug"]}"""))
+        server.enqueue(json(422, """{"code":"GROESSE_NICHT_VERFUEGBAR","feld":"positionen","message":"x","positionen":[{"artikelId":"$shirt","variante":"L"}]}"""))
+        val request = orderRequest(Cart(listOf(CartLine(shirt, "M", 1))), "Abholung im Lädeli", 2500)
+        val gone = runBlocking { api.order(request, key) } as ApiResult.Failure
+        assertEquals(listOf(mug), gone.details?.itemIds)
+        val size = runBlocking { api.order(request, key) } as ApiResult.Failure
+        assertEquals(listOf(ErrorPosition(shirt, "L")), size.details?.positions)
+    }
+
+    @Test
+    fun anErrorBodyWithAnotherShapeNeverLosesItsCode() {
+        // `positionen` kann bei einer anderen Route anders aufgebaut sein: Der Code der Antwort bleibt.
+        server.enqueue(json(400, """{"code":"POSITIONEN_ZU_VIELE","message":"x","positionen":"zu viele","summeRappen":"viel"}"""))
+        val failure = runBlocking { api.order(orderRequest(Cart(listOf(CartLine(shirt, "M", 1))), "x", 0), key) } as ApiResult.Failure
+        assertEquals("POSITIONEN_ZU_VIELE", failure.code)
+        assertNull(failure.details)
+    }
+
+    @Test
+    fun aRepeatedOrderWithTheSameKeyGetsTheFirstAnswerBack() {
+        val created = """{"id":"$orderId","status":"offen","uebergabe":"Abholung im Lädeli","summeRappen":2500,"erstelltAm":"2026-12-12T10:00:00Z",
+            "geaendertAm":"2026-12-12T10:00:00Z","positionen":[]}"""
+        server.enqueue(json(201, created))
+        server.enqueue(json(201, created))
+        val request = orderRequest(Cart(listOf(CartLine(shirt, "M", 1))), "Abholung im Lädeli", 2500)
+        val first = (runBlocking { api.order(request, key) } as ApiResult.Ok).value
+        val again = (runBlocking { api.order(request, key) } as ApiResult.Ok).value
+        assertEquals(first.id, again.id)
+        assertEquals(key, server.takeRequest().headers["Idempotency-Key"])
+        assertEquals(key, server.takeRequest().headers["Idempotency-Key"])
+    }
+
+    @Test
+    fun anOrderThatIsStillRunningAndAKeyUsedElsewhereKeepTheirCodes() {
+        server.enqueue(json(409, """{"code":"IN_BEARBEITUNG","message":"x"}"""))
+        server.enqueue(json(422, """{"code":"IDEMPOTENZ_KONFLIKT","message":"x"}"""))
+        val request = orderRequest(Cart(listOf(CartLine(shirt, "M", 1))), "Abholung im Lädeli", 2500)
+        assertEquals("IN_BEARBEITUNG", (runBlocking { api.order(request, key) } as ApiResult.Failure).code)
+        assertEquals("IDEMPOTENZ_KONFLIKT", (runBlocking { api.order(request, key) } as ApiResult.Failure).code)
     }
 
     @Test
@@ -136,12 +187,24 @@ class ShopApiTest {
             ),
         )
         val page = (runBlocking { api.myOrders() } as ApiResult.Ok).value
-        assertEquals("GET /api/v1/laden/bestellungen/meine?limit=100 HTTP/1.1", server.takeRequest().requestLine)
+        assertEquals("GET /api/v1/laden/bestellungen/meine?limit=20 HTTP/1.1", server.takeRequest().requestLine)
         assertEquals(OrderStatus.READY, orderStatus(page.orders[0].status))
         // Ein gelöschter Artikel behält Name und Preis.
         assertNull(page.orders[0].lines[0].itemId)
         assertEquals("Altes Shirt", page.orders[0].lines[0].name)
         assertFalse(canCancelOrder(page.orders[0]))
+    }
+
+    @Test
+    fun theNextPageOfOrdersContinuesAfterTheLastOneOfTheFirst() {
+        server.enqueue(json(200, """{"bestellungen":[],"weitere":true,"naechste":"$orderId"}"""))
+        server.enqueue(json(200, """{"bestellungen":[],"weitere":false,"naechste":null}"""))
+        val first = (runBlocking { api.myOrders() } as ApiResult.Ok).value
+        assertTrue(first.hasMore())
+        server.takeRequest()
+        val next = (runBlocking { api.myOrders(first.next) } as ApiResult.Ok).value
+        assertEquals("GET /api/v1/laden/bestellungen/meine?limit=20&nach=$orderId HTTP/1.1", server.takeRequest().requestLine)
+        assertFalse(next.hasMore())
     }
 
     @Test
@@ -153,7 +216,7 @@ class ShopApiTest {
         server.enqueue(json(409, """{"code":"STATUS_UNGUELTIG","message":"x"}"""))
         val failure = runBlocking { api.cancel(orderId) } as ApiResult.Failure
         assertEquals("STATUS_UNGUELTIG", failure.code)
-        assertEquals(ApiError.REGISTRATION_CLOSED, failure.error) // 409 ohne bekannten Code; die App liest `code`, nicht den Fehlertyp
+        assertEquals(ApiError.CONFLICT, failure.error) // 409 ohne bekannten Code: neutraler Satz; die App liest `code`, nicht den Fehlertyp
     }
 
     @Test
@@ -165,7 +228,7 @@ class ShopApiTest {
         runBlocking {
             api.shop()
             api.myOrders()
-            api.order(orderRequest(Cart(listOf(CartLine(shirt, "M", 1))), "x", 0))
+            api.order(orderRequest(Cart(listOf(CartLine(shirt, "M", 1))), "x", 0), key)
             api.cancel(orderId)
         }
         repeat(4) { assertFalse(server.takeRequest().requestLine.contains("/admin")) }

@@ -41,10 +41,15 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val SWAP_TIME = DateTimeFormatter.ofPattern("d.M. HH:mm").withZone(ZoneId.of("Europe/Zurich"))
+private val SWAP_TIME = DateTimeFormatter.ofPattern("d.M., HH:mm").withZone(ZoneId.of("Europe/Zurich"))
 
 /** «20.11. 20:40»; ein Zeitpunkt, den die App nicht lesen kann, bleibt leer. */
-fun swapTime(iso: String?): String = iso?.let { runCatching { SWAP_TIME.format(Instant.parse(it)) }.getOrNull() }.orEmpty()
+fun swapTime(iso: String?): String {
+    val instant = iso?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return ""
+    // «Fr 4.12., 20:40»: der Wochentag steht davor (Board B6-06).
+    val day = instant.atZone(ZoneId.of("Europe/Zurich")).toLocalDate()
+    return weekdayName(day).take(2) + " " + SWAP_TIME.format(instant)
+}
 
 /**
  * Diensttausch (Entwurf L24). Die Lagerleitung und die Leitung sehen alle Anfragen und nehmen sie an oder lehnen sie ab; alle anderen
@@ -75,12 +80,12 @@ fun SwapsScreen(
     CampPage(
         title = stringResource(R.string.swaps_title),
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), onBack),
+        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_plan), onBack),
         banners = { PlanNoticeBanner(vm) },
     ) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.swaps_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { vm.loadSwaps() })
+            is ApiResult.Failure -> PlanErrorState(result.error) { vm.loadSwaps() }
             is ApiResult.Ok -> {
                 val swaps = PlanRules.sortedSwaps(result.value)
                 if (swaps.isEmpty()) {
@@ -136,13 +141,15 @@ private fun SwapCard(
     val unknown = stringResource(R.string.swaps_someone)
     val shift = plan?.shifts?.firstOrNull { it.id == swap.schichtId }
     val duty = shift?.let { s -> plan.duties.firstOrNull { it.id == s.dienstId }?.name }
-    val what = if (shift != null && duty != null) "$duty ${formatMeetingDay(shift.date)}" else stringResource(R.string.swaps_unknown_shift)
+    // Dienst und Tag kommen mit der Anfrage (`schicht`); fehlt das, löst der Schichtplan sie auf.
+    val what = swap.schicht?.let { "${it.dienst} ${formatMeetingShortDay(it.date)}" }
+        ?: if (shift != null && duty != null) "$duty ${formatMeetingShortDay(shift.date)}" else stringResource(R.string.swaps_unknown_shift)
     val who = PlanRules.swapActor(swap, plan, names, unknown)
     val withShift = swap.mitSchichtId?.let { id -> plan?.shifts?.firstOrNull { it.id == id } }
     val partner = swap.mitName?.takeIf { it.isNotBlank() } ?: swap.mitPersonId?.let { names[it] } ?: withShift?.name ?: unknown
+    // Mit Wunschperson oder Tauschschicht heisst es «tauschen», sonst «abgeben» (Board B6-06).
     val sentence = when {
-        swap.mitSchichtId != null -> stringResource(R.string.swaps_sentence_swap, who, what, partner)
-        swap.mitPersonId != null -> stringResource(R.string.swaps_sentence_person, who, what, partner)
+        swap.mitSchichtId != null || swap.mitPersonId != null -> stringResource(R.string.swaps_sentence_swap, who, what, partner)
         else -> stringResource(R.string.swaps_sentence_give, who, what)
     }
     val decider = swap.entschiedenVon?.let { names[it] }
@@ -171,7 +178,7 @@ private fun SwapCard(
                 if (rights.decideSwap) {
                     val accept = stringResource(R.string.swaps_accept)
                     val decline = stringResource(R.string.swaps_decline)
-                    PrimaryButton(accept, onAccept, Modifier.rowAction(accept, sentence), enabled = !busy)
+                    OutlinedPillButton(accept, onAccept, Modifier.rowAction(accept, sentence), enabled = !busy)
                     OutlinedPillButton(decline, onDecline, Modifier.rowAction(decline, sentence), enabled = !busy)
                 }
                 if (own && rights.requestSwap) {

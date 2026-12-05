@@ -3,6 +3,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_desc_calendar"
     android:initialLayout="@layout/widget_initial"
+    android:previewLayout="@layout/widget_preview_calendar"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="110dp"

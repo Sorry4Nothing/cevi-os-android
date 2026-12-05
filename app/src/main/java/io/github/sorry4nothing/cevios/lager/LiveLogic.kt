@@ -135,6 +135,23 @@ object LiveRules {
         }
     }
 
+    /**
+     * Das Team mit Namen (F-40): je Person die Tage mit mindestens einem «Da», die Tage nur mit «Frei» und die offenen Anfragen. Nur
+     * Konten (`personId`), nie Teilnehmende. Wer nur eine offene Anfrage hat, steht trotzdem da. Nach Namen sortiert.
+     */
+    fun team(page: AttendanceMatrixPage, schedule: Schedule, requests: List<AttendanceRequest>): List<TeamAttendance> {
+        val byPerson = page.entries.filter { it.personId != null }.groupBy { it.personId!! }
+        val ids = (byPerson.keys + requests.map { it.personId }).toSet()
+        val days = schedule.days.map { it.id }
+        return ids.mapNotNull { id ->
+            val name = page.names[id] ?: return@mapNotNull null
+            val rows = byPerson[id].orEmpty()
+            val present = days.count { d -> rows.any { it.lagertagId == d && it.value == Attendance.PRESENT } }
+            val free = days.count { d -> rows.filter { it.lagertagId == d }.let { r -> r.any { it.value == Attendance.ABSENT } && r.none { it.value == Attendance.PRESENT } } }
+            TeamAttendance(id, name, present, days.size, free, requests.count { it.personId == id })
+        }.sortedBy { it.name.lowercase() }
+    }
+
     /** Die Frist als Zeitpunkt: Ende des gewählten Tages in Zürich (23:59). */
     fun deadlineAt(date: LocalDate): String = date.atTime(23, 59).atZone(ZURICH_ZONE).toInstant().toString()
 

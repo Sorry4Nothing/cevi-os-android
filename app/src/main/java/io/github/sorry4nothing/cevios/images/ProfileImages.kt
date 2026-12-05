@@ -35,8 +35,14 @@ private const val MAX_MEDIUM_BYTES = 1024 * 1024
 /** Kürzeste Seite, auf die ein grosses Bild beim Laden verkleinert wird; für Vorschaubilder genügt das mehrfach. */
 private const val MAX_DECODED_SIDE = 512
 
-/** Die Adresse eines Bildes aus dem Medienspeicher (`GET /api/v1/medien/{id}`, öffentlich oder mit Sitzung); die ID kommt vom Server. */
-fun mediumPath(mediumId: String): String = "/api/v1/medien/$mediumId"
+/** Die Breite, die die App von einem Artikelbild anfragt: Der Server liefert die kleinste Fassung, die mindestens so breit ist (640 Pixel). */
+const val MEDIUM_WIDTH = 512
+
+/**
+ * Die Adresse eines Bildes aus dem Medienspeicher (`GET /api/v1/medien/{id}?breite=…`, öffentlich oder mit Sitzung); die ID kommt vom
+ * Server. Ohne `breite` käme das Original (bis 4096 Pixel), das für ein Vorschaubild zu gross ist.
+ */
+fun mediumPath(mediumId: String): String = "/api/v1/medien/$mediumId?breite=$MEDIUM_WIDTH"
 
 /** Der Zugang zu den Profilbildern des Backends. */
 class ProfileImageApi(private val api: ApiClient) {

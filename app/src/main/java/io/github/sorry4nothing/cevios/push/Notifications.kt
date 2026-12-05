@@ -93,13 +93,17 @@ object Notifications {
     /** Wahr, wenn das Gerät der App Mitteilungen zeigen lässt (Erlaubnis ab Android 13 und Schalter in den Einstellungen). */
     fun enabled(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    /** Wahr genau einmal: wenn die Erlaubnis fehlt (ab Android 13) und die App noch nie gefragt hat. */
-    fun shouldAskOnce(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || enabled(context)) return false
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(ASKED, false)) return false
-        prefs.edit { putBoolean(ASKED, true) }
-        return true
+    /**
+     * Wahr, solange die App der Person erklären soll, wofür sie Mitteilungen braucht (Board PR5, F-14): Die Erlaubnis fehlt (ab
+     * Android 13) und die Person hat weder «Weiter» noch «Später» gewählt. Nach der Wahl fragt die App nie wieder von sich aus.
+     */
+    fun shouldExplain(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !enabled(context) &&
+            !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ASKED, false)
+
+    /** Die Person hat auf die Erklärung geantwortet: «Weiter» (dann fragt das System) oder «Später». */
+    fun markAsked(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(ASKED, true) }
     }
 }
 

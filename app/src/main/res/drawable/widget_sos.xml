@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Zeile zum Anrufen, hervorgehoben (144, 1414, Notfall-Knopf): Fläche und Wort der Fehlerrolle. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="@color/widget_primary" />
-    <corners android:radius="20dp" />
+    <solid android:color="@color/widget_no_bg" />
+    <corners android:radius="24dp" />
 </shape>

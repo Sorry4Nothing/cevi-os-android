@@ -26,8 +26,11 @@ fun rememberMotionEnabled(): Boolean {
     return remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
 }
 
-/** Dauer eines Übergangs: kurz genug, dass nichts aufhält. */
-private const val TRANSITION_MS = 260
+/** Dauer eines Übergangs in die Tiefe und beim Wechsel des Bereichs (Board N0): kurz genug, dass nichts aufhält. */
+const val TRANSITION_MS = 260
+
+/** Dauer beim Wechsel eines Reiters im Dock (Board N0). */
+const val TAB_TRANSITION_MS = 200
 
 /** Wie weit ein Bildschirm beim Schieben läuft: ein Sechstel der Breite, dazu Überblenden (kein ganzes Wegschieben). */
 private const val SLIDE_FRACTION = 6
@@ -35,11 +38,11 @@ private const val SLIDE_FRACTION = 6
 private val NO_TRANSITION = ContentTransform(EnterTransition.None, ExitTransition.None)
 
 /** Überblenden. Ohne Bewegung im System: kein Übergang. */
-fun fadeTransition(motion: Boolean): ContentTransform =
+fun fadeTransition(motion: Boolean, millis: Int = TRANSITION_MS): ContentTransform =
     if (!motion) {
         NO_TRANSITION
     } else {
-        (fadeIn(tween(TRANSITION_MS, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(TRANSITION_MS, easing = FastOutSlowInEasing)))
+        (fadeIn(tween(millis, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(millis, easing = FastOutSlowInEasing)))
     }
 
 /** Wechsel zwischen Bildschirmen: tiefer (Detail) schiebt von rechts herein, höher (zurück) von links, gleiche Tiefe überblendet. */
@@ -49,9 +52,11 @@ fun screenTransition(fromDepth: Int, toDepth: Int, motion: Boolean): ContentTran
     return slideTransition(forward = toDepth > fromDepth)
 }
 
-/** Wechsel zwischen den Hauptbereichen des Docks: Wer weiter rechts im Dock liegt, schiebt von rechts herein, sonst von links. */
-fun tabTransition(from: Destination, to: Destination, motion: Boolean): ContentTransform =
-    if (motion) slideTransition(forward = to.ordinal > from.ordinal) else NO_TRANSITION
+/** Wechsel eines Reiters im Dock: überblenden, 200 ms (Board N0). Ohne Bewegung im System sofort. */
+fun tabTransition(motion: Boolean): ContentTransform = fadeTransition(motion, TAB_TRANSITION_MS)
+
+/** Wechsel des Bereichs (Programme, Lager): Inhalt und Dock überblenden, 260 ms (Board N0). Ohne Bewegung im System sofort. */
+fun areaTransition(motion: Boolean): ContentTransform = fadeTransition(motion)
 
 private fun slideTransition(forward: Boolean): ContentTransform {
     val sign = if (forward) 1 else -1

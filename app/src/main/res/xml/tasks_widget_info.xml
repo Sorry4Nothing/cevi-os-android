@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- W4 Meine Aufgaben. Das System weckt das Widget höchstens alle 30 Minuten; dazu kommen die App und der Wechsel zwischen Vordergrund und Hintergrund. -->
+<!-- W6 Meine Aufgaben. Das System weckt das Widget höchstens alle 30 Minuten; dazu kommen die App und der Wechsel zwischen Vordergrund und Hintergrund. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_desc_tasks"
     android:initialLayout="@layout/widget_initial"
+    android:previewLayout="@layout/widget_preview_tasks"
+    android:configure="io.github.sorry4nothing.cevios.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="110dp"

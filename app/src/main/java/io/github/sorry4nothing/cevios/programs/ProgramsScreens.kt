@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import io.github.sorry4nothing.cevios.ui.ReselectToTop
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -123,7 +125,9 @@ fun ProgramListScreen(
 @Composable
 private fun Timeline(days: List<Day>, onOpen: (String) -> Unit) {
     val today = remember { LocalDate.now() }
-    LazyColumn(contentPadding = PaddingValues(start = Spacing.s5, end = Spacing.s5, bottom = Spacing.s4)) {
+    val listState = rememberLazyListState()
+    ReselectToTop(listState)
+    LazyColumn(state = listState, contentPadding = PaddingValues(start = Spacing.s5, end = Spacing.s5, bottom = Spacing.s4)) {
         itemsIndexed(days, key = { _, day -> day.programs.first().id }) { index, day ->
             val date = day.date
             if (startsNewMonth(days.getOrNull(index - 1)?.date, date) && date != null) TimelineMonth(monthHeading(date, today))

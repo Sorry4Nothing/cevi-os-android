@@ -81,6 +81,23 @@ import io.github.sorry4nothing.cevios.lager.MoreSheet
 import io.github.sorry4nothing.cevios.lager.QueueScreen
 import io.github.sorry4nothing.cevios.lager.QueueState
 import io.github.sorry4nothing.cevios.ui.LocalModeSwitch
+import io.github.sorry4nothing.cevios.ui.Area
+import io.github.sorry4nothing.cevios.ui.Docks
+import io.github.sorry4nothing.cevios.ui.HeaderButton
+import io.github.sorry4nothing.cevios.ui.LocalAreaSubtitle
+import io.github.sorry4nothing.cevios.ui.LocalProfileEntry
+import io.github.sorry4nothing.cevios.ui.LocalReselect
+import io.github.sorry4nothing.cevios.ui.NavStore
+import io.github.sorry4nothing.cevios.ui.NavMemory
+import io.github.sorry4nothing.cevios.ui.ProfileEntry
+import io.github.sorry4nothing.cevios.ui.ReselectHost
+import io.github.sorry4nothing.cevios.ui.areaTransition
+import io.github.sorry4nothing.cevios.ui.backOnTab
+import io.github.sorry4nothing.cevios.ui.reselect
+import io.github.sorry4nothing.cevios.lager.CampLinks
+import io.github.sorry4nothing.cevios.lager.placementOf
+import io.github.sorry4nothing.cevios.lager.PlanOverviewRules
+import io.github.sorry4nothing.cevios.lager.PlanOverviewScreen
 import io.github.sorry4nothing.cevios.ui.ModeSwitch
 import io.github.sorry4nothing.cevios.ui.rememberMotionEnabled
 import io.github.sorry4nothing.cevios.ui.loginTransition
@@ -291,7 +308,7 @@ private fun Root(client: ApiClient, lock: AppLock, prompter: BiometricPrompter, 
     val widgetContext = LocalContext.current.applicationContext
     val authApi = remember(client) { AuthApi(client, PlayIntegrity.forBuild(widgetContext)) }
     // Abmelden und Sitzungsende: Auch Stand und Wahl der Widgets und geteilte Dateien im Cache verschwinden.
-    val auth = viewModel { AuthViewModel(authApi, client.unauthorized, client.forbidden, { client.forgetSession(); forgetWidgets(widgetContext); clearSharedFiles(widgetContext); Downloads.clear(widgetContext) }, lock, client::hasSession) }
+    val auth = viewModel { AuthViewModel(authApi, client.unauthorized, client.forbidden, { client.forgetSession(); forgetWidgets(widgetContext); clearSharedFiles(widgetContext); Downloads.clear(widgetContext); NavStore.clear(widgetContext) }, lock, client::hasSession) }
     val state by auth.state.collectAsState()
     val form by auth.form.collectAsState()
     val passwordSaved by auth.passwordSaved.collectAsState()
@@ -437,6 +454,21 @@ private sealed interface Screen {
     data object ShopCart : Screen { override val depth = 2 }
     data object ShopOrders : Screen { override val depth = 2 }
     data object RoomDecisions : Screen { override val depth = 1 }
+    data object Profile : Screen { override val depth = 1 }
+    data object Pinboard : Screen { override val depth = 1 }
+    data object CampChat : Screen { override val depth = 1 }
+}
+
+/**
+ * Ob unter dem Bildschirm das Dock steht (Board N0): auf allen Ebenen eines Reiters, auch in Details und Unterseiten. Nicht auf
+ * Formularen mit fester Aktionsleiste, im Gespräch, bei Konflikt und Warteschlange, im Höck-Modus, bei Foto, Rechtsseiten und Sperre.
+ */
+private fun Screen.hasDock(): Boolean = when (this) {
+    Screen.Home, is Screen.CropImage, is Screen.Info, Screen.DirectConflict, is Screen.Conflict, Screen.Queue, is Screen.Event,
+    Screen.Proposal, Screen.RoomRequest, Screen.ShopCart, is Screen.PostEditor, is Screen.Chat, is Screen.MeetingMode,
+    Screen.Password, Screen.Phone,
+    -> false
+    else -> true
 }
 
 @Composable
@@ -489,10 +521,23 @@ private fun MainContent(
     val eventForm = viewModel { EventViewModel(termineApi) }
     var notificationsOpen by rememberSaveable { mutableStateOf(false) }
     var changingPassword by rememberSaveable { mutableStateOf(false) }
-    var destination by rememberSaveable { mutableStateOf(Destination.PROGRAMS) }
-    // Bereich Lager: `campArea` schaltet das Dock um, `campId` ist das offene Lager (ohne eins zeigt Start die Lagerwahl).
-    var campArea by rememberSaveable { mutableStateOf(false) }
-    var campId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Bereich und Reiter des letzten Mals gelten nur beim Kaltstart; nach Drehen oder Prozess-Ende kommt der gespeicherte Zustand der Oberfläche.
+    val navStore = remember { NavStore(appContext) }
+    val remembered = remember { navStore.read() }
+    // Bereich Lager: `campArea` schaltet das Dock um, `campId` ist das offene Lager (ohne eins zeigt Start die Lagerwahl). Jeder Bereich
+    // behält seinen Reiter und seinen Stapel (Board N0): Beim Wechsel zu Programme bleibt `campId` stehen.
+    var campArea by rememberSaveable { mutableStateOf(remembered.area == Area.CAMP) }
+    var campId by rememberSaveable { mutableStateOf(remembered.campId) }
+    var programsTab by rememberSaveable { mutableStateOf(remembered.tab.takeIf { remembered.area == Area.PROGRAMS } ?: Destination.PROGRAMS) }
+    var campTab by rememberSaveable { mutableStateOf(remembered.tab.takeIf { remembered.area == Area.CAMP } ?: Destination.START) }
+    val destination = if (campArea) campTab else programsTab
+    fun go(to: Destination) { if (campArea) campTab = to else programsTab = to }
+    // Das Profil liegt über dem Bereich (Avatar im Kopf); Zurück führt dorthin, wo man war.
+    var profileOpen by rememberSaveable { mutableStateOf(false) }
+    // Pinnwand und Chat sind im Lager Seiten (Start und «Mehr»), keine Reiter; `moreActive`: eine Seite aus «Mehr» ist offen.
+    var pinboardOpen by rememberSaveable { mutableStateOf(false) }
+    var campChatOpen by rememberSaveable { mutableStateOf(false) }
+    var moreActive by rememberSaveable { mutableStateOf(false) }
     var modeMenuOpen by rememberSaveable { mutableStateOf(false) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
@@ -533,6 +578,27 @@ private fun MainContent(
     // Das gewählte Profilfoto, solange die Person den Ausschnitt wählt.
     var croppingImage by rememberSaveable { mutableStateOf<Uri?>(null) }
 
+    /** Schliesst alle Seiten des Lagers über den Reitern. */
+    fun closeCampPages() {
+        queueOpen = false; conflictId = null
+        openedTask = null; ressortsOpen = false; openedRessort = null
+        meetingsOpen = false; openedMeeting = null; minutesFor = null; modeFor = null
+        mentionsOpen = false; inboxOpen = false; lagerNotificationsOpen = false; postEditorOpen = false; editedPost = null
+        planArea = null; liveArea = null; liveDay = null
+        pinboardOpen = false; campChatOpen = false; moreActive = false
+    }
+    /** Zurück zur Wurzel des Reiters: schliesst Profil und alle Seiten des aktuellen Bereichs. */
+    fun closePages() {
+        profileOpen = false; notificationsOpen = false; changingPassword = false
+        requestsOpen = false; proposalOpen = false; roomRequestOpen = false; roomDecideOpen = false
+        if (campArea) {
+            closeCampPages()
+        } else {
+            openedProgram = null; viewingRegistrations = false; openedEvent = null; shopOrdersOpen = false; shopCartOpen = false
+        }
+        moreActive = false
+    }
+
     // Ein gespeichertes Passwort schliesst den Wechsel; der Hinweis erscheint im Profil.
     LaunchedEffect(passwordSaved) { if (passwordSaved) changingPassword = false }
     // Pushes brauchen das Token dieses Geräts beim Server und, ab Android 13, die Erlaubnis (einmal fragen, danach im Profil).
@@ -543,76 +609,82 @@ private fun MainContent(
             askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    // Widget-Ziele im Lager: «Heute», «Meine Aufgaben» (Ansicht «Meine») und «Notfall».
-    var pendingArea by remember { mutableStateOf<WidgetArea?>(null) }
+    // Ein Ziel im Lager, das erst gilt, wenn das Lager offen ist: Wechselt es, setzt der Effekt für `campId` zuerst alles zurück.
+    var pendingCamp by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // Widget-Ziele im Lager: «Heute», «Meine Aufgaben» (Ansicht «Meine») und «Notfall»; der Reiter steht in `placementOf`.
     val applyCampArea: (WidgetArea) -> Unit = { area ->
+        go(placementOf(area).tab)
         when (area) {
             WidgetArea.CAMP_TODAY -> liveArea = LiveArea.TODAY
             WidgetArea.CAMP_EMERGENCY -> liveArea = LiveArea.EMERGENCY
-            WidgetArea.CAMP_TASKS -> { destination = Destination.TASKS; tasks.setView(TaskView.MINE) }
+            WidgetArea.CAMP_TASKS -> tasks.setView(TaskView.MINE)
             else -> Unit
         }
     }
-    // Das Tippen auf einen Push öffnet den Chat oder das Programm und schliesst, was davor offen war.
+    // Das Ziel eines Pushes im Lager liegt auf dem Reiter, zu dem es gehört (Aufgaben, Start, Einteilung), sonst unter «Mehr».
+    val applyGoal: (CampTarget) -> Unit = { goal ->
+        val place = placementOf(goal)
+        go(place.tab)
+        if (place.fromMore) moreActive = true
+        when (goal) {
+            is CampTarget.Task -> openedTask = goal.id
+            CampTarget.Mentions -> mentionsOpen = true
+            CampTarget.Pinboard -> pinboardOpen = true
+            CampTarget.Inbox -> inboxOpen = true
+            CampTarget.Notifications -> lagerNotificationsOpen = true
+            CampTarget.Swaps -> planArea = PlanArea.SWAPS
+            CampTarget.Attendance -> liveArea = LiveArea.ATTENDANCE
+            CampTarget.Start -> Unit
+        }
+    }
+    // Das Tippen auf einen Push oder ein Widget öffnet das Ziel und schliesst, was davor offen war (Board N0, «Einstiege von aussen»).
     LaunchedEffect(pushTarget) {
         val target = pushTarget ?: return@LaunchedEffect
-        notificationsOpen = false; phoneOpen = false; viewingRegistrations = false; openedEvent = null; proposalOpen = false; requestsOpen = false; roomRequestOpen = false; shopCartOpen = false; shopOrdersOpen = false; roomDecideOpen = false
+        profileOpen = false; notificationsOpen = false; changingPassword = false; phoneOpen = false; viewingRegistrations = false; openedEvent = null
+        proposalOpen = false; requestsOpen = false; roomRequestOpen = false; shopCartOpen = false; shopOrdersOpen = false; roomDecideOpen = false
         info.close()
         when (target) {
-            // Beide Entscheide führen in «Meine Anfragen», in den Reiter der passenden Art. Wechselt das Ziel auf das Profil, laden die Listen dort;
-            // war es schon offen, lädt der Push sie still neu (sonst fehlte der neue Stand).
+            // Beide Entscheide führen in «Meine Anfragen», in den Reiter der passenden Art; Zurück führt in den Bereich, in dem die Person war.
             is PushTarget.Proposal -> {
-                if (destination == Destination.PROFILE) { proposals.loadMine(); rooms.refreshMine() }
-                campArea = false; destination = Destination.PROFILE; openedChat = null; openedProgram = null; requestTab = RequestTab.PROPOSALS; requestsOpen = true
+                openedChat = null; openedProgram = null; requestTab = RequestTab.PROPOSALS; requestsOpen = true
+                proposals.loadOptions(); proposals.loadMine(); rooms.refreshMine()
             }
             is PushTarget.RoomDecision -> {
-                if (destination == Destination.PROFILE) { proposals.loadMine(); rooms.refreshMine() }
-                campArea = false; destination = Destination.PROFILE; openedChat = null; openedProgram = null; requestTab = RequestTab.ROOMS; requestsOpen = true
+                openedChat = null; openedProgram = null; requestTab = RequestTab.ROOMS; requestsOpen = true
+                proposals.loadOptions(); proposals.loadMine(); rooms.refreshMine()
             }
-            is PushTarget.RoomToDecide -> { campArea = false; destination = Destination.PROFILE; openedChat = null; openedProgram = null; roomDecideOpen = true }
-            is PushTarget.Chat -> { destination = Destination.CHAT; openedProgram = null; openedChat = target.id }
-            is PushTarget.Program -> { campArea = false; destination = Destination.PROGRAMS; openedChat = null; openedProgram = target.id }
+            is PushTarget.RoomToDecide -> { openedChat = null; openedProgram = null; roomDecideOpen = true }
+            // Im Lager öffnet der Chat über der Chatliste des Lagers (Zurück bleibt im Lager), sonst auf dem Reiter «Chat».
+            is PushTarget.Chat -> {
+                openedProgram = null
+                if (campArea && campId != null) { closeCampPages(); campChatOpen = true } else { campArea = false; go(Destination.CHAT) }
+                openedChat = target.id
+            }
+            is PushTarget.Program -> { campArea = false; go(Destination.PROGRAMS); openedChat = null; openedProgram = target.id }
             // Widgets: die Liste der Programme, die Chatliste oder eine Lager-Seite (das Lager kennt das Widget, sonst zeigt die Lagerwahl).
             is PushTarget.Area -> {
                 openedChat = null; openedProgram = null
-                when (target.area) {
-                    WidgetArea.PROGRAMS -> { campArea = false; destination = Destination.PROGRAMS }
-                    WidgetArea.CHAT -> destination = Destination.CHAT
-                    else -> {
-                        campArea = true; queueOpen = false; conflictId = null
+                val place = placementOf(target.area)
+                when (place.area) {
+                    Area.PROGRAMS -> { campArea = false; go(place.tab) }
+                    Area.CAMP -> {
+                        campArea = true
                         target.campId?.let { campId = it }
-                        ressortsOpen = false; openedRessort = null; openedTask = null
-                        meetingsOpen = false; openedMeeting = null; minutesFor = null; modeFor = null
-                        mentionsOpen = false; inboxOpen = false; lagerNotificationsOpen = false; postEditorOpen = false; editedPost = null
-                        planArea = null; liveArea = null; liveDay = null
-                        destination = Destination.START
-                        // Wechselt das Lager, setzt der Effekt für `campId` alles zurück: Dann gilt die Seite erst danach.
-                        if (target.campId != null && target.campId != campId) pendingArea = target.area else applyCampArea(target.area)
+                        closeCampPages()
+                        go(Destination.START)
+                        pendingCamp = { applyCampArea(target.area) }
                     }
                 }
             }
-            // Das Lager des Objekts löst der Server auf; die Module öffnen später das Objekt selbst (Schnitte A1 bis A5).
+            // Das Lager des Objekts löst der Server auf; das Ziel baut die App aus `typ` und `id` (auch beim Kaltstart).
             is PushTarget.Camp -> {
                 openedChat = null; openedProgram = null
                 camp.resolvePush(target.type, target.id) { found ->
-                    campArea = true; campId = found.campId; queueOpen = false; conflictId = null
-                    ressortsOpen = false; openedRessort = null
-                    meetingsOpen = false; openedMeeting = null; minutesFor = null; modeFor = null
-                    mentionsOpen = false; inboxOpen = false; lagerNotificationsOpen = false; postEditorOpen = false; editedPost = null
-                    planArea = null; liveArea = null; liveDay = null
-                    destination = Destination.START
-                    openedTask = null
-                    // Das Ziel baut die App aus `typ` und `id`; es gilt auch beim Kaltstart (der Push kommt dann hier an).
-                    when (val goal = campTargetFor(target.type, found.objectType, found.objectId)) {
-                        is CampTarget.Task -> { destination = Destination.TASKS; openedTask = goal.id }
-                        CampTarget.Mentions -> mentionsOpen = true
-                        CampTarget.Pinboard -> destination = Destination.PINBOARD
-                        CampTarget.Inbox -> inboxOpen = true
-                        CampTarget.Notifications -> lagerNotificationsOpen = true
-                        CampTarget.Swaps -> planArea = PlanArea.SWAPS
-                        CampTarget.Attendance -> liveArea = LiveArea.ATTENDANCE
-                        CampTarget.Start -> Unit
-                    }
+                    val goal = campTargetFor(target.type, found.objectType, found.objectId)
+                    campArea = true; campId = found.campId
+                    closeCampPages()
+                    go(Destination.START)
+                    pendingCamp = { applyGoal(goal) }
                 }
             }
         }
@@ -651,8 +723,8 @@ private fun MainContent(
     LaunchedEffect(shopOrdersOpen) { if (shopOrdersOpen) shop.reloadOrders() }
     LaunchedEffect(roomDecideOpen) { if (roomDecideOpen) roomDecisions.reload() }
     // Im Profil: der Kalenderlink, ob die Person Termine vorschlagen darf, und die eigenen Anfragen (für den Zähler und «Meine Anfragen»).
-    LaunchedEffect(destination) {
-        if (destination == Destination.PROFILE) {
+    LaunchedEffect(profileOpen) {
+        if (profileOpen) {
             calendarLink.load()
             proposals.loadOptions()
             proposals.loadMine()
@@ -660,6 +732,10 @@ private fun MainContent(
             roomDecisions.check()
         }
     }
+    // Der Punkt am Avatar: offene Raumanfragen, über die diese Person entscheidet (nur wer zuständig ist, fragt).
+    LaunchedEffect(account.decidesRoomRequests, campArea) { if (account.decidesRoomRequests) roomDecisions.check() }
+    // Das Dock braucht früh zu wissen, ob es Artikel im Lädeli gibt (`GET /laden`): Der Reiter fehlt ohne Artikel.
+    LaunchedEffect(Unit) { shop.refresh() }
     LaunchedEffect(viewingRegistrations, openedProgram) {
         val id = openedProgram
         if (viewingRegistrations && id != null) programs.loadRegistrations(id)
@@ -677,10 +753,7 @@ private fun MainContent(
     // Das offene Lager lädt sein Detail und bleibt im Vordergrund aktuell (Ereignisstrom, Feed, Warteschlange).
     LaunchedEffect(campId) {
         val id = campId
-        openedTask = null; ressortsOpen = false; openedRessort = null
-        meetingsOpen = false; openedMeeting = null; minutesFor = null; modeFor = null
-        mentionsOpen = false; inboxOpen = false; lagerNotificationsOpen = false; postEditorOpen = false; editedPost = null
-        planArea = null; liveArea = null; liveDay = null
+        closeCampPages()
         if (id == null) {
             camp.close()
             tasks.close()
@@ -699,27 +772,42 @@ private fun MainContent(
             live.open(id)
             archive.open(id)
             check.open(id)
-            pendingArea?.let { applyCampArea(it); pendingArea = null }
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { camp.follow(id) }
         }
     }
     // Die Lagerliste und die Zähler lesen still neu, wenn der Bereich wechselt.
     LaunchedEffect(campArea) { camp.refreshCamps() }
+    // Ein Ziel von aussen gilt erst, wenn das Lager offen ist und seine Seiten zurückgesetzt sind (der Effekt für `campId` steht davor).
+    LaunchedEffect(pendingCamp, campId) { pendingCamp?.let { it(); pendingCamp = null } }
     // Die Liste der heruntergeladenen Dateien gehört zum offenen Lager. Gibt es ein Lager nicht mehr offen (aus der Liste verschwunden,
     // abgeschlossen, archiviert, Zugriff entzogen), gehen seine Downloads weg.
     LaunchedEffect(campId) { downloads.open(campId) }
     val campList by camp.camps.collectAsState()
     LaunchedEffect(campList) { (campList as? ApiResult.Ok)?.let { list -> downloads.retainOnly(list.value.filterNot { it.readOnly }.map { it.id }.toSet()) } }
+    // Kaltstart im Lager (Board N0): Gibt es das Lager nicht mehr oder ist es nicht mehr aktiv, geht die App zu Programme.
+    var verifyRestore by remember { mutableStateOf(remembered.area == Area.CAMP) }
+    LaunchedEffect(campList, verifyRestore) {
+        val list = (campList as? ApiResult.Ok)?.value ?: return@LaunchedEffect
+        if (!verifyRestore) return@LaunchedEffect
+        verifyRestore = false
+        val kept = NavMemory(Area.CAMP, campTab, campId).resolve(list.filter { it.active }.map { it.id }.toSet())
+        if (campArea && kept.area == Area.PROGRAMS) { campArea = false; campId = null; campTab = Destination.START }
+    }
+    // Bereich und Reiter für den nächsten Start (nur zwei Namen und die Kennung des offenen Lagers).
+    LaunchedEffect(campArea, campId, campTab, programsTab) {
+        navStore.write(if (campArea && campId != null) NavMemory(Area.CAMP, campTab, campId) else NavMemory(Area.PROGRAMS, programsTab, null))
+    }
     val lostCamp by camp.lostAccess.collectAsState()
     LaunchedEffect(lostCamp) { lostCamp?.let(downloads::deleteCamp) }
     // Der Zähler im Dock liest einmal neu, wenn der Reiter wechselt oder ein Chat zugeht: auf den anderen Reitern nur die Zahl
     // (`GET /chats/ungelesen`, kein Inhalt), auf dem Chat-Reiter die Liste, die dort ohnehin steht. Im Takt fragt nur die sichtbare Liste.
-    LaunchedEffect(destination, openedChat, phoneOpen) {
+    LaunchedEffect(destination, openedChat, phoneOpen, campChatOpen) {
         // Der Punkt an der Pille veraltet sonst auf den anderen Reitern: einmal still neu bei jedem Wechsel, ohne eigenen Takt.
         launch { camp.refreshNews() }
         if (openedChat == null && !phoneOpen) {
-            if (destination != Destination.CHAT) chat.refreshUnread() else chat.loadList(silent = true)
-            if (destination == Destination.CHAT) {
+            val listOpen = destination == Destination.CHAT || campChatOpen
+            if (!listOpen) chat.refreshUnread() else chat.loadList(silent = true)
+            if (listOpen) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     while (true) {
                         delay(LIST_POLL_INTERVAL_MS)
@@ -800,63 +888,76 @@ private fun MainContent(
                     memberList.map { RessortPerson(it.id, it.name, it.ceviName) },
             )
         }
-        val modeSwitch = if (camps.isEmpty()) null else {
-            val programs = stringResource(R.string.mode_area_programs)
-            val lager = stringResource(R.string.mode_area_camp)
+        // Die Pille nennt nur den Bereich; der Name des Lagers steht als Untertitel (`areaSubtitle`). Der Punkt: Neues im anderen Bereich.
+        // Im Bereich Lager steht die Pille auch ohne Lager in der Liste (Zugriff verloren): Sonst gäbe es keinen Weg zurück zu Programme.
+        val modeSwitch = if (camps.isEmpty() && !campArea) null else {
+            val programsWord = stringResource(R.string.mode_area_programs)
+            val campWord = stringResource(R.string.mode_area_camp)
             if (campArea) {
-                ModeSwitch(openedCamp?.title ?: stringResource(R.string.camps_title), programs, news = campNews?.programs?.fresh == true || chatUnread > 0) { modeMenuOpen = true }
+                ModeSwitch(campWord, programsWord, news = campNews?.programs?.fresh == true || chatUnread > 0, icon = R.drawable.ic_tent) { modeMenuOpen = true }
             } else {
-                ModeSwitch(stringResource(R.string.department), lager, news = campNews?.anyCamp ?: campUnread.values.any { it > 0 }) { modeMenuOpen = true }
+                ModeSwitch(programsWord, campWord, news = campNews?.anyCamp ?: campUnread.values.any { it > 0 }, icon = R.drawable.ic_calendar) { modeMenuOpen = true }
             }
         }
+        val areaSubtitle = if (campArea) openedCamp?.title else null
+        val toDecide = (roomDecisions.open.collectAsState().value as? ApiResult.Ok)?.value?.requests?.size ?: 0
+        // Der Punkt am Avatar: Neues bei «Raumanfragen entscheiden». «Antwort neu» bei «Meine Anfragen» kennt die API nicht (kein «gesehen»).
+        val profileEntry = ProfileEntry(account.name, account.imageUrl, news = toDecide > 0) { profileOpen = true }
         // Ein Ziel aus einer Benachrichtigung, «Neu für dich» oder einem Push: derselbe Weg überall.
         val openTarget: (CampTarget) -> Unit = { goal ->
             when (goal) {
                 is CampTarget.Task -> openedTask = goal.id
                 CampTarget.Mentions -> mentionsOpen = true
-                CampTarget.Pinboard -> { lagerNotificationsOpen = false; destination = Destination.PINBOARD }
+                CampTarget.Pinboard -> { lagerNotificationsOpen = false; pinboardOpen = true }
                 CampTarget.Inbox -> inboxOpen = true
                 CampTarget.Notifications -> lagerNotificationsOpen = true
                 CampTarget.Swaps -> { lagerNotificationsOpen = false; planArea = PlanArea.SWAPS }
                 CampTarget.Attendance -> { lagerNotificationsOpen = false; liveArea = LiveArea.ATTENDANCE }
-                CampTarget.Start -> { lagerNotificationsOpen = false; destination = Destination.START }
+                CampTarget.Start -> { lagerNotificationsOpen = false; moreActive = false; go(Destination.START) }
             }
         }
         val infoPage = info.stack.collectAsState().value.lastOrNull()
+        val inCampArea = campArea && campId != null
         val target = when {
             cropping != null -> Screen.CropImage(cropping)
             infoPage != null -> Screen.Info(infoPage)
-            campArea && campId != null && directConflict != null -> Screen.DirectConflict
+            inCampArea && directConflict != null -> Screen.DirectConflict
             conflict != null -> Screen.Conflict(conflict.clientOpId)
-            queueOpen && campArea && campId != null -> Screen.Queue
-            campArea && campId != null && planArea != null -> Screen.Plan(planArea!!)
-            campArea && campId != null && openedRessort != null -> Screen.RessortPage(openedRessort!!)
-            campArea && campId != null && openedTask != null -> Screen.Task(openedTask!!)
-            campArea && campId != null && liveArea != null -> Screen.Live(liveArea!!)
-            campArea && campId != null && ressortsOpen -> Screen.Ressorts
-            campArea && campId != null && postEditorOpen -> Screen.PostEditor(editedPost)
-            campArea && campId != null && modeFor != null -> Screen.MeetingMode(modeFor!!)
-            campArea && campId != null && minutesFor != null -> Screen.Minutes(minutesFor!!)
-            campArea && campId != null && openedMeeting != null -> Screen.Agenda(openedMeeting!!)
-            campArea && campId != null && meetingsOpen -> Screen.Meetings
-            campArea && campId != null && mentionsOpen -> Screen.Mentions
-            campArea && campId != null && inboxOpen -> Screen.Inbox
-            campArea && campId != null && lagerNotificationsOpen -> Screen.LagerNotifications
-            openedEvent != null -> Screen.Event(openedEvent!!)
-            shopOrdersOpen -> Screen.ShopOrders
-            shopCartOpen -> Screen.ShopCart
+            queueOpen && inCampArea -> Screen.Queue
+            inCampArea && planArea != null -> Screen.Plan(planArea!!)
+            inCampArea && openedRessort != null -> Screen.RessortPage(openedRessort!!)
+            inCampArea && openedTask != null -> Screen.Task(openedTask!!)
+            inCampArea && liveArea != null -> Screen.Live(liveArea!!)
+            inCampArea && ressortsOpen -> Screen.Ressorts
+            inCampArea && postEditorOpen -> Screen.PostEditor(editedPost)
+            inCampArea && modeFor != null -> Screen.MeetingMode(modeFor!!)
+            inCampArea && minutesFor != null -> Screen.Minutes(minutesFor!!)
+            inCampArea && openedMeeting != null -> Screen.Agenda(openedMeeting!!)
+            inCampArea && meetingsOpen -> Screen.Meetings
+            inCampArea && mentionsOpen -> Screen.Mentions
+            inCampArea && inboxOpen -> Screen.Inbox
+            inCampArea && lagerNotificationsOpen -> Screen.LagerNotifications
+            inCampArea && pinboardOpen -> Screen.Pinboard
+            !campArea && openedEvent != null -> Screen.Event(openedEvent!!)
+            !campArea && shopOrdersOpen -> Screen.ShopOrders
+            !campArea && shopCartOpen -> Screen.ShopCart
             roomRequestOpen -> Screen.RoomRequest
             proposalOpen -> Screen.Proposal
             requestsOpen -> Screen.Requests
             roomDecideOpen -> Screen.RoomDecisions
-            programId != null && viewingRegistrations -> Screen.Registrations(programId)
-            programId != null -> Screen.Program(programId)
+            !campArea && programId != null && viewingRegistrations -> Screen.Registrations(programId)
+            !campArea && programId != null -> Screen.Program(programId)
             chatId != null -> Screen.Chat(chatId)
             phoneOpen -> Screen.Phone
+            campArea && campChatOpen -> Screen.CampChat
             notificationsOpen -> Screen.Notifications
             changingPassword -> Screen.Password
+            profileOpen -> Screen.Profile
             else -> Screen.Home
         }
+        // Wer vom Reiter zurückkommt, hat keine Seite aus «Mehr» mehr offen.
+        val atHome = target == Screen.Home
+        LaunchedEffect(atHome) { if (atHome) moreActive = false }
         // Eine offene Liste braucht keinen Push zu ihrer eigenen Art (Pinnwand, Erwähnungen, Eingang).
         val openPushTypes = when {
             target == Screen.Mentions -> setOf("lager_erwaehnung")
@@ -864,7 +965,7 @@ private fun MainContent(
             // Nur die Leitung sieht Entscheide im Feed; wer nur die eigenen Anfragen sieht, bekommt den Push weiterhin.
             target == Screen.Plan(PlanArea.SWAPS) && planRights.decideSwap -> setOf("lager_einteilung")
             target == Screen.Live(LiveArea.ATTENDANCE) -> setOf("lager_anwesenheit")
-            target == Screen.Home && campArea && campId != null && destination == Destination.PINBOARD -> setOf("lager_pinnwand")
+            target == Screen.Pinboard -> setOf("lager_pinnwand")
             else -> emptySet()
         }
         DisposableEffect(openPushTypes) {
@@ -878,14 +979,86 @@ private fun MainContent(
         // Die Zahl am Reiter «Lädeli»: Stück im Warenkorb, nur wenn etwas drin ist.
         val cartCount = shop.cart.collectAsState().value.count
         val cartMark = unreadBadgeText(cartCount)?.let { DockMark(it, pluralStringResource(R.plurals.store_cart_mark, cartCount, cartCount)) }
-        val dockMarks = remember(eventsMark, cartMark) {
-            listOfNotNull(eventsMark?.let { Destination.EVENTS to it }, cartMark?.let { Destination.SHOP to it }).toMap()
+        // Der Punkt an «Mehr»: Es gibt Neues im Lager (ungelesene Benachrichtigungen).
+        val moreNews = if (campArea && campId != null && (campUnread[campId] ?: 0) > 0) DockMark(null, stringResource(R.string.dock_more_news)) else null
+        val dockMarks = remember(eventsMark, cartMark, moreNews) {
+            listOfNotNull(eventsMark?.let { Destination.EVENTS to it }, cartMark?.let { Destination.SHOP to it }, moreNews?.let { Destination.MORE to it }).toMap()
         }
-        CompositionLocalProvider(LocalDockMarks provides dockMarks) { AnimatedContent(
-            target,
-            transitionSpec = { screenTransition(initialState.depth, targetState.depth, motion) },
-            label = "bildschirm",
-        ) { screen ->
+        // Das Dock: «Lädeli» fehlt ohne Artikel (`GET /laden`), «Einteilung» ohne Recht darauf. Unbekannt (lädt, Fehler) heisst: der Reiter steht.
+        val shopView = (shop.view.collectAsState().value as? ApiResult.Ok)?.value
+        val hasShop = shopView?.items?.isNotEmpty() ?: true
+        val hasPlan = PlanOverviewRules.showTab(openedCamp != null, campPermissions)
+        val dockList = Docks.of(if (campArea) Area.CAMP else Area.PROGRAMS, hasShop, hasPlan)
+        LaunchedEffect(dockList) { if (destination !in dockList) go(Docks.keep(destination, dockList)) }
+        // Aktiv ist der Reiter; mit einer Seite aus «Mehr» ist es «Mehr»; in der Lagerwahl wirkt nichts ausser «Mehr», darum ist nichts aktiv.
+        val dockActive = when {
+            moreActive -> Destination.MORE
+            campArea && campId == null && destination == Destination.START -> null
+            else -> destination
+        }
+        val reselectHost = remember { ReselectHost() }
+        val onDock: (Destination) -> Unit = { picked ->
+            when {
+                picked == Destination.MORE -> moreOpen = true
+                // Erneutes Tippen: springt nach oben, ein zweites Mal zur Wurzel des Reiters.
+                picked == dockActive -> reselect(atRoot = target == Screen.Home, scrollToTop = reselectHost::scrollUp, toRoot = { closePages() })
+                (picked == Destination.START || picked == Destination.TASKS || picked == Destination.PLAN) && campId == null -> Unit
+                else -> { closePages(); go(picked) }
+            }
+        }
+        val backHome = stringResource(if (moreActive) R.string.back_to_more else R.string.back_to_start)
+        val campChoice: @Composable () -> Unit = {
+            CampListScreen(
+                camp.camps.collectAsState().value,
+                camp.pushMissing.collectAsState().value,
+                onDismissPushMissing = camp::dismissPushMissing,
+                onOpen = { campId = it },
+                onRetry = camp::loadCamps,
+            )
+        }
+        val campStart: @Composable () -> Unit = {
+            val id = campId
+            if (id == null) {
+                campChoice()
+            } else {
+                CampStartScreen(
+                    campDetail, queueState, online,
+                    onRetry = { camp.open(id) },
+                    onToCamps = { campId = null },
+                    onOpenQueue = { queueOpen = true },
+                    fab = { StartFab(tasks, rights) },
+                    body = { c ->
+                        if (rights.seeLeadershipStart) {
+                            LeadershipStart(
+                                tasks, c, onOpenTask = { openedTask = it }, onOpenTasks = { go(Destination.TASKS) },
+                                onOpenTarget = openTarget, onOpenMeeting = { openedMeeting = it }, onOpenToday = { liveArea = LiveArea.TODAY },
+                            )
+                        } else {
+                            TeamStart(
+                                tasks, c, onOpenTask = { openedTask = it }, onOpenTasks = { go(Destination.TASKS) }, onOpenTarget = openTarget,
+                                live = live, onOpenToday = { liveArea = LiveArea.TODAY }, onOpenShifts = { planArea = PlanArea.SHIFTS }, onOpenPacking = { liveArea = LiveArea.PACKING },
+                            )
+                        }
+                        CampLinks(chatUnread, onPinboard = { pinboardOpen = true }, onChat = { campChatOpen = true })
+                    },
+                )
+            }
+        }
+        // Die Chatliste ist im Programme-Dock ein Reiter, im Lager eine Seite mit Zurück.
+        val chatList: @Composable (HeaderButton?) -> Unit = { back ->
+            ChatListScreen(
+                chat.list.collectAsState().value,
+                (chat.profile.collectAsState().value as? ApiResult.Ok)?.value,
+                chat.action.collectAsState().value,
+                onOpen = { openedChat = it },
+                onDirectChat = { ageGroupId -> chat.openDirectChat(ageGroupId, null) { openedChat = it } },
+                phoneVisible = PhoneRules.mayEdit((chat.profile.collectAsState().value as? ApiResult.Ok)?.value),
+                onPhone = { phoneOpen = true },
+                onRetry = { chat.loadList() },
+                back = back,
+            )
+        }
+        val screenContent: @Composable (Screen) -> Unit = screenContent@{ screen ->
             when (screen) {
                 is Screen.Info -> InfoHost(info, stringResource(R.string.back_to_profile))
                 is Screen.Event -> {
@@ -1004,7 +1177,7 @@ private fun MainContent(
                 is Screen.Registrations -> {
                     val programId = screen.programId
                     BackHandler { viewingRegistrations = false }
-                    MainScaffold(Destination.PROGRAMS, onDestination = { destination = it; openedProgram = null; viewingRegistrations = false }, unread = chatUnread) {
+                    run {
                         RegistrationsScreen(
                             subtitle = assignedProgram?.title,
                             state = programs.registrations.collectAsState().value,
@@ -1024,7 +1197,7 @@ private fun MainContent(
                             }
                         }
                     }
-                    MainScaffold(Destination.PROGRAMS, onDestination = { destination = it; openedProgram = null }, unread = chatUnread) {
+                    run {
                         ProgramDetailScreen(
                             detail,
                             programs.rsvp.collectAsState().value,
@@ -1085,7 +1258,7 @@ private fun MainContent(
                     )
                 }
                 Screen.DirectConflict -> {
-                    val pending = directConflict ?: return@AnimatedContent
+                    val pending = directConflict ?: return@screenContent
                     // Ein Konflikt ohne Warteschlange verschwindet nie still: Es gibt keinen Weg zurück, nur die zwei Entscheide.
                     BackHandler { }
                     ConflictScreen(pending.change, onKeepMine = pending.keepMine, onTakeCurrent = pending.takeCurrent, onBack = null)
@@ -1155,7 +1328,7 @@ private fun MainContent(
                                     is SearchDestination.Live -> liveArea = hit.area
                                     is SearchDestination.Plan -> { liveArea = null; planArea = hit.area }
                                     SearchDestination.Meetings -> { liveArea = null; meetingsOpen = true }
-                                    SearchDestination.Pinboard -> { liveArea = null; destination = Destination.PINBOARD }
+                                    SearchDestination.Pinboard -> { liveArea = null; pinboardOpen = true }
                                     SearchDestination.Inbox -> { liveArea = null; inboxOpen = true }
                                     SearchDestination.Ressorts -> { liveArea = null; ressortsOpen = true }
                                 }
@@ -1221,10 +1394,10 @@ private fun MainContent(
                     }
                 }
                 is Screen.Conflict -> {
-                    val change = conflict ?: return@AnimatedContent
+                    val change = conflict ?: return@screenContent
                     val leave = { conflictId = null }
                     BackHandler(onBack = leave)
-                    val queue = camp.queueFor(campId ?: return@AnimatedContent)
+                    val queue = camp.queueFor(campId ?: return@screenContent)
                     ConflictScreen(
                         change,
                         onKeepMine = { queue.keepMine(change.clientOpId); conflictId = null; campId?.let(camp::sendNow) },
@@ -1233,7 +1406,7 @@ private fun MainContent(
                     )
                 }
                 Screen.Queue -> {
-                    val id = campId ?: return@AnimatedContent
+                    val id = campId ?: return@screenContent
                     val queue = camp.queueFor(id)
                     val leave = { queue.clearSent(); queueOpen = false }
                     BackHandler(onBack = leave)
@@ -1306,235 +1479,228 @@ private fun MainContent(
                     BackHandler(onBack = leave)
                     PasswordScreen(first = false, form, onSave = auth::changePassword, onBack = leave)
                 }
-                Screen.Home -> CompositionLocalProvider(LocalModeSwitch provides modeSwitch) { MainScaffold(
-                    // Ohne gewähltes Lager (Lagerwahl) steht im Dock nichts als aktiv.
-                    active = if (campArea && campId == null && destination == Destination.START) null else destination,
-                    onDestination = { if (it == Destination.MORE) moreOpen = true else if ((it != Destination.START && it != Destination.TASKS && it != Destination.PINBOARD) || campId != null) destination = it },
-                    unread = chatUnread,
-                    destinations = if (campArea) Destination.CAMP else Destination.PROGRAM,
+                Screen.Home -> CompositionLocalProvider(
+                    LocalModeSwitch provides modeSwitch,
+                    LocalProfileEntry provides profileEntry,
+                    LocalAreaSubtitle provides areaSubtitle,
                 ) {
-                    AnimatedContent(
-                        destination,
-                        modifier = Modifier.fillMaxSize(),
-                        transitionSpec = { tabTransition(initialState, targetState, motion) },
-                        label = "bereich",
-                    ) { tab ->
-                        // Der Reiter behält seine Scroll-Position, auch wenn er zwischendurch aus der Komposition fällt.
-                        tabState.SaveableStateProvider(tab.name) {
-                        if (tab == Destination.PROGRAMS) {
-                            ProgramListScreen(
-                                programs.list.collectAsState().value,
-                                programs.refreshing.collectAsState().value,
-                                onOpen = { openedProgram = it },
-                                onRetry = programs::loadList,
-                                onRefresh = programs::refreshList,
-                            )
-                        } else if (tab == Destination.EVENTS) {
-                            // Die Anlässe lesen die Liste der Programme (eine Anfrage für beide Reiter).
-                            EventsScreen(
-                                programs.list.collectAsState().value,
-                                programs.refreshing.collectAsState().value,
-                                onOpen = { openedEvent = it },
-                                onRetry = programs::loadList,
-                                onRefresh = programs::refreshList,
-                            )
-                        } else if (tab == Destination.SHOP) {
-                            // Das Lädeli darf jede angemeldete Person lesen und bestellen (Vertrag `holeLaden`, `bestelleImLaden`).
-                            ShopScreen(
-                                view = shop.view.collectAsState().value,
-                                cart = shop.cart.collectAsState().value,
-                                picked = shop.picked.collectAsState().value,
-                                sizeMissing = shop.sizeMissing.collectAsState().value,
-                                cartNotice = shop.cartNotice.collectAsState().value,
-                                onPick = shop::pick,
-                                onAdd = shop::add,
-                                onDismissNotice = shop::dismissCartNotice,
-                                onOpenCart = { shop.dismissCartNotice(); shopCartOpen = true },
-                                onOrders = { shopOrdersOpen = true },
-                                onRetry = shop::reload,
-                            )
-                        } else if (tab == Destination.PROFILE) {
-                            ProfileScreen(
-                                account, passwordSaved, form, imageForm,
-                                onPickImage = { uri -> croppingImage = uri },
-                                onRemoveImage = auth::removeImage,
-                                onChangePassword = { changingPassword = true },
-                                onOpenNotifications = { notificationsOpen = true },
-                                onOpenPrivacy = { info.open(InfoPage.PRIVACY) },
-                                onOpenSupport = { info.open(InfoPage.SUPPORT) },
-                                onOpenDeleteAccount = { info.open(InfoPage.DELETE_ACCOUNT) },
-                                onSignOut = auth::signOut,
-                                onLeave = { auth.clearPasswordSaved(); auth.clearImageError(); calendarLink.forget() },
-                                termine = {
-                                    GroupsSection(account)
-                                    CalendarLinkSection(
-                                        status = calendarLink.status.collectAsState().value,
-                                        hasFresh = calendarLink.fresh.collectAsState().value != null,
-                                        busy = calendarLink.busy.collectAsState().value,
-                                        url = calendarLink::url,
-                                        onCreate = calendarLink::create,
-                                        onRevoke = calendarLink::revoke,
-                                        onReload = calendarLink::reload,
-                                        onDismissError = calendarLink::dismissError,
+                    // Zurück auf einem Reiter führt zuerst zum ersten Reiter des Bereichs, dann verlässt die App den Bildschirm.
+                    val toFirst = backOnTab(destination, dockList)
+                    BackHandler(enabled = toFirst != null) { toFirst?.let { go(it) } }
+                    MainScaffold(active = dockActive, onDestination = onDock, unread = chatUnread, destinations = dockList) {
+                        AnimatedContent(
+                            destination,
+                            modifier = Modifier.fillMaxSize(),
+                            transitionSpec = { if (initialState.area != targetState.area) areaTransition(motion) else tabTransition(motion) },
+                            label = "bereich",
+                        ) { tab ->
+                            // Der Reiter behält seine Scroll-Position, auch wenn er zwischendurch aus der Komposition fällt.
+                            tabState.SaveableStateProvider(tab.name) {
+                                when (tab) {
+                                    Destination.PROGRAMS -> ProgramListScreen(
+                                        programs.list.collectAsState().value,
+                                        programs.refreshing.collectAsState().value,
+                                        onOpen = { openedProgram = it },
+                                        onRetry = programs::loadList,
+                                        onRefresh = programs::refreshList,
                                     )
-                                    // Räume anfragen darf jede angemeldete Person der Abteilung (Vertrag `frageRaumAn`): Der Eintrag ist für alle da.
-                                    val openRequests = openRequestCount(
-                                        (proposals.options.collectAsState().value as? ApiResult.Ok)?.value?.mayPropose,
-                                        proposals.mine.collectAsState().value,
-                                        rooms.mine.collectAsState().value,
+                                    // Die Anlässe lesen die Liste der Programme (eine Anfrage für beide Reiter).
+                                    Destination.EVENTS -> EventsScreen(
+                                        programs.list.collectAsState().value,
+                                        programs.refreshing.collectAsState().value,
+                                        onOpen = { openedEvent = it },
+                                        onRetry = programs::loadList,
+                                        onRefresh = programs::refreshList,
                                     )
-                                    ListGroup {
-                                        ListRow(
-                                            R.drawable.ic_door, stringResource(R.string.requests_row),
-                                            value = if (openRequests > 0) stringResource(R.string.requests_row_count, openRequests) else null,
-                                            onClick = { requestsOpen = true }, chevron = true,
+                                    // Das Lädeli darf jede angemeldete Person lesen und bestellen (Vertrag `holeLaden`, `bestelleImLaden`).
+                                    Destination.SHOP -> ShopScreen(
+                                        view = shop.view.collectAsState().value,
+                                        cart = shop.cart.collectAsState().value,
+                                        picked = shop.picked.collectAsState().value,
+                                        sizeMissing = shop.sizeMissing.collectAsState().value,
+                                        cartNotice = shop.cartNotice.collectAsState().value,
+                                        onPick = shop::pick,
+                                        onAdd = shop::add,
+                                        onDismissNotice = shop::dismissCartNotice,
+                                        onOpenCart = { shop.dismissCartNotice(); shopCartOpen = true },
+                                        onOrders = { shopOrdersOpen = true },
+                                        onRetry = shop::reload,
+                                    )
+                                    Destination.CHAT -> chatList(null)
+                                    Destination.TASKS -> if (campId != null) {
+                                        TasksScreen(
+                                            tasks, openedCamp, rights, queueState, online,
+                                            onOpenQueue = { queueOpen = true },
+                                            onOpenTask = { openedTask = it },
                                         )
+                                    } else {
+                                        campChoice()
                                     }
-                                    // Zuständig ist, wem `GET /ich` es sagt (auch bei leerer Liste); sonst fehlt die Zeile.
-                                    val toDecide = (roomDecisions.open.collectAsState().value as? ApiResult.Ok)?.value?.requests?.size ?: 0
-                                    decisionRowCount(account.decidesRoomRequests, toDecide)?.let { count ->
-                                        ListGroup {
-                                            ListRow(
-                                                R.drawable.ic_door, stringResource(R.string.decide_row),
-                                                value = if (count > 0) stringResource(R.string.decide_row_count, count) else null,
-                                                onClick = { roomDecideOpen = true }, chevron = true,
-                                            )
-                                        }
+                                    Destination.PLAN -> if (campId != null) {
+                                        PlanOverviewScreen(openedCamp, campPermissions, queueState, online, onOpenQueue = { queueOpen = true }, onOpen = { planArea = it })
+                                    } else {
+                                        campChoice()
                                     }
-                                },
-                                lockAvailable = lockAvailable,
-                                lockEnabled = lockEnabled,
-                                onLockChange = onLockChange,
-                            )
-                        } else if (tab == Destination.TASKS && campId != null) {
-                            TasksScreen(
-                                tasks, openedCamp, rights, queueState, online,
-                                onOpenQueue = { queueOpen = true },
-                                onOpenTask = { openedTask = it },
-                            )
-                        } else if (tab == Destination.PINBOARD && campId != null) {
-                            PinboardScreen(
-                                comms, openedCamp, meetingRights, queueState, online,
-                                onOpenQueue = { queueOpen = true },
-                                onNewPost = { editedPost = null; postEditorOpen = true },
-                                onEditPost = { editedPost = it.id; postEditorOpen = true },
-                            )
-                        } else if (tab == Destination.START || tab == Destination.TASKS || tab == Destination.PINBOARD) {
-                            val id = campId
-                            if (id == null) {
-                                CampListScreen(
-                                    camp.camps.collectAsState().value,
-                                    camp.pushMissing.collectAsState().value,
-                                    onDismissPushMissing = camp::dismissPushMissing,
-                                    onOpen = { campId = it },
-                                    onRetry = camp::loadCamps,
-                                )
-                            } else {
-                                CampStartScreen(
-                                    campDetail, queueState, online,
-                                    onRetry = { camp.open(id) },
-                                    onToCamps = { campId = null },
-                                    onOpenQueue = { queueOpen = true },
-                                    fab = { StartFab(tasks, rights) },
-                                    body = { c ->
-                                        if (rights.seeLeadershipStart) {
-                                            LeadershipStart(
-                                                tasks, c, onOpenTask = { openedTask = it }, onOpenTasks = { destination = Destination.TASKS },
-                                                onOpenTarget = openTarget, onOpenMeeting = { openedMeeting = it }, onOpenToday = { liveArea = LiveArea.TODAY },
-                                            )
-                                        } else {
-                                            TeamStart(
-                                                tasks, c, onOpenTask = { openedTask = it }, onOpenTasks = { destination = Destination.TASKS }, onOpenTarget = openTarget,
-                                                live = live, onOpenToday = { liveArea = LiveArea.TODAY }, onOpenShifts = { planArea = PlanArea.SHIFTS }, onOpenPacking = { liveArea = LiveArea.PACKING },
-                                            )
-                                        }
-                                    },
-                                )
+                                    Destination.START, Destination.MORE -> campStart()
+                                }
                             }
-                        } else {
-                            ChatListScreen(
-                                chat.list.collectAsState().value,
-                                (chat.profile.collectAsState().value as? ApiResult.Ok)?.value,
-                                chat.action.collectAsState().value,
-                                onOpen = { openedChat = it },
-                                onDirectChat = { ageGroupId -> chat.openDirectChat(ageGroupId, null) { openedChat = it } },
-                                phoneVisible = PhoneRules.mayEdit((chat.profile.collectAsState().value as? ApiResult.Ok)?.value),
-                                onPhone = { phoneOpen = true },
-                                onRetry = { chat.loadList() },
-                            )
-                        }
                         }
                     }
-                } }
+                }
+                Screen.Profile -> {
+                    val leave = { profileOpen = false }
+                    BackHandler(onBack = leave)
+                    ProfileScreen(
+                        account,
+                        HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_place, stringResource(destination.text)), leave),
+                        passwordSaved, form, imageForm,
+                        onPickImage = { uri -> croppingImage = uri },
+                        onRemoveImage = auth::removeImage,
+                        onChangePassword = { changingPassword = true },
+                        onOpenNotifications = { notificationsOpen = true },
+                        onOpenPrivacy = { info.open(InfoPage.PRIVACY) },
+                        onOpenSupport = { info.open(InfoPage.SUPPORT) },
+                        onOpenDeleteAccount = { info.open(InfoPage.DELETE_ACCOUNT) },
+                        onSignOut = auth::signOut,
+                        onLeave = { auth.clearPasswordSaved(); auth.clearImageError(); calendarLink.forget() },
+                        termine = {
+                            GroupsSection(account)
+                            CalendarLinkSection(
+                                status = calendarLink.status.collectAsState().value,
+                                hasFresh = calendarLink.fresh.collectAsState().value != null,
+                                busy = calendarLink.busy.collectAsState().value,
+                                url = calendarLink::url,
+                                onCreate = calendarLink::create,
+                                onRevoke = calendarLink::revoke,
+                                onReload = calendarLink::reload,
+                                onDismissError = calendarLink::dismissError,
+                            )
+                            // Räume anfragen darf jede angemeldete Person der Abteilung (Vertrag `frageRaumAn`): Der Eintrag ist für alle da.
+                            val openRequests = openRequestCount(
+                                (proposals.options.collectAsState().value as? ApiResult.Ok)?.value?.mayPropose,
+                                proposals.mine.collectAsState().value,
+                                rooms.mine.collectAsState().value,
+                            )
+                            ListGroup {
+                                ListRow(
+                                    R.drawable.ic_door, stringResource(R.string.requests_row),
+                                    value = if (openRequests > 0) stringResource(R.string.requests_row_count, openRequests) else null,
+                                    onClick = { requestsOpen = true }, chevron = true,
+                                )
+                            }
+                            // Zuständig ist, wem `GET /ich` es sagt (auch bei leerer Liste); sonst fehlt die Zeile.
+                            decisionRowCount(account.decidesRoomRequests, toDecide)?.let { count ->
+                                ListGroup {
+                                    ListRow(
+                                        R.drawable.ic_door, stringResource(R.string.decide_row),
+                                        value = if (count > 0) stringResource(R.string.decide_row_count, count) else null,
+                                        onClick = { roomDecideOpen = true }, chevron = true,
+                                    )
+                                }
+                            }
+                        },
+                        lockAvailable = lockAvailable,
+                        lockEnabled = lockEnabled,
+                        onLockChange = onLockChange,
+                    )
+                }
+                Screen.Pinboard -> {
+                    val leave = { pinboardOpen = false }
+                    BackHandler(onBack = leave)
+                    PinboardScreen(
+                        comms, openedCamp, meetingRights, queueState, online,
+                        onOpenQueue = { queueOpen = true },
+                        onNewPost = { editedPost = null; postEditorOpen = true },
+                        onEditPost = { editedPost = it.id; postEditorOpen = true },
+                        back = HeaderButton(R.drawable.ic_back, backHome, leave),
+                    )
+                }
+                Screen.CampChat -> {
+                    val leave = { campChatOpen = false }
+                    BackHandler(onBack = leave)
+                    chatList(HeaderButton(R.drawable.ic_back, backHome, leave))
+                }
             }
-        } }
+        }
+        // Details und Unterseiten tragen das Dock des Bereichs (Board N0); Formulare, Gespräche und Konflikte nicht.
+        CompositionLocalProvider(LocalDockMarks provides dockMarks, LocalReselect provides reselectHost) {
+            AnimatedContent(
+                target,
+                transitionSpec = { screenTransition(initialState.depth, targetState.depth, motion) },
+                label = "bildschirm",
+            ) { screen ->
+                if (screen.hasDock()) {
+                    MainScaffold(active = dockActive, onDestination = onDock, unread = chatUnread, destinations = dockList) { screenContent(screen) }
+                } else {
+                    screenContent(screen)
+                }
+            }
+        }
         if (tasks.quickOpen.collectAsState().value && rights.edit) QuickCaptureSheet(tasks)
         if (modeMenuOpen) {
             ModeMenu(
                 inCamp = if (campArea) campId ?: "" else null,
                 camps = camps,
                 unread = campUnread,
-                onDepartment = { campArea = false; campId = null; destination = Destination.PROGRAMS; modeMenuOpen = false },
-                onCamp = { campArea = true; campId = it; destination = Destination.START; modeMenuOpen = false },
-                onAllCamps = { campArea = true; campId = null; destination = Destination.START; modeMenuOpen = false },
+                // Jeder Bereich behält Reiter und Stapel: Programme lässt das offene Lager stehen, das Lager kehrt dorthin zurück.
+                onDepartment = { campArea = false; modeMenuOpen = false },
+                onCamp = { id -> if (id != campId) { campId = id; campTab = Destination.START }; campArea = true; modeMenuOpen = false },
+                onAllCamps = { campArea = true; campId = null; campTab = Destination.START; modeMenuOpen = false },
                 onDismiss = { modeMenuOpen = false },
             )
         }
         if (moreOpen) {
-            val you = listOfNotNull(
-                MoreEntry(R.string.more_profile, R.drawable.ic_profile) { moreOpen = false; campArea = false; campId = null; destination = Destination.PROFILE },
-                if (campId != null) MoreEntry(R.string.mentions_title, R.drawable.ic_chat) { moreOpen = false; mentionsOpen = true } else null,
-                if (campId != null && (meetingRights.readInbox || meetingRights.readOwnInbox)) MoreEntry(R.string.inbox_title, R.drawable.ic_send) { moreOpen = false; inboxOpen = true } else null,
-                if (campId != null) MoreEntry(R.string.notif_title, R.drawable.ic_bell) { moreOpen = false; lagerNotificationsOpen = true } else null,
-                if (campId != null) MoreEntry(R.string.queue_title, R.drawable.ic_clock) { moreOpen = false; queueOpen = true } else null,
+            // Eine Seite aus «Mehr» macht «Mehr» im Dock aktiv.
+            val chosen: (() -> Unit) -> () -> Unit = { open -> { moreOpen = false; moreActive = true; open() } }
+            val exchange = listOfNotNull(
+                if (campId != null) MoreEntry(R.string.pinboard_title, R.drawable.ic_pin, onClick = chosen { pinboardOpen = true }) else null,
+                MoreEntry(R.string.chat_title, R.drawable.ic_chat, count = chatUnread, onClick = chosen { campChatOpen = true }),
+                if (campId != null) MoreEntry(R.string.mentions_title, R.drawable.ic_at, onClick = chosen { mentionsOpen = true }) else null,
+                if (campId != null) MoreEntry(R.string.notif_title, R.drawable.ic_bell, onClick = chosen { lagerNotificationsOpen = true }) else null,
+                if (campId != null && (meetingRights.readInbox || meetingRights.readOwnInbox)) MoreEntry(R.string.inbox_title, R.drawable.ic_send, onClick = chosen { inboxOpen = true }) else null,
             )
             val plan = if (campId != null) {
                 listOfNotNull(
                     // Jeder Eintrag steht nur, wenn das Lesen erlaubt ist (Rechte aus dem Lagerdetail); fehlt das Detail, fehlen sie alle.
-                    if (campPermissions.may("zeitplan.lesen")) MoreEntry(R.string.timeline_title, R.drawable.ic_calendar) { moreOpen = false; liveArea = LiveArea.TIMELINE } else null,
-                    if (campPermissions.may("hoecks.lesen_alle", "hoecks.team_lesen")) MoreEntry(R.string.meetings_title, R.drawable.ic_calendar) { moreOpen = false; meetingsOpen = true } else null,
-                    if (checkRights.read) MoreEntry(R.string.check_title, R.drawable.ic_shield) { moreOpen = false; liveArea = LiveArea.CHECK } else null,
-                    if (campPermissions.may("einteilung.lesen")) MoreEntry(R.string.rooms_title, R.drawable.ic_tent) { moreOpen = false; planArea = PlanArea.ROOMS } else null,
-                    if (campPermissions.may("einteilung.lesen")) MoreEntry(R.string.trips_title, R.drawable.ic_location) { moreOpen = false; planArea = PlanArea.TRIPS } else null,
-                    if (campPermissions.may("einteilung.lesen")) MoreEntry(R.string.groups_title, R.drawable.ic_group) { moreOpen = false; planArea = PlanArea.GROUPS } else null,
-                    if (campPermissions.may("einteilung.lesen")) MoreEntry(R.string.shifts_title, R.drawable.ic_list_check) { moreOpen = false; planArea = PlanArea.SHIFTS } else null,
-                    if (campPermissions.may("diensttausch.anfragen", "diensttausch.entscheiden")) MoreEntry(R.string.swaps_title, R.drawable.ic_refresh) { moreOpen = false; planArea = PlanArea.SWAPS } else null,
-                    if (campPermissions.may("teilnehmer.lesen")) MoreEntry(R.string.count_title, R.drawable.ic_check) { moreOpen = false; planArea = PlanArea.COUNT } else null,
-                    if (campPermissions.may("teilnehmer.lesen")) MoreEntry(R.string.participants_title, R.drawable.ic_profile) { moreOpen = false; planArea = PlanArea.PARTICIPANTS } else null,
-                    if (rights.readRessorts) MoreEntry(R.string.more_ressorts, R.drawable.ic_group) { moreOpen = false; ressortsOpen = true } else null,
+                    // Die Seiten der Einteilung stehen im Reiter «Einteilung», nicht hier.
+                    if (campPermissions.may("zeitplan.lesen")) MoreEntry(R.string.timeline_title, R.drawable.ic_calendar, onClick = chosen { liveArea = LiveArea.TIMELINE }) else null,
+                    if (campPermissions.may("hoecks.lesen_alle", "hoecks.team_lesen")) MoreEntry(R.string.meetings_title, R.drawable.ic_calendar, onClick = chosen { meetingsOpen = true }) else null,
+                    if (checkRights.read) MoreEntry(R.string.check_title, R.drawable.ic_shield, onClick = chosen { liveArea = LiveArea.CHECK }) else null,
+                    if (rights.readRessorts) MoreEntry(R.string.more_ressorts, R.drawable.ic_group, onClick = chosen { ressortsOpen = true }) else null,
                 )
             } else {
                 emptyList()
             }
             val inCamp = if (campId != null) {
                 listOfNotNull(
-                    MoreEntry(R.string.today_title, R.drawable.ic_home) { moreOpen = false; liveArea = LiveArea.TODAY },
-                    if (liveRights.seesAttendance) MoreEntry(R.string.att_title, R.drawable.ic_check) { moreOpen = false; liveArea = LiveArea.ATTENDANCE } else null,
-                    if (liveRights.readShopping) MoreEntry(R.string.shop_title, R.drawable.ic_list_check) { moreOpen = false; liveArea = LiveArea.SHOPPING } else null,
-                    if (campPermissions.may("packliste.lesen")) MoreEntry(R.string.pack_title, R.drawable.ic_bring_along) { moreOpen = false; liveArea = LiveArea.PACKING } else null,
-                    if (campPermissions.may("notfall.lesen")) MoreEntry(R.string.emerg_title, R.drawable.ic_phone) { moreOpen = false; liveArea = LiveArea.EMERGENCY } else null,
+                    MoreEntry(R.string.today_title, R.drawable.ic_home, onClick = chosen { liveArea = LiveArea.TODAY }),
+                    if (liveRights.seesAttendance) MoreEntry(R.string.att_title, R.drawable.ic_check, onClick = chosen { liveArea = LiveArea.ATTENDANCE }) else null,
+                    if (liveRights.readShopping) MoreEntry(R.string.shop_title, R.drawable.ic_list_check, onClick = chosen { liveArea = LiveArea.SHOPPING }) else null,
+                    if (campPermissions.may("packliste.lesen")) MoreEntry(R.string.pack_title, R.drawable.ic_bring_along, onClick = chosen { liveArea = LiveArea.PACKING }) else null,
+                    if (campPermissions.may("notfall.lesen")) MoreEntry(R.string.emerg_title, R.drawable.ic_phone, onClick = chosen { liveArea = LiveArea.EMERGENCY }) else null,
                 )
             } else {
                 emptyList()
             }
             val files = if (campId != null) {
                 listOfNotNull(
-                    if (campPermissions.may("infos.lesen")) MoreEntry(R.string.infos_title, R.drawable.ic_info) { moreOpen = false; liveArea = LiveArea.INFOS } else null,
-                    if (campPermissions.may("dokumente.lesen_alle", "dokumente.team_lesen")) MoreEntry(R.string.docs_title, R.drawable.ic_file) { moreOpen = false; liveArea = LiveArea.DOCUMENTS } else null,
-                    if (archiveRights.readAddressBook) MoreEntry(R.string.ab_title, R.drawable.ic_book) { moreOpen = false; liveArea = LiveArea.ADDRESSBOOK } else null,
-                    MoreEntry(R.string.print_title, R.drawable.ic_send) { moreOpen = false; liveArea = LiveArea.PRINTOUTS },
-                    MoreEntry(R.string.dl_title, R.drawable.ic_download) { moreOpen = false; liveArea = LiveArea.DOWNLOADS },
-                    MoreEntry(R.string.search_title, R.drawable.ic_search) { moreOpen = false; liveArea = LiveArea.SEARCH },
+                    if (campPermissions.may("infos.lesen")) MoreEntry(R.string.infos_title, R.drawable.ic_info, onClick = chosen { liveArea = LiveArea.INFOS }) else null,
+                    if (campPermissions.may("dokumente.lesen_alle", "dokumente.team_lesen")) MoreEntry(R.string.docs_title, R.drawable.ic_file, onClick = chosen { liveArea = LiveArea.DOCUMENTS }) else null,
+                    if (archiveRights.readAddressBook) MoreEntry(R.string.ab_title, R.drawable.ic_book, onClick = chosen { liveArea = LiveArea.ADDRESSBOOK }) else null,
+                    MoreEntry(R.string.print_title, R.drawable.ic_send, onClick = chosen { liveArea = LiveArea.PRINTOUTS }),
+                    MoreEntry(R.string.dl_title, R.drawable.ic_download, onClick = chosen { liveArea = LiveArea.DOWNLOADS }),
+                    MoreEntry(R.string.search_title, R.drawable.ic_search, onClick = chosen { liveArea = LiveArea.SEARCH }),
+                    MoreEntry(R.string.queue_title, R.drawable.ic_clock, onClick = chosen { queueOpen = true }),
                 )
             } else {
                 emptyList()
             }
             MoreSheet(
                 listOfNotNull(
-                    if (plan.isEmpty()) null else R.string.more_section_plan to plan,
+                    if (exchange.isEmpty()) null else R.string.more_section_exchange to exchange,
                     if (inCamp.isEmpty()) null else R.string.more_section_live to inCamp,
+                    if (plan.isEmpty()) null else R.string.more_section_plan to plan,
                     if (files.isEmpty()) null else R.string.more_section_files to files,
-                    R.string.more_section_you to you,
                 ),
                 onDismiss = { moreOpen = false },
             )

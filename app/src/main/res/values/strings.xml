@@ -195,7 +195,6 @@
     <string name="lock_cancel">Abbrechen</string>
     <string name="lock_switch">Mit Fingerabdruck oder Gesicht entsperren</string>
     <string name="welcome_start">Los geht\'s</string>
-    <string name="tab_profile">Profil</string>
     <string name="profile_title">Profil</string>
     <string name="profile_cevi_name">Cevi-Name: %1$s</string>
     <string name="profile_section_app">App</string>
@@ -275,13 +274,12 @@
     <string name="tab_start">Start</string>
     <string name="tab_more">Mehr</string>
     <string name="tab_tasks">Aufgaben</string>
+    <string name="tab_plan">Einteilung</string>
     <string name="mode_description">Bereich: %1$s. Wechseln</string>
     <string name="mode_news">, Neues im Bereich %1$s</string>
     <string name="mode_area_programs">Programme</string>
     <string name="mode_area_camp">Lager</string>
     <string name="mode_menu_title">Bereich wechseln</string>
-    <string name="mode_department_sub">Programme, Chat, Profil</string>
-    <string name="mode_camp_sub">Start, Aufgaben, Chat, Mehr</string>
     <string name="mode_practice_sub">Zum Ausprobieren</string>
     <string name="mode_all_camps">Alle Lager</string>
     <plurals name="mode_camp_news">
@@ -327,9 +325,13 @@
 
     <!-- Lager: Mehr -->
     <string name="more_title">Mehr</string>
-    <string name="more_section_you">Du</string>
-    <string name="more_profile">Profil</string>
-    <string name="more_settings">Einstellungen</string>
+    <string name="more_section_exchange">Austausch</string>
+    <string name="more_news">Neues</string>
+    <string name="dock_more_news">Neues im Lager</string>
+    <string name="back_to_place">Zurück zu %1$s</string>
+    <string name="plan_intro">Wer wo schläft, fährt, in welcher Gruppe ist und wann Dienst hat.</string>
+    <string name="plan_empty_title">Hier gibt es nichts für dich</string>
+    <string name="plan_empty_text">Zur Einteilung hast du in diesem Lager keinen Zugriff.</string>
 
     <!-- Lager: Warteschlange und Konflikt -->
     <string name="queue_title">Warteschlange</string>

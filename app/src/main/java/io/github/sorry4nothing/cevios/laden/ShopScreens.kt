@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import io.github.sorry4nothing.cevios.ui.ReselectToTop
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -104,8 +105,10 @@ fun ShopScreen(
                     if (shop.items.isEmpty()) {
                         StatePage(R.drawable.ic_bag, stringResource(R.string.store_empty_title), stringResource(R.string.store_empty_text))
                     } else {
+                        val scroll = rememberScrollState()
+                        ReselectToTop(scroll)
                         Column(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5),
+                            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = Spacing.s5),
                             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
                         ) {
                             ShopBanners(shop.settings)

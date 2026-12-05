@@ -70,6 +70,9 @@ class ProfileEntry(val name: String, val imageUrl: String?, val news: Boolean, v
 
 val LocalProfileEntry = compositionLocalOf<ProfileEntry?> { null }
 
+/** Der Name des offenen Lagers: Er steht als Untertitel unter dem Titel der Hauptbildschirme des Bereichs «Lager» (Board N0). */
+val LocalAreaSubtitle = compositionLocalOf<String?> { null }
+
 /** Der Satz für den Screenreader am Profil-Knopf: «Profil» und, wenn es Neues gibt, «Neues». */
 fun profileButtonDescription(profile: String, news: String, hasNews: Boolean): String = if (hasNews) "$profile, $news" else profile
 
@@ -128,7 +131,7 @@ fun Header(
                         .then(if (focusOnTitle) Modifier.focusRequester(focus).focusTarget() else Modifier)
                         .semantics { heading() },
                 )
-                subtitle?.let {
+                (subtitle ?: if (mode != null) LocalAreaSubtitle.current else null)?.let {
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
                         subtitleStageId?.let { id -> StageLogo(id, size = 24.dp, name = it) }
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))

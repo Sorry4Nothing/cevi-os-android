@@ -112,6 +112,7 @@ fun PinboardScreen(
     onOpenQueue: () -> Unit,
     onNewPost: () -> Unit,
     onEditPost: (Post) -> Unit,
+    back: HeaderButton,
 ) {
     val state by vm.posts.collectAsState()
     val notice by vm.notice.collectAsState()
@@ -123,6 +124,7 @@ fun PinboardScreen(
     }
     CampPage(
         title = stringResource(R.string.pinboard_title),
+        back = back,
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
         banners = { notice?.let { text -> io.github.sorry4nothing.cevios.ui.ActionBanner(NoticeKind.INFO, text, null, null, vm::dismissNotice) } },
     ) {

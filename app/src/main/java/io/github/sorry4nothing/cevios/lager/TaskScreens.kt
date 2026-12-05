@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.key
+import io.github.sorry4nothing.cevios.ui.ReselectToTop
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -304,8 +307,11 @@ private fun TasksBody(
         }
         val contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, top = Spacing.s2, bottom = bottomPadding)
         val spacing = Arrangement.spacedBy(Spacing.s2)
+        // Jede Ansicht hat ihre eigene Scroll-Position; «nach oben» (erneutes Tippen im Dock) gilt der sichtbaren.
+        val listState = key(view) { rememberLazyListState() }
+        ReselectToTop(listState)
         when (view) {
-            TaskView.LIST -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s3)) {
+            TaskView.LIST -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s3)) {
                 TaskRules.sections(visible, today).forEach { (section, tasks) ->
                     val collapsed = section == TaskSection.DONE && !doneExpanded
                     item(key = "h-$section") {
@@ -317,19 +323,19 @@ private fun TasksBody(
             }
             TaskView.MINE -> {
                 val mine = TaskRules.mine(visible, me.id, mineSort, today)
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = spacing) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = spacing) {
                     if (mine.isEmpty()) item(key = "none") { NoMatch(R.string.tasks_mine_empty) }
                     val order = if (mineSort == MineSort.ORDER) mine.filterNot { it.done } else null
                     items(mine, key = { it.id }) { Card(it, order) }
                 }
             }
-            TaskView.PEOPLE -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = spacing) {
+            TaskView.PEOPLE -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = spacing) {
                 TaskRules.byPerson(visible).forEach { (person, tasks) ->
                     item(key = "p-${person?.id}") { GroupTitle(person?.display ?: stringResource(R.string.task_no_person), tasks.size) }
                     items(tasks, key = { it.id }) { Card(it) }
                 }
             }
-            TaskView.RESSORT -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = spacing) {
+            TaskView.RESSORT -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = spacing) {
                 TaskRules.byRessort(visible).forEach { (ressort, tasks) ->
                     item(key = "r-${ressort?.id}") { GroupTitle(ressort?.let { it.abbreviation + " " + it.name } ?: stringResource(R.string.task_no_ressort), tasks.size) }
                     items(tasks, key = { it.id }) { Card(it) }

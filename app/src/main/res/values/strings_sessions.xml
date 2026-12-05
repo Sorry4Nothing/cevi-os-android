@@ -2,7 +2,6 @@
 <!-- Lager, Schnitt A2: Sitzungen und Kommunikation (Entwurf L11 bis L19). Schweizer Schreibweise, «du», Buttons sind Verben. -->
 <resources>
     <!-- Navigation -->
-    <string name="tab_pinboard">Pinnwand</string>
     <string name="back_to_meetings">Zurück zu Höcks</string>
     <string name="back_to_start">Zurück zum Start</string>
     <string name="back_to_pinboard">Zurück zur Pinnwand</string>

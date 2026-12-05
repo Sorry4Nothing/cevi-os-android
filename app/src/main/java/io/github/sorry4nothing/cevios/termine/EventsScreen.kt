@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import io.github.sorry4nothing.cevios.ui.ReselectToTop
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -77,8 +79,11 @@ fun EventsScreen(
 
 @Composable
 private fun EventList(sections: EventSections, onOpen: (String) -> Unit) {
+    val listState = rememberLazyListState()
+    ReselectToTop(listState)
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(start = Spacing.s5, end = Spacing.s5, bottom = Spacing.s4),
         verticalArrangement = Arrangement.spacedBy(Spacing.s3),
     ) {

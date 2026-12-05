@@ -51,6 +51,7 @@ import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.chat.Profile
 import io.github.sorry4nothing.cevios.ui.Avatar
 import io.github.sorry4nothing.cevios.ui.Header
+import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.NoticeBanner
 import io.github.sorry4nothing.cevios.ui.NoticeKind
 import io.github.sorry4nothing.cevios.ui.SlowHint
@@ -74,6 +75,7 @@ import io.github.sorry4nothing.cevios.ui.SwitchRow
 @Composable
 fun ProfileScreen(
     profile: Profile,
+    back: HeaderButton,
     passwordSaved: Boolean,
     form: FormState,
     imageForm: FormState,
@@ -97,7 +99,7 @@ fun ProfileScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(onPickImage) }
     var removing by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Header(title = stringResource(R.string.profile_title), focusOnTitle = true)
+        Header(title = stringResource(R.string.profile_title), back = back, focusOnTitle = true)
         Column(Modifier.padding(horizontal = Spacing.s4), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
             if (passwordSaved) {
                 NoticeBanner(NoticeKind.INFO, stringResource(R.string.password_saved), Modifier.semantics { liveRegion = LiveRegionMode.Polite })

@@ -89,6 +89,7 @@ import io.github.sorry4nothing.cevios.ui.scaledWithFont
 import io.github.sorry4nothing.cevios.ui.EmptyState
 import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.Header
+import io.github.sorry4nothing.cevios.ui.ReselectToTop
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.Loading
 import io.github.sorry4nothing.cevios.ui.NoticeBanner
@@ -132,9 +133,11 @@ fun ChatListScreen(
     phoneVisible: Boolean,
     onPhone: () -> Unit,
     onRetry: () -> Unit,
+    /** Im Lager ist die Chatliste eine Seite mit Zurück (kein Reiter im Dock). */
+    back: HeaderButton? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
-        Header(title = stringResource(R.string.chat_title), focusOnTitle = true)
+        Header(title = stringResource(R.string.chat_title), back = back, focusOnTitle = true)
         if (phoneVisible) TextActionButton(stringResource(R.string.phone_button), onPhone, Modifier.padding(horizontal = Spacing.s3))
         ActionNotice(action, Modifier.padding(horizontal = Spacing.s4, vertical = Spacing.s2))
         when (state) {
@@ -171,7 +174,10 @@ private fun ChatSections(
     var starting by remember { mutableStateOf<String?>(null) }
     val groups = chats.filter { it.isGroup }
     val direct = chats.filterNot { it.isGroup }
+    val listState = rememberLazyListState()
+    ReselectToTop(listState)
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(start = Spacing.s4, end = Spacing.s4, bottom = Spacing.s4),
         verticalArrangement = Arrangement.spacedBy(Spacing.s2),
     ) {

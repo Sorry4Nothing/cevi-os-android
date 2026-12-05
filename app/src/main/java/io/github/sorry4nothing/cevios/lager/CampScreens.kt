@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import io.github.sorry4nothing.cevios.ui.ReselectToTop
+import io.github.sorry4nothing.cevios.ui.CountBadge
+import io.github.sorry4nothing.cevios.chat.unreadBadgeText
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -229,11 +233,13 @@ fun CampStartScreen(
             is ApiResult.Ok -> {
                 val camp = detail.value
                 Header(title = stringResource(title), subtitle = camp.title, focusOnTitle = true)
+                val scroll = rememberScrollState()
+                ReselectToTop(scroll)
                 Box(Modifier.weight(1f)) {
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(scroll)
                             .padding(horizontal = Spacing.s3, vertical = Spacing.s2)
                             .padding(bottom = if (fab != null) 88.dp else 0.dp),
                         verticalArrangement = Arrangement.spacedBy(Spacing.s3),
@@ -306,7 +312,10 @@ fun QueueBanner(queue: QueueState, online: Boolean, onOpenQueue: () -> Unit, mod
     )
 }
 
-/** Das Menü «Bereich wechseln» (Entwurf B3): die Abteilung mit Programm, Chat und Profil, die aktiven Lager, «Alle Lager». */
+/**
+ * Das Menü «Bereich wechseln» (Board N0): «Programme» mit dem Namen der Abteilung, die aktiven Lager mit Zeitraum (und «n neu»),
+ * «Alle Lager». Das Wort des Bereichs steht oben, der Name darunter.
+ */
 @Composable
 fun ModeMenu(
     inCamp: String?,
@@ -318,13 +327,13 @@ fun ModeMenu(
     onDismiss: () -> Unit,
 ) {
     CeviMenu(stringResource(R.string.mode_menu_title), onDismiss) {
-        MenuItem(R.drawable.ic_calendar, stringResource(R.string.department), onDepartment, subtitle = stringResource(R.string.mode_department_sub), selected = inCamp == null)
+        MenuItem(R.drawable.ic_calendar, stringResource(R.string.mode_area_programs), onDepartment, subtitle = stringResource(R.string.department), selected = inCamp == null)
         // Übungslager stehen nach den echten, mit gedämpftem Icon (Entwurf B3).
         camps.filter { it.active }.sortedBy { it.practice }.forEach { camp ->
             val news = (unread[camp.id] ?: 0).takeIf { it > 0 }?.let { pluralStringResource(R.plurals.mode_camp_news, it, it) }
             MenuItem(
                 R.drawable.ic_tent, camp.title, { onCamp(camp.id) },
-                subtitle = stringResource(if (camp.practice) R.string.mode_practice_sub else R.string.mode_camp_sub),
+                subtitle = if (camp.practice) stringResource(R.string.mode_practice_sub) else campDates(camp.from, camp.until),
                 selected = inCamp == camp.id,
                 muted = camp.practice,
                 mark = news?.let { text -> { StatusChip(ChipKind.PENDING, text) } },
@@ -334,8 +343,8 @@ fun ModeMenu(
     }
 }
 
-/** Ein Eintrag des Blatts «Mehr». `news` zeigt den Punkt «Neues». */
-class MoreEntry(@StringRes val text: Int, val icon: Int, val news: Boolean = false, val onClick: () -> Unit)
+/** Ein Eintrag des Blatts «Mehr». `news` zeigt den Punkt «Neues», `count` die Zahl der ungelesenen Nachrichten (nur der Chat). */
+class MoreEntry(@StringRes val text: Int, val icon: Int, val news: Boolean = false, val count: Int = 0, val onClick: () -> Unit)
 
 /**
  * Das Blatt «Mehr» (Entwurf L37, B7): Einträge in Abschnitten als Kacheln, zwei Spalten, bei grosser Schrift eine. Dieses Gerüst
@@ -355,7 +364,21 @@ fun MoreSheet(sections: List<Pair<Int, List<MoreEntry>>>, onDismiss: () -> Unit)
                     maxItemsInEachRow = if (singleColumn) 1 else 2,
                 ) {
                     entries.forEach { entry ->
-                        TileRow(entry.icon, stringResource(entry.text), entry.onClick, Modifier.weight(1f), mark = if (entry.news) ({ DotMark(ring = MaterialTheme.colorScheme.surfaceContainer) }) else null)
+                        // Zahl und Punkt sind für den Screenreader stumm: Der Satz steht am Eintrag.
+                        val state = when {
+                            entry.count > 0 -> pluralStringResource(R.plurals.unread_messages, entry.count, entry.count)
+                            entry.news -> stringResource(R.string.more_news)
+                            else -> null
+                        }
+                        TileRow(
+                            entry.icon, stringResource(entry.text), entry.onClick,
+                            Modifier.weight(1f).semantics { state?.let { stateDescription = it } },
+                            mark = when {
+                                entry.count > 0 -> ({ CountBadge(unreadBadgeText(entry.count).orEmpty()) })
+                                entry.news -> ({ DotMark(ring = MaterialTheme.colorScheme.surfaceContainer) })
+                                else -> null
+                            },
+                        )
                     }
                 }
             }

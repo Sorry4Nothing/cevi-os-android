@@ -74,7 +74,7 @@ class RoomsViewModel(
     }
 
     /** Lädt still nach: Die Liste bleibt stehen, bis die neue da ist. */
-    private fun refreshMine() {
+    fun refreshMine() {
         viewModelScope.launch { _mine.value = api.myRoomRequests() }
     }
 

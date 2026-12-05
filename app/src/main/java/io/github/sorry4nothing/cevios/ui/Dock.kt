@@ -19,6 +19,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import io.github.sorry4nothing.cevios.ui.theme.dockLabelStyle
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
@@ -58,18 +64,29 @@ enum class Destination(@StringRes val text: Int, @DrawableRes val icon: Int) {
     TASKS(R.string.tab_tasks, R.drawable.ic_list_check),
     PINBOARD(R.string.tab_pinboard, R.drawable.ic_pin),
     PROGRAMS(R.string.tab_programs, R.drawable.ic_calendar),
+    EVENTS(R.string.tab_events, R.drawable.ic_calendar_plus),
     CHAT(R.string.tab_chat, R.drawable.ic_chat),
+    SHOP(R.string.tab_shop, R.drawable.ic_bag),
     PROFILE(R.string.tab_profile, R.drawable.ic_profile),
     MORE(R.string.tab_more, R.drawable.ic_more_horizontal),
     ;
 
     companion object {
-        val PROGRAM = listOf(PROGRAMS, CHAT, PROFILE)
+        val PROGRAM = listOf(PROGRAMS, EVENTS, CHAT, SHOP, PROFILE)
 
         /** Im Lager kommen die Ziele der Module dazu, sobald es sie gibt (Einteilung und «Im Lager» mit A3 und A4). */
         val CAMP = listOf(START, TASKS, PINBOARD, CHAT, MORE)
     }
 }
+
+/**
+ * Ein Hinweis an einem Reiter, der nicht der Chat ist: ein Punkt (`text` ist `null`) oder eine kurze Zahl. `description` sagt der
+ * Screenreader als Zustand des Reiters («2 offene Anmeldungen»); der Punkt oder die Zahl allein wären stumm.
+ */
+data class DockMark(val text: String?, val description: String)
+
+/** Die Hinweise je Reiter. Jedes Gerüst mit Dock liest sie hier, damit sie auf jedem Bildschirm mit Dock gleich stehen. */
+val LocalDockMarks = compositionLocalOf<Map<Destination, DockMark>> { emptyMap() }
 
 private val DockShape = RoundedCornerShape(24.dp)
 private val DestinationShape = RoundedCornerShape(18.dp)
@@ -118,43 +135,62 @@ private fun Dock(active: Destination?, destinations: List<Destination>, onDestin
             destinations.forEach { DockDestination(it, it == active, onDestination, unread, Modifier.fillMaxWidth().heightIn(min = 64.dp)) }
         }
     } else {
-        Row(shell.heightIn(min = Sizes.footer).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            destinations.forEach { DockDestination(it, it == active, onDestination, unread, Modifier.weight(1f).fillMaxHeight()) }
+        Row(shell.heightIn(min = Metrics.dock.dp()).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            destinations.forEach { DockDestination(it, it == active, onDestination, unread, Modifier.weight(1f).fillMaxHeight().heightIn(min = Metrics.dockItem.dp())) }
         }
     }
 }
 
-/** Ein Ziel über die ganze Fläche (mindestens 48 dp): aktiv Cevi-Blau mit weissem Wort, inaktiv ruhig. Das Wort steht immer da. */
+/**
+ * Der Satz zu einem Ziel für den Screenreader: Zahl = Ungelesenes (nur Chat), Punkt = Neues. Eine Marke hat nie eine andere
+ * Bedeutung; die Zahl selbst ist stumm, darum steht sie hier: «3 ungelesene Nachrichten».
+ */
+fun dockStateText(unreadText: String?, markDescription: String?): String? = unreadText ?: markDescription
+
+/** Ein Ziel über die ganze Fläche (mindestens 48 dp): aktiv `accent` mit `onAccent`, Wort fett; inaktiv ruhig. Das Wort steht immer da. */
 @Composable
 private fun DockDestination(destination: Destination, active: Boolean, onDestination: (Destination) -> Unit, unread: Int, modifier: Modifier) {
     val color = if (active) MaterialTheme.cevi.onAccent else MaterialTheme.colorScheme.onSurfaceVariant
     // Der Zähler gehört dem Chat; die Zahl steht für den Screenreader als Zustand am Reiter.
     val badge = if (destination == Destination.CHAT) unreadBadgeText(unread) else null
     val unreadText = if (badge != null) pluralStringResource(R.plurals.unread_messages, unread, unread) else null
+    val mark = LocalDockMarks.current[destination]
+    val stateText = dockStateText(unreadText, mark?.description)
+    val source = remember { MutableInteractionSource() }
+    val labelStyle = dockLabelStyle()
     Column(
         modifier
             .focusRing(DestinationShape)
             .clip(DestinationShape)
             .then(if (active) Modifier.background(MaterialTheme.cevi.accent) else Modifier)
-            .selectable(selected = active, role = Role.Tab, onClick = { onDestination(destination) })
-            .semantics { unreadText?.let { stateDescription = it } },
+            .pressedOverlay(source, DestinationShape)
+            .selectable(selected = active, role = Role.Tab, interactionSource = source, indication = null, onClick = { onDestination(destination) })
+            .semantics { stateText?.let { stateDescription = it } },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Box {
-            Icon(painterResource(destination.icon), contentDescription = null, tint = color, modifier = Modifier.padding(0.dp))
+            Icon(painterResource(destination.icon), contentDescription = null, tint = color, modifier = Modifier.size(Metrics.dockIcon.dp()))
             badge?.let { CountBadge(it, Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = (-10).dp)) }
+            mark?.let { entry ->
+                if (entry.text != null) {
+                    CountBadge(entry.text, Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = (-10).dp))
+                } else {
+                    // Der Punkt sitzt am Symbol und trägt einen Ring in der Farbe des Docks, damit er auch auf dem aktiven Reiter sichtbar bleibt.
+                    DotMark(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp), ring = if (active) MaterialTheme.cevi.accent else MaterialTheme.colorScheme.surfaceContainer)
+                }
+            }
         }
         Text(
             stringResource(destination.text),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+            style = labelStyle,
+            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
             color = color,
             textAlign = TextAlign.Center,
-            // Drei Reiter teilen die Breite: Bei grösster Schrift schrumpft das Wort bis 8 sp (immer noch deutlich grösser als
-            // bei Standardschrift), statt mitten im Wort umzubrechen.
+            // Das Wort wächst nur bis 16 sp (`dockLabelStyle`) und bleibt einzeilig. Bei mehr als vier Zielen schrumpft es bis 8 sp,
+            // statt mitten im Wort umzubrechen.
             maxLines = 1,
-            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelMedium.fontSize),
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = labelStyle.fontSize),
             modifier = Modifier.fillMaxWidth(),
         )
     }

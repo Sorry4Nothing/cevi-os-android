@@ -57,6 +57,10 @@ import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.SectionTitle
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -148,7 +152,7 @@ private fun MeetingCard(meeting: Meeting, rights: MeetingRights, onOpen: () -> U
     val details = listOfNotNull(meeting.place?.takeIf { it.isNotBlank() }, count?.let { pluralStringResource(R.plurals.start_agenda, it, it) }).joinToString(", ")
     val hasMinutes = meeting.minutesId != null
     val description = listOfNotNull(meeting.title, whenText, details.ifBlank { null }, if (hasMinutes) stringResource(R.string.meetings_has_minutes) else null).joinToString(", ")
-    InfoCard(description = description, onClick = onOpen, onClickLabel = stringResource(R.string.meetings_open)) {
+    CeviCard(description = description, onClick = onOpen, onClickLabel = stringResource(R.string.meetings_open)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
             Text(meeting.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (hasMinutes && rights.readAll) StatusChip(ChipKind.SENT, stringResource(R.string.meetings_minutes_chip))
@@ -187,7 +191,7 @@ fun MeetingEditorSheet(initial: MeetingDraft, isNew: Boolean, onSave: (MeetingDr
     var draft by remember { mutableStateOf(initial) }
     var showErrors by remember { mutableStateOf(false) }
     var datePicking by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
@@ -500,7 +504,7 @@ private fun AgendaCard(
         add(stringResource(R.string.agenda_number, number, item.title))
         who?.let { add(it) }
     }.joinToString(", ")
-    InfoCard {
+    CeviCard {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s3), verticalAlignment = Alignment.CenterVertically) {
             Column(
                 Modifier
@@ -557,7 +561,7 @@ fun RoundIcon(icon: Int, description: String, onClick: () -> Unit) {
 private fun AgendaEditorSheet(initial: ItemDraft, isNew: Boolean, members: List<MemberPresence>, onSave: (ItemDraft) -> Unit, onDismiss: () -> Unit) {
     var draft by remember { mutableStateOf(initial) }
     var showErrors by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),

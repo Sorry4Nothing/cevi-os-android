@@ -102,6 +102,7 @@ import android.app.Activity
 import androidx.compose.animation.AnimatedContent
 import android.Manifest
 import android.app.LocaleManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -188,7 +189,9 @@ import io.github.sorry4nothing.cevios.termine.ProposalsViewModel
 import io.github.sorry4nothing.cevios.termine.RoomDecisionScreen
 import io.github.sorry4nothing.cevios.termine.RoomDecisionsViewModel
 import io.github.sorry4nothing.cevios.termine.decisionRowCount
-import io.github.sorry4nothing.cevios.termine.RoomListScreen
+import io.github.sorry4nothing.cevios.termine.RequestTab
+import io.github.sorry4nothing.cevios.termine.RequestsScreen
+import io.github.sorry4nothing.cevios.termine.openRequestCount
 import io.github.sorry4nothing.cevios.termine.RoomRequestScreen
 import io.github.sorry4nothing.cevios.termine.RoomsViewModel
 import io.github.sorry4nothing.cevios.laden.CartScreen
@@ -197,8 +200,6 @@ import io.github.sorry4nothing.cevios.laden.ShopApi
 import io.github.sorry4nothing.cevios.laden.ShopScreen
 import io.github.sorry4nothing.cevios.laden.ShopViewModel
 import io.github.sorry4nothing.cevios.termine.TermineApi
-import io.github.sorry4nothing.cevios.auth.SettingsCard
-import io.github.sorry4nothing.cevios.auth.SettingsRow
 import io.github.sorry4nothing.cevios.programs.ProgramDetailScreen
 import io.github.sorry4nothing.cevios.programs.ProgramsApi
 import io.github.sorry4nothing.cevios.programs.ProgramListScreen
@@ -209,9 +210,18 @@ import io.github.sorry4nothing.cevios.programs.weekdayShort
 import io.github.sorry4nothing.cevios.programs.ProgramsViewModel
 import io.github.sorry4nothing.cevios.ui.MainScaffold
 import io.github.sorry4nothing.cevios.ui.Destination
+import io.github.sorry4nothing.cevios.ui.DockMark
+import io.github.sorry4nothing.cevios.chat.unreadBadgeText
+import io.github.sorry4nothing.cevios.ui.LocalDockMarks
+import androidx.compose.ui.res.pluralStringResource
+import io.github.sorry4nothing.cevios.termine.EventsScreen
+import io.github.sorry4nothing.cevios.termine.openEventCount
 import io.github.sorry4nothing.cevios.ui.BusyOverlay
 import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.theme.CeviTheme
+import io.github.sorry4nothing.cevios.ui.theme.applyAppearance
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -247,6 +257,12 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         WidgetProvider.refreshAll(applicationContext)
+    }
+
+    /** Die gewählte Darstellung gilt von der ersten Zeichnung an (Einstellung «Darstellung»). */
+    override fun attachBaseContext(newBase: Context) {
+        applyAppearance(newBase)
+        super.attachBaseContext(newBase)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -415,10 +431,9 @@ private sealed interface Screen {
     data class Conflict(val changeId: String) : Screen { override val depth = 2 }
     data class Registrations(val programId: String) : Screen { override val depth = 2 }
     data class Event(val eventId: String) : Screen { override val depth = 2 }
-    data object Proposal : Screen { override val depth = 1 }
-    data object Rooms : Screen { override val depth = 1 }
+    data object Proposal : Screen { override val depth = 2 }
+    data object Requests : Screen { override val depth = 1 }
     data object RoomRequest : Screen { override val depth = 2 }
-    data object Shop : Screen { override val depth = 1 }
     data object ShopCart : Screen { override val depth = 2 }
     data object ShopOrders : Screen { override val depth = 2 }
     data object RoomDecisions : Screen { override val depth = 1 }
@@ -505,10 +520,10 @@ private fun MainContent(
     var openedEvent by rememberSaveable { mutableStateOf<String?>(null) }
     var proposalOpen by rememberSaveable { mutableStateOf(false) }
     // Räume: «Meine Raumanfragen» (K3) und davon aus «Raum anfragen» (K2).
-    var roomsOpen by rememberSaveable { mutableStateOf(false) }
+    var requestsOpen by rememberSaveable { mutableStateOf(false) }
+    var requestTab by rememberSaveable { mutableStateOf(RequestTab.PROPOSALS) }
     var roomRequestOpen by rememberSaveable { mutableStateOf(false) }
     // Lädeli: Artikel, Warenkorb und «Meine Bestellungen».
-    var shopOpen by rememberSaveable { mutableStateOf(false) }
     var shopCartOpen by rememberSaveable { mutableStateOf(false) }
     var shopOrdersOpen by rememberSaveable { mutableStateOf(false) }
     var roomDecideOpen by rememberSaveable { mutableStateOf(false) }
@@ -541,11 +556,19 @@ private fun MainContent(
     // Das Tippen auf einen Push öffnet den Chat oder das Programm und schliesst, was davor offen war.
     LaunchedEffect(pushTarget) {
         val target = pushTarget ?: return@LaunchedEffect
-        notificationsOpen = false; phoneOpen = false; viewingRegistrations = false; openedEvent = null; proposalOpen = false; roomsOpen = false; roomRequestOpen = false; shopOpen = false; shopCartOpen = false; shopOrdersOpen = false; roomDecideOpen = false
+        notificationsOpen = false; phoneOpen = false; viewingRegistrations = false; openedEvent = null; proposalOpen = false; requestsOpen = false; roomRequestOpen = false; shopCartOpen = false; shopOrdersOpen = false; roomDecideOpen = false
         info.close()
         when (target) {
-            is PushTarget.Proposal -> { campArea = false; destination = Destination.PROFILE; openedChat = null; openedProgram = null; proposalOpen = true }
-            is PushTarget.RoomDecision -> { campArea = false; destination = Destination.PROFILE; openedChat = null; openedProgram = null; roomsOpen = true }
+            // Beide Entscheide führen in «Meine Anfragen», in den Reiter der passenden Art. Wechselt das Ziel auf das Profil, laden die Listen dort;
+            // war es schon offen, lädt der Push sie still neu (sonst fehlte der neue Stand).
+            is PushTarget.Proposal -> {
+                if (destination == Destination.PROFILE) { proposals.loadMine(); rooms.refreshMine() }
+                campArea = false; destination = Destination.PROFILE; openedChat = null; openedProgram = null; requestTab = RequestTab.PROPOSALS; requestsOpen = true
+            }
+            is PushTarget.RoomDecision -> {
+                if (destination == Destination.PROFILE) { proposals.loadMine(); rooms.refreshMine() }
+                campArea = false; destination = Destination.PROFILE; openedChat = null; openedProgram = null; requestTab = RequestTab.ROOMS; requestsOpen = true
+            }
             is PushTarget.RoomToDecide -> { campArea = false; destination = Destination.PROFILE; openedChat = null; openedProgram = null; roomDecideOpen = true }
             is PushTarget.Chat -> { destination = Destination.CHAT; openedProgram = null; openedChat = target.id }
             is PushTarget.Program -> { campArea = false; destination = Destination.PROGRAMS; openedChat = null; openedProgram = target.id }
@@ -617,24 +640,23 @@ private fun MainContent(
     LaunchedEffect(openedProgram) { openedProgram?.let(programs::loadDetail) }
     LaunchedEffect(openedEvent) { openedEvent?.let(eventForm::load) }
     LaunchedEffect(notificationsOpen) { if (notificationsOpen) comms.loadSettings() }
-    LaunchedEffect(proposalOpen) {
-        if (proposalOpen) {
-            proposals.reloadOptions()
-            proposals.loadMine()
-        }
-    }
-    // Die Räume laden beim Öffnen neu: Daten bleiben nur im Arbeitsspeicher.
-    LaunchedEffect(roomsOpen) { if (roomsOpen) rooms.reloadMine() }
+    LaunchedEffect(proposalOpen) { if (proposalOpen) proposals.reloadOptions() }
+    // «Meine Anfragen» liest, was das Profil geladen hat (dort steht der Zähler; auch nach Prozess-Ende läuft dieser Effekt zuerst). Nichts lädt doppelt.
     LaunchedEffect(roomRequestOpen) { if (roomRequestOpen) rooms.reloadRooms() }
     // Das Lädeli und die Bestellungen laden beim Öffnen neu; der Warenkorb bleibt im Arbeitsspeicher.
-    LaunchedEffect(shopOpen) { if (shopOpen) shop.reload() }
+    // Das Lädeli lädt beim ersten Öffnen des Reiters mit Skelett, danach still (der Warenkorb bleibt im Arbeitsspeicher).
+    LaunchedEffect(destination) {
+        if (destination == Destination.SHOP) { if (shop.view.value == null) shop.reload() else shop.refresh() }
+    }
     LaunchedEffect(shopOrdersOpen) { if (shopOrdersOpen) shop.reloadOrders() }
     LaunchedEffect(roomDecideOpen) { if (roomDecideOpen) roomDecisions.reload() }
-    // Im Profil: der Kalenderlink und, ob die Person Termine vorschlagen darf.
+    // Im Profil: der Kalenderlink, ob die Person Termine vorschlagen darf, und die eigenen Anfragen (für den Zähler und «Meine Anfragen»).
     LaunchedEffect(destination) {
         if (destination == Destination.PROFILE) {
             calendarLink.load()
             proposals.loadOptions()
+            proposals.loadMine()
+            rooms.refreshMine()
             roomDecisions.check()
         }
     }
@@ -823,11 +845,10 @@ private fun MainContent(
             openedEvent != null -> Screen.Event(openedEvent!!)
             shopOrdersOpen -> Screen.ShopOrders
             shopCartOpen -> Screen.ShopCart
-            shopOpen -> Screen.Shop
             roomRequestOpen -> Screen.RoomRequest
-            roomsOpen -> Screen.Rooms
-            roomDecideOpen -> Screen.RoomDecisions
             proposalOpen -> Screen.Proposal
+            requestsOpen -> Screen.Requests
+            roomDecideOpen -> Screen.RoomDecisions
             programId != null && viewingRegistrations -> Screen.Registrations(programId)
             programId != null -> Screen.Program(programId)
             chatId != null -> Screen.Chat(chatId)
@@ -851,7 +872,16 @@ private fun MainContent(
             onDispose { OpenCampObject.types = emptySet() }
         }
         val motion = rememberMotionEnabled()
-        AnimatedContent(
+        // Der Punkt am Reiter «Anlässe»: Er liest die Liste der Programme mit, es gibt keine eigene Anfrage.
+        val eventsOpen = openEventCount(programs.list.collectAsState().value)
+        val eventsMark = if (eventsOpen > 0) DockMark(null, pluralStringResource(R.plurals.events_open_mark, eventsOpen, eventsOpen)) else null
+        // Die Zahl am Reiter «Lädeli»: Stück im Warenkorb, nur wenn etwas drin ist.
+        val cartCount = shop.cart.collectAsState().value.count
+        val cartMark = unreadBadgeText(cartCount)?.let { DockMark(it, pluralStringResource(R.plurals.store_cart_mark, cartCount, cartCount)) }
+        val dockMarks = remember(eventsMark, cartMark) {
+            listOfNotNull(eventsMark?.let { Destination.EVENTS to it }, cartMark?.let { Destination.SHOP to it }).toMap()
+        }
+        CompositionLocalProvider(LocalDockMarks provides dockMarks) { AnimatedContent(
             target,
             transitionSpec = { screenTransition(initialState.depth, targetState.depth, motion) },
             label = "bildschirm",
@@ -859,7 +889,8 @@ private fun MainContent(
             when (screen) {
                 is Screen.Info -> InfoHost(info, stringResource(R.string.back_to_profile))
                 is Screen.Event -> {
-                    val leave = { openedEvent = null }
+                    // Die Anmeldung kann sich geändert haben: Die Liste der Anlässe liest still neu.
+                    val leave = { openedEvent = null; programs.refreshList() }
                     BackHandler(onBack = leave)
                     EventScreen(
                         form = eventForm.form.collectAsState().value,
@@ -888,35 +919,26 @@ private fun MainContent(
                         onRetry = rooms::reloadRooms,
                     )
                 }
-                Screen.Rooms -> {
-                    val leave = { roomsOpen = false; rooms.dismissNotice() }
+                Screen.Requests -> {
+                    val leave = { requestsOpen = false; rooms.dismissNotice(); proposals.dismissNotice() }
                     BackHandler(onBack = leave)
-                    RoomListScreen(
-                        mine = rooms.mine.collectAsState().value,
-                        list = rooms.list.collectAsState().value,
-                        onAsk = { rooms.dismissNotice(); roomRequestOpen = true },
-                        onCancel = { rooms.cancel(it.id, confirmed = it.status == "bestaetigt") },
-                        onDismiss = rooms::dismissNotice,
+                    RequestsScreen(
+                        wantedTab = requestTab,
+                        mayPropose = (proposals.options.collectAsState().value as? ApiResult.Ok)?.value?.mayPropose,
+                        onTab = { requestTab = it },
+                        proposals = proposals.mine.collectAsState().value,
+                        proposalSend = proposals.send.collectAsState().value,
+                        rooms = rooms.mine.collectAsState().value,
+                        roomList = rooms.list.collectAsState().value,
+                        onNewProposal = { proposals.dismissNotice(); proposalOpen = true },
+                        onWithdraw = proposals::withdraw,
+                        onDismissProposal = proposals::dismissNotice,
+                        onAskRoom = { rooms.dismissNotice(); roomRequestOpen = true },
+                        onCancelRoom = { rooms.cancel(it.id, confirmed = it.status == "bestaetigt") },
+                        onDismissRoom = rooms::dismissNotice,
+                        onRetryProposals = proposals::loadMine,
+                        onRetryRooms = rooms::reloadMine,
                         onBack = leave,
-                        onRetry = rooms::reloadMine,
-                    )
-                }
-                Screen.Shop -> {
-                    val leave = { shopOpen = false }
-                    BackHandler(onBack = leave)
-                    ShopScreen(
-                        view = shop.view.collectAsState().value,
-                        cart = shop.cart.collectAsState().value,
-                        picked = shop.picked.collectAsState().value,
-                        sizeMissing = shop.sizeMissing.collectAsState().value,
-                        cartNotice = shop.cartNotice.collectAsState().value,
-                        onPick = shop::pick,
-                        onAdd = shop::add,
-                        onDismissNotice = shop::dismissCartNotice,
-                        onOpenCart = { shop.dismissCartNotice(); shopCartOpen = true },
-                        onOrders = { shopOrdersOpen = true },
-                        onBack = leave,
-                        onRetry = shop::reload,
                     )
                 }
                 Screen.ShopCart -> {
@@ -971,11 +993,9 @@ private fun MainContent(
                         options = proposals.options.collectAsState().value,
                         draft = proposals.draft.collectAsState().value,
                         send = proposals.send.collectAsState().value,
-                        mine = proposals.mine.collectAsState().value,
                         onEdit = proposals::edit,
                         onSubmit = proposals::submit,
                         onUndo = proposals::undo,
-                        onWithdraw = proposals::withdraw,
                         onDismiss = proposals::dismissNotice,
                         onBack = leave,
                         onRetry = proposals::reloadOptions,
@@ -1309,6 +1329,30 @@ private fun MainContent(
                                 onRetry = programs::loadList,
                                 onRefresh = programs::refreshList,
                             )
+                        } else if (tab == Destination.EVENTS) {
+                            // Die Anlässe lesen die Liste der Programme (eine Anfrage für beide Reiter).
+                            EventsScreen(
+                                programs.list.collectAsState().value,
+                                programs.refreshing.collectAsState().value,
+                                onOpen = { openedEvent = it },
+                                onRetry = programs::loadList,
+                                onRefresh = programs::refreshList,
+                            )
+                        } else if (tab == Destination.SHOP) {
+                            // Das Lädeli darf jede angemeldete Person lesen und bestellen (Vertrag `holeLaden`, `bestelleImLaden`).
+                            ShopScreen(
+                                view = shop.view.collectAsState().value,
+                                cart = shop.cart.collectAsState().value,
+                                picked = shop.picked.collectAsState().value,
+                                sizeMissing = shop.sizeMissing.collectAsState().value,
+                                cartNotice = shop.cartNotice.collectAsState().value,
+                                onPick = shop::pick,
+                                onAdd = shop::add,
+                                onDismissNotice = shop::dismissCartNotice,
+                                onOpenCart = { shop.dismissCartNotice(); shopCartOpen = true },
+                                onOrders = { shopOrdersOpen = true },
+                                onRetry = shop::reload,
+                            )
                         } else if (tab == Destination.PROFILE) {
                             ProfileScreen(
                                 account, passwordSaved, form, imageForm,
@@ -1333,24 +1377,24 @@ private fun MainContent(
                                         onReload = calendarLink::reload,
                                         onDismissError = calendarLink::dismissError,
                                     )
-                                    if ((proposals.options.collectAsState().value as? ApiResult.Ok)?.value?.mayPropose == true) {
-                                        SettingsCard {
-                                            SettingsRow(R.drawable.ic_calendar_plus, stringResource(R.string.proposal_row), onClick = { proposalOpen = true }, chevron = true)
-                                        }
-                                    }
-                                    // Räume anfragen darf jede angemeldete Person der Abteilung (Vertrag `frageRaumAn`).
-                                    SettingsCard {
-                                        SettingsRow(R.drawable.ic_door, stringResource(R.string.room_row), onClick = { roomsOpen = true }, chevron = true)
-                                    }
-                                    // Das Lädeli darf jede angemeldete Person lesen und bestellen (Vertrag `holeLaden`, `bestelleImLaden`).
-                                    SettingsCard {
-                                        SettingsRow(R.drawable.ic_bag, stringResource(R.string.store_row), onClick = { shopOpen = true }, chevron = true)
+                                    // Räume anfragen darf jede angemeldete Person der Abteilung (Vertrag `frageRaumAn`): Der Eintrag ist für alle da.
+                                    val openRequests = openRequestCount(
+                                        (proposals.options.collectAsState().value as? ApiResult.Ok)?.value?.mayPropose,
+                                        proposals.mine.collectAsState().value,
+                                        rooms.mine.collectAsState().value,
+                                    )
+                                    ListGroup {
+                                        ListRow(
+                                            R.drawable.ic_door, stringResource(R.string.requests_row),
+                                            value = if (openRequests > 0) stringResource(R.string.requests_row_count, openRequests) else null,
+                                            onClick = { requestsOpen = true }, chevron = true,
+                                        )
                                     }
                                     // Zuständig ist, wem `GET /ich` es sagt (auch bei leerer Liste); sonst fehlt die Zeile.
                                     val toDecide = (roomDecisions.open.collectAsState().value as? ApiResult.Ok)?.value?.requests?.size ?: 0
                                     decisionRowCount(account.decidesRoomRequests, toDecide)?.let { count ->
-                                        SettingsCard {
-                                            SettingsRow(
+                                        ListGroup {
+                                            ListRow(
                                                 R.drawable.ic_door, stringResource(R.string.decide_row),
                                                 value = if (count > 0) stringResource(R.string.decide_row_count, count) else null,
                                                 onClick = { roomDecideOpen = true }, chevron = true,
@@ -1423,7 +1467,7 @@ private fun MainContent(
                     }
                 } }
             }
-        }
+        } }
         if (tasks.quickOpen.collectAsState().value && rights.edit) QuickCaptureSheet(tasks)
         if (modeMenuOpen) {
             ModeMenu(

@@ -2,6 +2,7 @@ package io.github.sorry4nothing.cevios.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -13,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.ui.theme.Pill
-import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
 
@@ -34,10 +35,17 @@ import io.github.sorry4nothing.cevios.ui.theme.cevi
  */
 fun Modifier.pickGroup(name: String): Modifier = selectableGroup().semantics { contentDescription = name }
 
+/** Ab so vielen Werten öffnet statt der Pillen ein Auswahlblatt mit Suche (Design System, Komponente «Pille»). */
+const val PILLS_MAX_VALUES = 5
+
+/** Pillen für wenige feste Werte, Blatt mit Suche ab sechs. */
+fun fitsAsPills(valueCount: Int): Boolean = valueCount <= PILLS_MAX_VALUES
+
 /**
- * Auswahlpille (Entwurf `cv-pickpill`): offen mit Rand, gewählt in `accent` mit Häkchen. Der Zustand steht in Farbe, Häkchen und
- * für den Screenreader als «ausgewählt»; die Pille ist immer mindestens 48 dp hoch. `role` bestimmt, wie TalkBack sie ansagt
- * (Auswahl aus einer Gruppe: [Role.RadioButton], Reiter: [Role.Tab]).
+ * Auswahlpille: offen mit Rand `outline`, gewählt in `accent` mit Häkchen. Der Zustand steht in Farbe, Häkchen und für den
+ * Screenreader als «ausgewählt»; die Pille ist mindestens 48 dp hoch (bei 200 %: 64). Gedrückt zeigt `state-pressed`, deaktiviert
+ * einen ruhigen Rand und graue Schrift. `role` bestimmt, wie TalkBack sie ansagt (Auswahl aus einer Gruppe: [Role.RadioButton],
+ * Reiter: [Role.Tab]).
  */
 @Composable
 fun PickPill(
@@ -50,19 +58,31 @@ fun PickPill(
 ) {
     val colors = MaterialTheme.cevi
     val scheme = MaterialTheme.colorScheme
-    val content = if (selected) colors.onAccent else scheme.onSurface
+    val content = when {
+        !enabled -> colors.onDisabled
+        selected -> colors.onAccent
+        else -> scheme.onSurface
+    }
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier
-            .heightIn(min = Sizes.touchTarget)
+            .heightIn(min = Metrics.pill.dp())
             .focusRing(Pill)
             .clip(Pill)
-            .then(if (selected) Modifier.background(colors.accent) else Modifier.border(1.dp, scheme.outline, Pill))
-            .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)
+            .then(
+                when {
+                    selected && enabled -> Modifier.background(colors.accent)
+                    enabled -> Modifier.border(1.dp, scheme.outline, Pill)
+                    else -> Modifier.border(1.dp, scheme.outlineVariant, Pill)
+                },
+            )
+            .pressedOverlay(source, Pill)
+            .selectable(selected = selected, enabled = enabled, role = role, interactionSource = source, indication = null, onClick = onClick)
             .padding(start = if (selected) Spacing.s3 else Spacing.s4, end = Spacing.s4),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (selected) Icon(painterResource(R.drawable.ic_check_selected), contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+        if (selected) Icon(painterResource(R.drawable.ic_check_selected), contentDescription = null, tint = content, modifier = Modifier.size(Metrics.smallIcon.dp()))
         Text(text, style = MaterialTheme.typography.labelLarge, color = content, fontWeight = FontWeight.Bold)
     }
 }

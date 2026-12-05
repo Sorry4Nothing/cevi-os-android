@@ -335,17 +335,17 @@
     <string name="ressort_feedback_empty">Kein Feedback zugeordnet.</string>
 
     <!-- Benachrichtigungen (L19) -->
-    <string name="notif_title">Benachrichtigungen</string>
+    <string name="notif_title">Neuigkeiten</string>
     <string name="notif_tab_new">Neu</string>
     <string name="notif_tab_settings">Einstellungen</string>
-    <string name="notif_loading">Benachrichtigungen werden geladen</string>
+    <string name="notif_loading">Neuigkeiten werden geladen</string>
     <string name="notif_empty_title">Nichts Neues</string>
     <string name="notif_empty_text">Zuteilungen, Erwähnungen und Fristen erscheinen hier.</string>
     <string name="notif_mark_all">Alle als gelesen markieren</string>
     <string name="notif_mark_read">Gelesen</string>
     <string name="notif_unread">Ungelesen</string>
     <string name="notif_open">Öffnen</string>
-    <string name="notif_all">Alle Benachrichtigungen</string>
+    <string name="notif_all">Alle Neuigkeiten</string>
     <string name="notif_settings_hint">Du bekommst nur die Arten, die an sind. Die Einstellung gilt für alle deine Lager, in der Liste und als Push.</string>
     <string name="notif_kind_task_assigned">Aufgabe zugeteilt</string>
     <string name="notif_kind_task_changed">Aufgabe geändert</string>

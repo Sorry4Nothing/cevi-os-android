@@ -6,12 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 
 /**
- * Das Aussehen aus dem Design:
- * - Design System «Cevi OS Android 2» (Farbwelt Cevi-Website: Farben, Schrift, Bausteine)
- * - Bildschirme «Cevi Lager Android» (Tag und Nacht, alle Zustände)
+ * Das Aussehen aus dem Design System «Cevi OS Android» (`ds/tokens.json` Version 3, Entwurf «Design-Neustart»).
  *
- * Zwei Themen, [CeviDay] (Hellmodus, Hauptrichtung) und [CeviNight] (Dunkelmodus). Die App folgt dem System, es gibt
- * kein Dynamic Color. Die Zuordnung Baustein → Compose steht in `docs/design.md`.
+ * Zwei gleichwertige Themen: [CeviNight] (Hauptrichtung, Standard der Fenster- und Widget-Farben) und [CeviDay].
+ * `dark` folgt standardmässig der Nacht-Einstellung der Activity: «Wie das Telefon» (Standard), «Dunkel» oder «Hell»
+ * (siehe [Appearance]). Kein Dynamic Color. Die Zuordnung Baustein → Compose steht in `docs/design.md`.
  */
 @Composable
 fun CeviTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {

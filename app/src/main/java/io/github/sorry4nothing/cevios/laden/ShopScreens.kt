@@ -47,7 +47,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
-import io.github.sorry4nothing.cevios.lager.ConfirmDialog
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
@@ -69,11 +68,12 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 
 private const val TNUM = "tnum"
 
 /**
- * Das Lädeli: die Artikel der Abteilung mit Preis und Grösse. Ist das Lädeli geschlossen oder ein Artikel nicht zu haben, fehlt der
+ * Das Lädeli (Reiter im Dock): die Artikel der Abteilung mit Preis und Grösse. Ist das Lädeli geschlossen oder ein Artikel nicht zu haben, fehlt der
  * Knopf «In den Warenkorb» (er wird nicht ausgegraut). Der Warenkorb liegt nur im Arbeitsspeicher; «Warenkorb ansehen» steht unten,
  * sobald etwas drin ist.
  */
@@ -89,16 +89,15 @@ fun ShopScreen(
     onDismissNotice: () -> Unit,
     onOpenCart: () -> Unit,
     onOrders: () -> Unit,
-    onBack: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    val back = HeaderButton(R.drawable.ic_back, stringResource(R.string.store_back_profile), onBack)
     val orders = HeaderButton(R.drawable.ic_list_check, stringResource(R.string.store_orders_action), onOrders)
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Header(title = stringResource(R.string.store_title), back = back, action = orders, titleStyle = MaterialTheme.typography.headlineMedium, focusOnTitle = true)
+    // Reiter im Dock: Das Gerüst setzt die Ränder, der Bereichswechsel steht im Kopf.
+    Column(Modifier.fillMaxSize()) {
+        Header(title = stringResource(R.string.store_title), action = orders, titleStyle = MaterialTheme.typography.headlineMedium, focusOnTitle = true)
         when (view) {
             null -> CardSkeleton(stringResource(R.string.store_loading))
-            is ApiResult.Failure -> ErrorState(view.error, onRetry, onToPrograms = onBack, homeLabel = R.string.store_back_profile)
+            is ApiResult.Failure -> ErrorState(view.error, onRetry)
             is ApiResult.Ok -> {
                 val shop = view.value
                 Box(Modifier.weight(1f)) {
@@ -377,7 +376,7 @@ private fun SentPage(order: ShopOrder, settings: ShopSettings?, onOrders: () -> 
     // Der Text der Abteilung, sonst ein eigener Satz mit Übergabe und Summe.
     val text = settings?.let { confirmationText(it, order.handover) }
         ?: stringResource(R.string.store_sent_text, order.handover, formatChf(order.totalCents))
-    StatePage(R.drawable.ic_check, stringResource(R.string.store_sent_title), text, iconColor = MaterialTheme.cevi.accent) {
+    StatePage(R.drawable.ic_check, stringResource(R.string.store_sent_title), text) {
         PrimaryButton(stringResource(R.string.store_sent_orders), onOrders)
         TextActionButton(stringResource(R.string.store_sent_back), onBack)
     }

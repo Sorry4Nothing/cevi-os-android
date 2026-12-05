@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
-import io.github.sorry4nothing.cevios.lager.ConfirmDialog
 import io.github.sorry4nothing.cevios.lager.DateDialog
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult
@@ -70,69 +69,8 @@ private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 
 private const val BUSY = "RAUM_BELEGT"
 
-/**
- * «Meine Raumanfragen» (Entwurf K3). Die Karten zeigen Raum, Zeit, Zweck und den Stand mit Icon und Wort. «Raum anfragen» steht
- * immer unten, ausser wenn das Laden fehlschlug. Zurückgezogene Anfragen (`storniert`) zeigt die Liste nicht.
- */
 @Composable
-fun RoomListScreen(
-    mine: ApiResult<RoomRequestPage>?,
-    list: RoomsViewModel.ListState,
-    onAsk: () -> Unit,
-    onCancel: (RoomRequest) -> Unit,
-    onDismiss: () -> Unit,
-    onBack: () -> Unit,
-    onRetry: () -> Unit,
-) {
-    val back = HeaderButton(R.drawable.ic_back, stringResource(R.string.room_back_profile), onBack)
-    var confirming by remember { mutableStateOf<RoomRequest?>(null) }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Header(title = stringResource(R.string.room_list_title), back = back, titleStyle = MaterialTheme.typography.headlineMedium, focusOnTitle = true)
-        Box(Modifier.weight(1f)) {
-            when (mine) {
-                null -> CardSkeleton(stringResource(R.string.room_list_loading))
-                is ApiResult.Failure -> ErrorState(mine.error, onRetry, onToPrograms = onBack, homeLabel = R.string.room_back_profile)
-                is ApiResult.Ok -> {
-                    val shown = mine.value.requests.filter { roomStatus(it.status) != RoomStatus.CANCELLED }
-                    if (shown.isEmpty() && list.notice == null) {
-                        StatePage(R.drawable.ic_door, stringResource(R.string.room_list_empty_title), stringResource(R.string.room_list_empty_text))
-                    } else {
-                        Column(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5),
-                            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
-                        ) {
-                            ListBanner(list.notice, onDismiss)
-                            shown.forEach { request ->
-                                RequestCard(request, running = list.cancelling == request.id, onCancel = {
-                                    // Eine bestätigte Buchung abzusagen fragt nach; eine offene Anfrage zurückzuziehen nicht (sie lässt sich neu stellen).
-                                    if (roomStatus(request.status) == RoomStatus.CONFIRMED) confirming = request else onCancel(request)
-                                })
-                            }
-                            Spacer(Modifier.height(Spacing.s2))
-                        }
-                    }
-                }
-            }
-        }
-        if (mine !is ApiResult.Failure) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.s5, vertical = Spacing.s3)) {
-                PrimaryButton(stringResource(R.string.room_ask), onAsk, Modifier.fillMaxWidth(), icon = R.drawable.ic_plus)
-            }
-        }
-    }
-    confirming?.let { request ->
-        ConfirmDialog(
-            stringResource(R.string.room_cancel_title),
-            stringResource(R.string.room_cancel_text, request.roomName, roomWhenSpoken(request.start, request.end)),
-            stringResource(R.string.room_cancel_booking),
-            onConfirm = { confirming = null; onCancel(request) },
-            onDismiss = { confirming = null },
-        )
-    }
-}
-
-@Composable
-private fun ListBanner(notice: RoomsViewModel.ListNotice?, onClose: () -> Unit) {
+internal fun ListBanner(notice: RoomsViewModel.ListNotice?, onClose: () -> Unit) {
     when (notice) {
         null -> Unit
         RoomsViewModel.ListNotice.WITHDRAWN -> ActionBanner(NoticeKind.SUCCESS, stringResource(R.string.room_notice_withdrawn), null, null, onClose)
@@ -143,7 +81,7 @@ private fun ListBanner(notice: RoomsViewModel.ListNotice?, onClose: () -> Unit) 
 }
 
 @Composable
-private fun RequestCard(request: RoomRequest, running: Boolean, onCancel: () -> Unit) {
+internal fun RequestCard(request: RoomRequest, running: Boolean, onCancel: () -> Unit) {
     val shape = MaterialTheme.shapes.medium
     val status = roomStatus(request.status)
     Column(

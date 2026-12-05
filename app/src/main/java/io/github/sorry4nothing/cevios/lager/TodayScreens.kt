@@ -35,6 +35,10 @@ import io.github.sorry4nothing.cevios.ui.StatePage
 import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.CheckRow
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 
@@ -123,7 +127,7 @@ fun TodayScreen(frame: LiveFrame, nav: LiveNav, taskList: List<CampTask>, tasks:
                             LiveSection(stringResource(R.string.today_duty)) {
                                 duties.forEach { (duty, section) ->
                                     val time = listOfNotNull(section?.name, section?.time?.takeIf { it.isNotBlank() }).joinToString(", ")
-                                    InfoCard(description = listOfNotNull(duty?.name, time.ifBlank { null }).joinToString(", ")) {
+                                    CeviCard(description = listOfNotNull(duty?.name, time.ifBlank { null }).joinToString(", ")) {
                                         Text(duty?.name ?: stringResource(R.string.today_duty_unknown), style = MaterialTheme.typography.titleLarge)
                                         if (time.isNotBlank()) Text(time, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -133,7 +137,7 @@ fun TodayScreen(frame: LiveFrame, nav: LiveNav, taskList: List<CampTask>, tasks:
                         if (important.isNotEmpty()) {
                             LiveSection(stringResource(R.string.today_important)) {
                                 important.forEach { block ->
-                                    InfoCard(description = block.text) { Text(block.text, style = MaterialTheme.typography.bodyLarge) }
+                                    CeviCard(description = block.text) { Text(block.text, style = MaterialTheme.typography.bodyLarge) }
                                 }
                             }
                         }
@@ -276,7 +280,7 @@ fun DayScreen(frame: LiveFrame, nav: LiveNav, dayId: String, tasks: TasksViewMod
                             LiveSection(stringResource(R.string.day_pictures)) {
                                 pictures.forEach { block ->
                                     val link = block.datei?.link
-                                    InfoCard(
+                                    CeviCard(
                                         description = block.text,
                                         onClick = if (link != null) ({ open(link) }) else null,
                                         onClickLabel = stringResource(R.string.day_open_picture),
@@ -365,7 +369,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.BlockSection(title: I
     if (blocks.isEmpty()) return
     LiveSection(stringResource(title)) {
         blocks.forEach { block ->
-            InfoCard(
+            CeviCard(
                 description = block.text,
                 onClick = if (editable) ({ onActions(block) }) else null,
                 onClickLabel = stringResource(R.string.day_block_actions),

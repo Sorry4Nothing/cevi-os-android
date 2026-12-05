@@ -11,7 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Rollen, die Material 3 nicht kennt (Design System «Cevi OS Android 2», Farbwelt Cevi-Website, `tokens.json`).
+ * Rollen, die Material 3 nicht kennt (Design System «Cevi OS Android», `tokens.json` Version 3).
  * Kein Zustand nur über Farbe: Jede dieser Farben steht immer mit Icon und Wort.
  */
 @Immutable
@@ -30,11 +30,22 @@ data class CeviColors(
     val onAgeGroupContainer: Color,
     /** Fokusring: 3 dp, 2 dp Abstand. */
     val focus: Color,
-    /** Skelett-Balken beim Laden (dekorativ). */
+    /** Skelett-Balken beim Laden (dekorativ, ohne Schimmer). */
     val skeleton: Color,
+    /** Fläche und Wort eines Knopfs, der technisch gerade nicht geht (der Grund steht daneben). Fehlt ein Recht, fehlt der Knopf. */
+    val disabledContainer: Color,
+    val onDisabled: Color,
+    /** Überlagerung beim Drücken, auf jeder Fläche. */
+    val statePressed: Color,
 )
 
-val LocalCeviColors = staticCompositionLocalOf { CeviDay.extra }
+/** Farben des Cevi-Logos: in beiden Themen gleich, nie angepasst oder umgefärbt. */
+object CeviLogo {
+    val red = Color(0xFFC41333)
+    val blue = Color(0xFF323394)
+}
+
+val LocalCeviColors = staticCompositionLocalOf { CeviNight.extra }
 
 /** Die zusätzlichen Rollen des aktuellen Themes: `MaterialTheme.cevi.accent`. */
 val MaterialTheme.cevi: CeviColors
@@ -46,7 +57,7 @@ private val CeviRed = Color(0xFFD50038)
 private val CeviBlue = Color(0xFF013974)
 private val PureWhite = Color(0xFFFFFFFF)
 
-/** «Nacht»: neutral dunkel (fast Schwarz, leicht warm), Cevi-Blau führt über `accent`. */
+/** «Nacht», die Hauptrichtung: neutral dunkel (fast Schwarz, leicht warm), Cevi-Blau führt über `accent`. */
 internal val CeviNight: Palette = run {
     val surface = Color(0xFF141412)
     val container = Color(0xFF252523)
@@ -101,11 +112,14 @@ internal val CeviNight: Palette = run {
             onAgeGroupContainer = Color(0xFF7FD0E3),
             focus = Color(0xFF9DC0EA),
             skeleton = Color(0xFF2A2A27),
+            disabledContainer = container,
+            onDisabled = Color(0xFF8F8F88),
+            statePressed = Color(0x24F3F3EF),
         ),
     )
 }
 
-/** «Tag»: Weiss auf kühlem Blaugrau wie die Website der Abteilung, die Hauptrichtung. */
+/** «Tag», gleichwertig: Weiss auf kühlem Blaugrau wie die Website der Abteilung. */
 internal val CeviDay: Palette = run {
     val surface = Color(0xFFF2F5F8)
     val container = Color(0xFFE6EBF1)
@@ -160,6 +174,9 @@ internal val CeviDay: Palette = run {
             onAgeGroupContainer = Color(0xFF1D6274),
             focus = CeviBlue,
             skeleton = Color(0xFFD7E0EA),
+            disabledContainer = container,
+            onDisabled = Color(0xFF6B7886),
+            statePressed = Color(0x1A013974),
         ),
     )
 }

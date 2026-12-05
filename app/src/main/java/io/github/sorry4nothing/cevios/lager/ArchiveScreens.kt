@@ -51,6 +51,10 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.ToggleRow
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 
 private val BOTTOM_SPACE = Spacing.s8 + Spacing.s8 + Spacing.s8
 
@@ -239,7 +243,7 @@ fun AddressBookScreen(frame: LiveFrame, archive: ArchiveViewModel, rights: Archi
 
 @Composable
 private fun ContactCard(contact: Contact, edit: Boolean, onCall: (String) -> Unit, onKeep: (Boolean) -> Unit, onActions: () -> Unit) {
-    InfoCard {
+    CeviCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) {
                 Text(contact.name, style = MaterialTheme.typography.titleMedium)
@@ -418,7 +422,7 @@ fun PrintoutsScreen(frame: LiveFrame, archive: ArchiveViewModel) {
                 val name = stringResource(printoutText(printout))
                 val working = printing == printout
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                InfoCard(
+                CeviCard(
                     Modifier.weight(1f),
                     description = stringResource(R.string.print_share_named, name),
                     onClick = if (printing == null) ({ archive.loadPrintout(printout) }) else null,

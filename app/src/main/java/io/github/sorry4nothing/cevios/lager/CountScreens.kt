@@ -32,6 +32,8 @@ import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
 import io.github.sorry4nothing.cevios.ui.PickPill
 import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CheckRow
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 
 /**
  * Die Abzählliste (Entwurf L25), nur für dich: Wer in der Liste steht, kommt vom Server (nur Lesen), die Haken liegen verschlüsselt auf diesem

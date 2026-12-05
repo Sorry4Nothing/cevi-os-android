@@ -66,6 +66,7 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Pill
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.SectionTitle
 import java.time.LocalDate
 
 /** Ab dieser Breite stehen die Spalten des Kanban nebeneinander (Tablet im Hochformat, Entwurf T6); schmaler gibt es Reiter pro Status. */
@@ -377,10 +378,6 @@ private fun viewText(view: TaskView) = when (view) {
     TaskView.KANBAN -> R.string.view_kanban
 }
 
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Spacing.s1).semantics { heading() })
-}
 
 @Composable
 private fun GroupTitle(text: String, count: Int) {

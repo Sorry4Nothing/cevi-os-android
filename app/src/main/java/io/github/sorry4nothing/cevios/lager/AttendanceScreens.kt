@@ -49,6 +49,7 @@ import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.CeviCard
 import java.time.Instant
 
 /** Das Wort zu einem Wert der Anwesenheit: Da, Frei, Offen. */
@@ -310,7 +311,7 @@ private fun OwnRequests(requests: List<AttendanceRequest>) {
                 },
             )
             val line = stringResource(R.string.att_request_line, request.value.word())
-            InfoCard(description = "$line, $status") {
+            CeviCard(description = "$line, $status") {
                 Text(line, style = MaterialTheme.typography.bodyLarge)
                 StatusChip(kind, status)
             }
@@ -333,7 +334,7 @@ private fun RequestsSection(frame: LiveFrame, requests: List<AttendanceRequest>,
         requests.forEach { request ->
             val who = names[request.personId] ?: stringResource(R.string.att_person_unknown)
             val line = stringResource(R.string.att_requests_line, who, request.value.word())
-            InfoCard(description = line) {
+            CeviCard(description = line) {
                 Text(line, style = MaterialTheme.typography.bodyLarge)
                 request.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
@@ -360,7 +361,7 @@ private fun SummarySection(days: List<AttendanceSummaryDay>) {
     LiveSection(stringResource(R.string.att_summary_title)) {
         days.forEach { day ->
             val title = dayTitle(day.day.date)
-            InfoCard(description = title) {
+            CeviCard(description = title) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 day.sections.forEach { row ->
                     val line = stringResource(R.string.att_summary_line, row.section.name, row.present, row.absent, row.open)

@@ -41,6 +41,8 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 
 /**
  * Infos (Entwurf L32): die Abschnitte des Lagers mit Text, Links und Dateien (nur als Verknüpfung, https). Die Lagerleitung legt

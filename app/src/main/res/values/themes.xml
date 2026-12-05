@@ -1,6 +1,6 @@
 <resources>
-    <!-- Hintergrund wie das Compose-Theme, damit beim Start nichts aufblitzt. -->
-    <style name="Theme.CeviOS" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+    <!-- Nacht ist der Standard; Tag steht in values-notnight. Hintergrund wie das Compose-Theme, damit beim Start nichts aufblitzt. -->
+    <style name="Theme.CeviOS" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
     </style>
 

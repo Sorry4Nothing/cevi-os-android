@@ -102,6 +102,7 @@ import android.app.Activity
 import androidx.compose.animation.AnimatedContent
 import android.Manifest
 import android.app.LocaleManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -220,6 +221,7 @@ import io.github.sorry4nothing.cevios.termine.openEventCount
 import io.github.sorry4nothing.cevios.ui.BusyOverlay
 import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.theme.CeviTheme
+import io.github.sorry4nothing.cevios.ui.theme.applyAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -255,6 +257,12 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         WidgetProvider.refreshAll(applicationContext)
+    }
+
+    /** Die gewählte Darstellung gilt von der ersten Zeichnung an (Einstellung «Darstellung»). */
+    override fun attachBaseContext(newBase: Context) {
+        applyAppearance(newBase)
+        super.attachBaseContext(newBase)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

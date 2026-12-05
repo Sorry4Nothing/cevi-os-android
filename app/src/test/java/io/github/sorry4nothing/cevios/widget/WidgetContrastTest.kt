@@ -38,7 +38,7 @@ class WidgetContrastTest {
 
     @Test
     fun everyTextPairHasAtLeastFourPointFive() {
-        for ((name, file) in listOf("Tag" to "src/main/res/values/colors.xml", "Nacht" to "src/main/res/values-night/colors.xml")) {
+        for ((name, file) in listOf("Tag" to "src/main/res/values-notnight/colors.xml", "Nacht" to "src/main/res/values/colors.xml")) {
             val values = colors(file)
             for ((fg, bg) in pairs) {
                 val ratio = contrast(values.getValue(fg), values.getValue(bg))

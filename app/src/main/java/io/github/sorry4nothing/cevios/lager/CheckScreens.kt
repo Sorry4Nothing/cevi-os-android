@@ -34,6 +34,9 @@ import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
 import io.github.sorry4nothing.cevios.ui.RoundButton
 import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.CheckRow
 
 /**
  * Lager-Check «Sind wir bereit?» (kein Entwurf, aus vorhandenen Bausteinen gebaut): oben der Gesamtstand, darunter je Prüfer sein
@@ -144,7 +147,7 @@ private fun CheckLevel.label(): String = stringResource(
 @Composable
 private fun SummaryCard(check: CampCheck) {
     val blocking = CheckRules.blockingCount(check)
-    InfoCard(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+    CeviCard(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         StatusChip(check.level.chip(), check.level.label())
         Text(
             when (check.level) {
@@ -164,7 +167,7 @@ private fun SummaryCard(check: CampCheck) {
 
 @Composable
 private fun CheckerCard(checker: CheckChecker) {
-    InfoCard {
+    CeviCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s3), verticalAlignment = Alignment.CenterVertically) {
             Text(checker.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
             StatusChip(checker.level.chip(), checker.level.label())

@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Lädeli: Artikel, Warenkorb, Bestellen und Meine Bestellungen -->
-    <string name="store_row">Lädeli</string>
     <string name="store_title">Lädeli</string>
-    <string name="store_back_profile">Zurück zu Profil</string>
     <string name="store_back">Zurück zum Lädeli</string>
     <string name="store_back_cart">Zurück zum Warenkorb</string>
     <string name="store_loading">Lädeli wird geladen</string>
@@ -20,6 +18,10 @@
     <string name="store_in_cart">%1$d im Warenkorb</string>
     <string name="store_cart_summary">%1$d Stück, %2$s</string>
     <string name="store_cart_open">Warenkorb ansehen</string>
+    <plurals name="store_cart_mark">
+        <item quantity="one">Ein Stück im Warenkorb</item>
+        <item quantity="other">%d Stück im Warenkorb</item>
+    </plurals>
 
     <!-- Warenkorb -->
     <string name="store_cart_title">Warenkorb</string>

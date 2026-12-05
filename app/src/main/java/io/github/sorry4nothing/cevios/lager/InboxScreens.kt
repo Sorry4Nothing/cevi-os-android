@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
-import io.github.sorry4nothing.cevios.push.SwitchRow
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
 import io.github.sorry4nothing.cevios.ui.CeviDialog
@@ -61,6 +60,10 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.SectionTitle
+import io.github.sorry4nothing.cevios.ui.SwitchRow
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 
 private enum class InboxTab { INBOX, MINE }
 
@@ -240,7 +243,7 @@ private fun InboxCard(entry: InboxEntry, rights: MeetingRights, onAnswer: (Inbox
     // Bei einer anonymen Meldung steht nur «anonym» und der Tag, nie ein Name.
     val from = if (entry.anonymous) stringResource(R.string.inbox_anonymous) else entry.from?.display?.takeIf { it.isNotBlank() } ?: stringResource(R.string.inbox_unknown_sender)
     val meta = stringResource(R.string.inbox_meta, from, dayText(entry.createdOn))
-    InfoCard {
+    CeviCard {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
             StatusChip(statusChip(entry.status), stringResource(statusText(entry.status)))
             StatusChip(ChipKind.AGE_GROUP, stringResource(kindText(entry.kind)))
@@ -288,7 +291,7 @@ private fun OwnList(state: ApiResult<List<OwnInboxEntry>>?, rights: MeetingRight
             } else {
                 items(state.value, key = { it.id }) { entry ->
                     val description = listOfNotNull(stringResource(kindText(entry.kind)), dayText(entry.createdOn), stringResource(statusText(entry.status)), entry.text, entry.reply?.let { stringResource(R.string.inbox_reply_is, it) }).joinToString(", ")
-                    InfoCard(description = description) {
+                    CeviCard(description = description) {
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
                             StatusChip(statusChip(entry.status), stringResource(statusText(entry.status)))
                             Text(stringResource(R.string.inbox_meta_own, stringResource(kindText(entry.kind)), dayText(entry.createdOn)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -309,7 +312,7 @@ private fun InboxComposeSheet(onSend: (InboxKind, String, Boolean) -> Unit, onDi
     var text by remember { mutableStateOf("") }
     var anonymous by remember { mutableStateOf(false) }
     var showErrors by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
@@ -370,7 +373,7 @@ private fun NoticeText(text: String) {
 private fun AnswerSheet(entry: InboxEntry, onSave: (String, InboxStatus) -> Unit, onDismiss: () -> Unit) {
     var reply by remember { mutableStateOf(entry.reply.orEmpty()) }
     var status by remember { mutableStateOf(if (entry.status == InboxStatus.NEW && entry.reply == null) InboxStatus.IN_PROGRESS else entry.status) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
@@ -394,7 +397,7 @@ private fun AgendaFromInboxSheet(meetings: List<Meeting>, onSave: (String, Strin
     var title by remember { mutableStateOf("") }
     var meetingId by remember { mutableStateOf<String?>(null) }
     var showErrors by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
@@ -520,7 +523,7 @@ fun LagerNotificationsScreen(
                                     val opener = { if (!entry.read) vm.markRead(listOf(entry.id)); onOpenTarget(target) }
                                     val spokenLine = text + ", " + time + if (entry.read) "" else ", " + stringResource(R.string.notif_unread)
                                     val rowShape = MaterialTheme.shapes.small
-                                    InfoCard {
+                                    CeviCard {
                                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
                                             Column(
                                                 Modifier

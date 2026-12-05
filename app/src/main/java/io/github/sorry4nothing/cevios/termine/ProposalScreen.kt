@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -34,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -62,6 +63,7 @@ import io.github.sorry4nothing.cevios.ui.StatePage
 import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.focusRing
+import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
@@ -72,19 +74,17 @@ import java.time.format.DateTimeFormatter
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * «Termin vorschlagen» (Entwurf K1) mit «Deine Vorschläge» darunter. Wer nicht vorschlagen darf, sieht «Kein Zugriff» statt des
- * Formulars. Die Eingabe bleibt bei jedem Fehler stehen; eine Meldung bleibt, bis die Person sie schliesst.
+ * «Termin vorschlagen» (Entwurf K1). Die eigenen Vorschläge stehen in «Meine Anfragen». Wer nicht vorschlagen darf, sieht «Kein
+ * Zugriff» statt des Formulars. Die Eingabe bleibt bei jedem Fehler stehen; eine Meldung bleibt, bis die Person sie schliesst.
  */
 @Composable
 fun ProposalScreen(
     options: ApiResult<ProposalOptions>?,
     draft: ProposalDraft,
     send: ProposalsViewModel.SendState,
-    mine: ApiResult<ProposalPage>?,
     onEdit: ((ProposalDraft) -> ProposalDraft) -> Unit,
     onSubmit: () -> Unit,
     onUndo: () -> Unit,
-    onWithdraw: (String) -> Unit,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -99,7 +99,7 @@ fun ProposalScreen(
                 if (!options.value.mayPropose) {
                     StatePage(R.drawable.ic_lock, stringResource(R.string.proposal_denied_title), stringResource(R.string.proposal_denied_text))
                 } else {
-                    ProposalForm(options.value.tags, draft, send, mine, onEdit, onSubmit, onUndo, onWithdraw, onDismiss)
+                    ProposalForm(options.value.tags, draft, send, onEdit, onSubmit, onUndo, onDismiss)
                 }
         }
     }
@@ -111,11 +111,9 @@ private fun ProposalForm(
     tags: List<ProposalTag>,
     draft: ProposalDraft,
     send: ProposalsViewModel.SendState,
-    mine: ApiResult<ProposalPage>?,
     onEdit: ((ProposalDraft) -> ProposalDraft) -> Unit,
     onSubmit: () -> Unit,
     onUndo: () -> Unit,
-    onWithdraw: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val problems = send.problems.orEmpty()
@@ -150,18 +148,7 @@ private fun ProposalForm(
         FieldError(ProposalProblem.ORDER in problems, R.string.proposal_error_order)
         FieldError(ProposalProblem.PAST in problems, R.string.proposal_error_past)
         LabeledTextField(stringResource(R.string.proposal_field_place), draft.place, { v -> onEdit { it.copy(place = v) } }, 120, enabled = !send.running)
-        val groupsLabel = stringResource(R.string.proposal_field_groups)
-        Text(groupsLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(Modifier.selectableGroup().semantics { contentDescription = groupsLabel },horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-            tags.forEach { tag ->
-                val chosen = tag.id in draft.tagIds
-                PickPill(
-                    tag.name, chosen,
-                    { onEdit { it.copy(tagIds = if (chosen) it.tagIds - tag.id else it.tagIds + tag.id) } },
-                    role = Role.Checkbox, enabled = !send.running,
-                )
-            }
-        }
+        TargetPicker(tags, draft.tagIds, !send.running, onEdit)
         FieldError(ProposalProblem.TAGS in problems, R.string.proposal_error_tags)
         LabeledTextField(stringResource(R.string.proposal_field_description), draft.description, { v -> onEdit { it.copy(description = v) } }, 2000, minLines = 3, enabled = !send.running)
         PrimaryButton(
@@ -169,7 +156,6 @@ private fun ProposalForm(
             loading = send.running, loadingText = stringResource(R.string.proposal_sending),
         )
         SlowHint(send.running)
-        MineSection(mine, onWithdraw)
         Spacer(Modifier.height(Spacing.s5))
     }
     pickingDay?.let { target ->
@@ -187,6 +173,65 @@ private fun ProposalForm(
 }
 
 private enum class DayTarget { DAY, LAST }
+
+/**
+ * Wer soll den Termin sehen: Abschnitte je Gruppenart, dazu die Schnellwahl «Alle Stufen» und eine Zeile, wer ihn mit der Auswahl
+ * sieht. Wer einen Termin sieht, hängt allein an den Gruppen (ODER); es gibt keine Sammelgruppe «alle Stufen».
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TargetPicker(tags: List<ProposalTag>, chosen: Set<String>, enabled: Boolean, onEdit: ((ProposalDraft) -> ProposalDraft) -> Unit) {
+    Text(
+        stringResource(R.string.proposal_field_groups), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { heading() },
+    )
+    val stagesCount = tags.count { tagSection(it.type) == TagSection.STAGES }
+    proposalTagSections(tags).forEach { part ->
+        val name = stringResource(sectionTitle(part.section))
+        Text(name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = Spacing.s1).semantics { heading() })
+        FlowRow(Modifier.pickGroup(name), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+            // Eine einzige Stufe braucht keine Schnellwahl: Sie wäre dieselbe Wahl zweimal.
+            if (part.section == TagSection.STAGES && stagesCount > 1) {
+                PickPill(
+                    stringResource(R.string.proposal_all_stages), allStagesChosen(tags, chosen),
+                    { onEdit { it.copy(tagIds = toggleAllStages(tags, it.tagIds)) } },
+                    role = Role.Checkbox, enabled = enabled,
+                )
+            }
+            part.tags.forEach { tag ->
+                val picked = tag.id in chosen
+                PickPill(
+                    tag.name, picked,
+                    { onEdit { it.copy(tagIds = if (picked) it.tagIds - tag.id else it.tagIds + tag.id) } },
+                    role = Role.Checkbox, enabled = enabled,
+                )
+            }
+        }
+    }
+    val seen = proposalVisibility(tags, chosen)
+    if (seen != ProposalVisibility.NONE) {
+        Text(
+            stringResource(visibilityText(seen)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+private fun sectionTitle(section: TagSection): Int = when (section) {
+    TagSection.STAGES -> R.string.proposal_section_stages
+    TagSection.LEADERS -> R.string.proposal_section_leaders
+    TagSection.CAMP -> R.string.proposal_section_camp
+    TagSection.EVENT -> R.string.proposal_section_event
+    TagSection.OTHER -> R.string.proposal_section_other
+}
+
+private fun visibilityText(seen: ProposalVisibility): Int = when (seen) {
+    ProposalVisibility.STAGES -> R.string.proposal_seen_stages
+    ProposalVisibility.LEADERS -> R.string.proposal_seen_leaders
+    ProposalVisibility.MEMBERS -> R.string.proposal_seen_members
+    ProposalVisibility.STAGES_AND_LEADERS -> R.string.proposal_seen_stages_leaders
+    else -> R.string.proposal_seen_mixed
+}
 
 @Composable
 private fun SendBanner(send: ProposalsViewModel.SendState, onRetry: () -> Unit, onUndo: () -> Unit, onClose: () -> Unit) {
@@ -269,27 +314,9 @@ internal fun DateField(label: String, value: LocalDate?, enabled: Boolean, onCli
     }
 }
 
+/** Die Karte eines eigenen Vorschlags in «Meine Anfragen»; «Zurückziehen» nur bei Offen. */
 @Composable
-private fun MineSection(mine: ApiResult<ProposalPage>?, onWithdraw: (String) -> Unit) {
-    Text(
-        stringResource(R.string.proposal_mine),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(top = Spacing.s4).semantics { heading() },
-    )
-    when (mine) {
-        // Ein Fehler hier stört das Formular nicht: Die Liste fehlt, mehr nicht.
-        null, is ApiResult.Failure -> Unit
-        is ApiResult.Ok ->
-            if (mine.value.proposals.isEmpty()) {
-                Text(stringResource(R.string.proposal_mine_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                mine.value.proposals.forEach { ProposalCard(it, onWithdraw) }
-            }
-    }
-}
-
-@Composable
-private fun ProposalCard(proposal: Proposal, onWithdraw: (String) -> Unit) {
+internal fun ProposalCard(proposal: Proposal, onWithdraw: (String) -> Unit) {
     val shape = MaterialTheme.shapes.medium
     Column(
         Modifier

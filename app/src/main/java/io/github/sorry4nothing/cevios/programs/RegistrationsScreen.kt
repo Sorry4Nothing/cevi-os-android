@@ -109,7 +109,7 @@ private fun RegistrationsContent(data: Registrations) {
                 if (data.leaders.isEmpty()) item { NoticeBanner(NoticeKind.INFO, stringResource(R.string.registrations_empty_leaders)) }
                 items(data.leaders, key = { it.id }) {
                     val role = stringResource(if (it.isGroupLeader) R.string.role_group_leader else R.string.role_leader)
-                    PersonRow(it.title, listOfNotNull(it.fullName, role).joinToString(" · "), it.imageUrl, it.status)
+                    PersonRow(it.title, listOfNotNull(it.fullName, role).joinToString(", "), it.imageUrl, it.status)
                 }
             }
         }

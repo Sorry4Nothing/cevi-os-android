@@ -55,6 +55,11 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.CheckRow
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -186,7 +191,7 @@ private fun RoomCard(room: Room, rights: PlanRights, onAssign: () -> Unit, onEdi
     val fill = room.seats?.let { stringResource(R.string.rooms_fill, room.occupied, it) }
     val over = stringResource(R.string.rooms_overbooked)
     val spoken = joinDetail(room.name, kindText, fill, if (room.overbooked) over else null)
-    InfoCard {
+    CeviCard {
         Row(
             Modifier.semantics(mergeDescendants = true) { contentDescription = spoken.orEmpty() },
             horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically,
@@ -237,7 +242,7 @@ private fun AssignToRoomSheet(vm: PlanningViewModel, rooms: List<Room>, preselec
     var picked by remember { mutableStateOf(emptySet<String>()) }
     val open by vm.openPeople.collectAsState()
     LaunchedEffect(team) { picked = emptySet(); vm.loadOpenPeople(team) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s2),
@@ -284,7 +289,7 @@ private fun RoomEditorSheet(initial: Room?, onSave: (String, RoomKind, Int, Stri
     var showErrors by remember { mutableStateOf(false) }
     val seatCount = seats.trim().toIntOrNull()
     val seatsValid = seatCount != null && seatCount in 1..1000
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),

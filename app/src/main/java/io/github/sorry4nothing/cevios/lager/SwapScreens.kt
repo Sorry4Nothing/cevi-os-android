@@ -36,6 +36,7 @@ import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -156,7 +157,7 @@ private fun SwapCard(
         decider?.let { stringResource(R.string.swaps_by, it) }.takeIf { swap.status != SwapStatus.WITHDRAWN },
     ).joinToString(", ")
     val own = swap.vonPersonId == selfId
-    InfoCard {
+    CeviCard {
         Column(Modifier.semantics(mergeDescendants = true) { contentDescription = joinDetail(sentence, chip.second, whenText, swap.note).orEmpty() }, verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
             Text(sentence, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {

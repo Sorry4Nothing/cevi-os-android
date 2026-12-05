@@ -28,8 +28,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
-import io.github.sorry4nothing.cevios.auth.SectionTitle
-import io.github.sorry4nothing.cevios.auth.SettingsCard
 import io.github.sorry4nothing.cevios.chat.Profile
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
@@ -43,6 +41,8 @@ import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.SectionTitle
 
 /** Eine Gruppe der Person mit ihrem Typ als Wort («Stufe Wölfe»); `stageId` nur bei einer Stufe, für das Logo. */
 data class GroupLabel(val type: Int, val name: String, val stageId: String? = null)
@@ -104,7 +104,7 @@ fun CalendarLinkSection(
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(hasFresh) { if (!hasFresh) copied = false }
     SectionTitle(R.string.cal_link_title)
-    SettingsCard {
+    ListGroup {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Spacing.s3), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
             Text(stringResource(R.string.cal_link_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             when (status) {

@@ -26,6 +26,7 @@ import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.NoticeKind
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
 
 /** Die Bildschirme von «Im Lager» und «Ablage und Querschnitt», die das Blatt «Mehr» und die Ansicht «Heute» öffnen; je einer ist ein Bildschirm. */
 enum class LiveArea { TODAY, DAY, ATTENDANCE, SHOPPING, PACKING, EMERGENCY, INFOS, TIMELINE, DOCUMENTS, ADDRESSBOOK, SEARCH, PRINTOUTS, CHECK, DOWNLOADS }
@@ -178,18 +179,18 @@ fun TeamArea(live: LiveViewModel, camp: Camp, onOpenToday: () -> Unit, onOpenShi
     val shifts = week?.shifts.orEmpty().sortedBy { it.date }
     val packCount = (pack as? io.github.sorry4nothing.cevios.net.ApiResult.Ok)?.value?.let(LiveRules::packCount)
     LiveSection(stringResource(R.string.team_my_area)) {
-        InfoCard(onClick = onOpenToday, onClickLabel = stringResource(R.string.today_title)) {
+        CeviCard(onClick = onOpenToday, onClickLabel = stringResource(R.string.today_title)) {
             Text(stringResource(R.string.today_title), style = MaterialTheme.typography.titleMedium)
             Text(dayTitle(today.toString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         shifts.firstOrNull()?.let { first ->
             val line = stringResource(R.string.team_duty_line, first.duty?.name ?: stringResource(R.string.today_duty_unknown), dayTitle(first.date))
-            InfoCard(description = stringResource(R.string.team_my_duties) + ": " + line, onClick = onOpenShifts, onClickLabel = stringResource(R.string.team_my_duties)) {
+            CeviCard(description = stringResource(R.string.team_my_duties) + ": " + line, onClick = onOpenShifts, onClickLabel = stringResource(R.string.team_my_duties)) {
                 Text(stringResource(R.string.team_my_duties), style = MaterialTheme.typography.titleMedium)
                 Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        InfoCard(onClick = onOpenPacking, onClickLabel = stringResource(R.string.pack_title)) {
+        CeviCard(onClick = onOpenPacking, onClickLabel = stringResource(R.string.pack_title)) {
             Text(stringResource(R.string.pack_title), style = MaterialTheme.typography.titleMedium)
             packCount?.let { (done, total) -> Text(stringResource(R.string.team_pack_row, done, total), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }

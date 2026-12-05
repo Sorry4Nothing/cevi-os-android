@@ -16,6 +16,8 @@
     <string name="retry">Nochmals versuchen</string>
 
     <string name="tab_programs">Programme</string>
+    <string name="tab_events">Anlässe</string>
+    <string name="tab_shop">Lädeli</string>
     <string name="tab_chat">Chat</string>
 
     <string name="chat_title">Chat</string>
@@ -29,13 +31,12 @@
     <string name="state_chat_not_found_text">Diesen Chat gibt es nicht mehr.</string>
     <string name="day_today">Heute</string>
     <string name="day_yesterday">Gestern</string>
-    <string name="message_own_time">%1$s · Gesendet</string>
     <string name="chat_group">Gruppenchat %1$s</string>
     <string name="chat_direct">Einzelchat %1$s</string>
     <string name="chat_age_group">Stufe %1$s</string>
     <string name="messages_empty">Noch keine Nachrichten.</string>
     <string name="message_you">Du</string>
-    <string name="message_author_leader">%1$s · SL</string>
+    <string name="message_author_leader">%1$s, SL</string>
     <string name="chat_preview_own">Du: %1$s</string>
     <string name="chat_preview_other">%1$s: %2$s</string>
     <plurals name="children_yes">
@@ -102,18 +103,18 @@
     <string name="fact_location">Ort</string>
     <string name="section_children">Kommen deine Kinder?</string>
     <string name="rsvp_pending">Noch offen</string>
-    <string name="rsvp_sent">Gesendet %1$s</string>
+    <string name="rsvp_sent">Gesendet um %1$s</string>
     <string name="to_programs">Zu den Programmen</string>
     <string name="state_offline_title">Keine Verbindung</string>
     <string name="state_offline_text">Prüfe dein Internet und versuche es nochmals.</string>
-    <string name="state_error_title">Etwas ist schiefgelaufen</string>
-    <string name="state_error_text">Das liegt nicht an dir. Versuche es in ein paar Minuten nochmals.</string>
+    <string name="state_error_title">Das hat nicht geklappt</string>
+    <string name="state_error_text">Es liegt nicht an dir. Versuche es in ein paar Minuten nochmals.</string>
     <string name="state_404_title">Nicht gefunden</string>
     <string name="state_404_text">Dieses Programm gibt es nicht mehr. Vielleicht wurde es verschoben oder abgesagt.</string>
     <string name="state_access_title">Kein Zugriff</string>
     <string name="state_access_text">Diese Seite ist nur für die Leitung. Wenn du denkst, das ist ein Fehler, frag deine Stufenleitung.</string>
     <string name="state_session_title">Bitte melde dich neu an</string>
-    <string name="state_session_text">Du warst länger nicht aktiv. Zu deiner Sicherheit haben wir dich abgemeldet.</string>
+    <string name="state_session_text">Aus Sicherheitsgründen ist deine Anmeldung beendet. Nicht gesendete Eingaben sind nicht gespeichert.</string>
     <string name="program_add_to_calendar">Zum Kalender hinzufügen</string>
     <string name="program_no_calendar_app">Auf diesem Gerät gibt es keine Kalender-App.</string>
     <string name="program_calendar_loading">Kalendereintrag wird geholt</string>
@@ -199,8 +200,8 @@
     <string name="profile_cevi_name">Cevi-Name: %1$s</string>
     <string name="profile_section_app">App</string>
     <string name="profile_section_account">Konto</string>
-    <string name="profile_notifications">Benachrichtigungen</string>
-    <string name="notifications_title">Benachrichtigungen</string>
+    <string name="profile_notifications">Mitteilungen</string>
+    <string name="notifications_title">Mitteilungen</string>
     <string name="notifications_chat">Neue Nachrichten</string>
     <string name="notifications_chat_hint">Wenn im Chat jemand schreibt</string>
     <string name="notifications_programs">Mitteilungen und Erinnerungen</string>
@@ -211,9 +212,9 @@
     <string name="notifications_proposal_decision_hint">Wenn die Abteilungsleitung deinen Vorschlag freigibt oder ablehnt</string>
     <string name="notifications_room_decision">Entscheid zu deiner Raumanfrage</string>
     <string name="notifications_room_decision_hint">Wenn das Team deine Anfrage bestätigt oder ablehnt</string>
-    <string name="notifications_device_off">Dein Gerät lässt dieser App keine Benachrichtigungen zeigen. Du bekommst keine, auch wenn die Schalter an sind.</string>
+    <string name="notifications_device_off">Dein Gerät lässt dieser App keine Mitteilungen zeigen. Du bekommst keine, auch wenn die Schalter an sind.</string>
     <string name="notifications_open_settings">In den Einstellungen erlauben</string>
-    <string name="notifications_privacy">Eine Benachrichtigung sagt nur, dass es etwas Neues gibt. Der Text einer Nachricht und Namen stehen nie darin.</string>
+    <string name="notifications_privacy">Eine Mitteilung sagt nur, dass es etwas Neues gibt. Der Text einer Nachricht und Namen stehen nie darin.</string>
     <string name="channel_chat">Chat</string>
     <string name="channel_programs">Programme</string>
     <string name="channel_messages">Mitteilungen</string>
@@ -263,8 +264,8 @@
     <string name="registrations_yes">%1$s Ja</string>
     <string name="registrations_no">%1$s Nein</string>
     <string name="registrations_open">%1$s offen</string>
-    <string name="registrations_tab_children">Kinder · %1$s</string>
-    <string name="registrations_tab_leaders">Leitende · %1$s</string>
+    <string name="registrations_tab_children">Kinder (%1$s)</string>
+    <string name="registrations_tab_leaders">Leitende (%1$s)</string>
     <string name="registrations_empty_children">In den Stufen dieses Programms gibt es keine Kinder.</string>
     <string name="registrations_empty_leaders">In den Stufen dieses Programms gibt es keine Leitenden.</string>
     <string name="registrations_chip_open">Offen</string>
@@ -321,7 +322,7 @@
     <string name="error_lager_closed">Dieses Lager ist abgeschlossen. Du kannst nichts mehr ändern.</string>
     <string name="error_feed_reload">Dein Stand im Lager ist zu alt. Die App lädt ihn neu.</string>
     <string name="error_second_factor">Diese Aktion geht nur am Computer.</string>
-    <string name="state_second_factor_title">Nur am Computer</string>
+    <string name="state_second_factor_title">Das geht nur am Computer</string>
     <string name="error_maintenance">Das Lager-Modul ist gerade nicht erreichbar. Bitte versuche es später nochmals.</string>
 
     <!-- Lager: Mehr -->
@@ -338,8 +339,8 @@
     <string name="queue_offline_stale">Du siehst den zuletzt geladenen Stand.</string>
     <string name="queue_offline_stale_at">Du siehst den Stand von %1$s.</string>
     <plurals name="queue_banner_offline">
-        <item quantity="one">Ohne Netz · %d Änderung wartet</item>
-        <item quantity="other">Ohne Netz · %d Änderungen warten</item>
+        <item quantity="one">Ohne Netz, %d Änderung wartet</item>
+        <item quantity="other">Ohne Netz, %d Änderungen warten</item>
     </plurals>
     <plurals name="queue_banner_sending">
         <item quantity="one">%d Änderung wird gesendet</item>
@@ -416,7 +417,7 @@
 
     <string name="task_status_open">Offen</string>
     <string name="task_status_running">Läuft</string>
-    <string name="task_status_waiting">Wartet</string>
+    <string name="task_status_waiting">Blockiert</string>
     <string name="task_status_done">Erledigt</string>
     <string name="task_status_next_meeting">Nächster Höck</string>
     <string name="task_status_next_meeting_hint">Diese Aufgabe steht auf der Liste für den nächsten Höck.</string>

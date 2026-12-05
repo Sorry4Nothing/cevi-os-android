@@ -55,6 +55,12 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.SectionTitle
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.CheckRow
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -202,7 +208,7 @@ private fun TripCard(trip: Trip, rights: PlanRights, onAssign: () -> Unit, onEdi
     val meeting = trip.meetingPoint?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.trips_meeting_point, it) }
     val spoken = joinDetail(title, fill, if (trip.overbooked) over else null, departure, route, meeting).orEmpty()
     val openLink = rememberLinkOpener()
-    InfoCard {
+    CeviCard {
         Column(Modifier.semantics(mergeDescendants = true) { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
@@ -255,7 +261,7 @@ private fun AssignToTripSheet(vm: PlanningViewModel, target: TripAssign, trips: 
     var picked by remember { mutableStateOf(emptySet<String>()) }
     val busy by vm.busy.collectAsState()
     val ofDirection = PlanRules.tripsOf(trips, target.direction)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s2),
@@ -319,7 +325,7 @@ private fun TripEditorSheet(
     val timeOk = isValidTime(time)
     val linkOk = car || link.isBlank() || isValidFileLink(link)
     val isNew = initial == null
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),

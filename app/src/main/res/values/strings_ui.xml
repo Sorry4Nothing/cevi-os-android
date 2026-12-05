@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bausteine in ui/ (Design-Neustart, Paket 2): Wörter aus dem Wörterbuch des Design Systems und Sätze der Bausteine. -->
+<resources>
+    <!-- Wörterbuch: ein Wort je Ding -->
+    <string name="word_push_switch">Mitteilungen</string>
+    <string name="word_camp_feed">Neuigkeiten</string>
+    <string name="word_task_blocked">Blockiert</string>
+    <string name="word_not_sent">Nicht gesendet</string>
+    <string name="word_waiting">Wartet</string>
+
+    <!-- Chips, Marken, Felder -->
+    <string name="stand_of">Stand von %1$s</string>
+    <string name="field_required">Pflicht</string>
+    <string name="search_clear">Suche leeren</string>
+    <string name="pick_search">Suchen</string>
+
+    <!-- Banner, Stand-Leiste -->
+    <string name="maybe_sent_check">Prüfen</string>
+    <string name="stand_offline_at">Ohne Netz, Stand von %1$s</string>
+    <string name="stand_offline_unknown">Ohne Netz, zuletzt geladener Stand</string>
+    <string name="stand_open">Öffnen</string>
+
+    <!-- Zustandsseiten -->
+    <string name="state_outdated_title">Neue Version nötig</string>
+    <string name="state_outdated_text">Diese Version der App ist zu alt für den Server. Lade die neue Version aus dem Play Store, dann geht es weiter. Deine Daten bleiben.</string>
+    <string name="state_outdated_action">Im Play Store öffnen</string>
+    <string name="state_second_factor_text">Diese Aktion braucht den zweiten Faktor. Melde dich am Computer in der Verwaltung an und mach es dort.</string>
+    <string name="state_rate_title">Kurz warten</string>
+    <string name="state_rate_text">Die App hat in kurzer Zeit viel gefragt. In %1$s geht es wieder.</string>
+    <string name="state_rate_text_plain">Die App hat in kurzer Zeit viel gefragt. Versuche es gleich nochmals.</string>
+    <string name="state_rate_wait">In %1$s</string>
+    <string name="state_locked_title">Gerade gesperrt</string>
+    <string name="state_locked_text">Die Abteilung hat diesen Bereich vorübergehend gesperrt. Sobald er wieder offen ist, siehst du ihn hier. Fragen beantwortet die Abteilungsleitung.</string>
+    <string name="busy_slow">Das dauert länger als sonst.</string>
+
+    <!-- Kopf -->
+    <string name="profile_button">Profil</string>
+    <string name="profile_button_news">Neues</string>
+
+    <!-- Chat, Zusage, Konflikt, Raster, Kanban, Fortschritt -->
+    <string name="bubble_not_sent">Nicht gesendet</string>
+    <string name="bubble_retry">Nochmals senden</string>
+    <string name="rsvp_question">Kommt %1$s?</string>
+    <string name="rsvp_question_self">Kommst du?</string>
+    <string name="conflict_later">Später entscheiden</string>
+    <string name="conflict_meta_mine">Deine Änderung von %1$s</string>
+    <plurals name="duties_open">
+        <item quantity="one">%d Dienst offen</item>
+        <item quantity="other">%d Dienste offen</item>
+    </plurals>
+    <string name="kanban_move">Verschieben nach …</string>
+    <string name="progress_percent">%1$d %%</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Nur in Debug-Fassungen: der Katalog der Bausteine (Nacht, Tag, 200 %). Start: adb shell am start -n io.github.sorry4nothing.cevios/.catalog.CatalogActivity -->
+    <application>
+        <activity
+            android:name=".catalog.CatalogActivity"
+            android:exported="true"
+            android:screenOrientation="portrait" />
+    </application>
+</manifest>

@@ -39,6 +39,7 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.CeviCard
 import java.time.ZoneId
 
 /**
@@ -85,7 +86,7 @@ fun EmergencyScreen(frame: LiveFrame) {
                     if (infos.isNotEmpty()) {
                         LiveSection(stringResource(R.string.emerg_list)) {
                             infos.forEach { section ->
-                                InfoCard(description = listOfNotNull(section.title, section.text).joinToString(". ")) {
+                                CeviCard(description = listOfNotNull(section.title, section.text).joinToString(". ")) {
                                     Text(section.title, style = MaterialTheme.typography.bodyLarge)
                                     section.text?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     section.links.forEach { link ->
@@ -150,7 +151,7 @@ private fun AddressCard(address: EmergencyAddress, context: android.content.Cont
     val route = LiveRules.routeUri(address)
     val lines = listOfNotNull(address.place, address.address).filter { it.isNotBlank() }
     if (lines.isEmpty() && route == null) return
-    InfoCard(description = stringResource(R.string.emerg_address) + ": " + lines.joinToString(", ")) {
+    CeviCard(description = stringResource(R.string.emerg_address) + ": " + lines.joinToString(", ")) {
         Text(stringResource(R.string.emerg_address), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         lines.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
         if (route != null) OutlinedPillButton(stringResource(R.string.emerg_route), { openRoute(context, route) }, icon = R.drawable.ic_location)

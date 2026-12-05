@@ -72,6 +72,11 @@ class ShopViewModel(private val api: ShopApi) : ViewModel() {
         viewModelScope.launch { refreshView() }
     }
 
+    /** Liest das Lädeli still neu: Der alte Stand bleibt stehen, bis der neue da ist (und bei einem Fehler). */
+    fun refresh() {
+        viewModelScope.launch { refreshView(keep = true) }
+    }
+
     /** Mit `keep` bleibt der alte Stand stehen, wenn das Neuladen scheitert (der Warenkorb mit seiner Meldung soll nicht verschwinden). */
     private suspend fun refreshView(keep: Boolean = false) {
         val result = api.shop()

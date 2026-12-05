@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
-import io.github.sorry4nothing.cevios.push.SwitchRow
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.Avatar
@@ -56,6 +55,8 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.SwitchRow
 
 /** Alle Ressorts des Lagers als Baum (Entwurf: Einstieg über «Mehr»). Tippen öffnet die Seite des Ressorts. */
 @Composable
@@ -219,7 +220,7 @@ fun RessortScreen(
                             entries.forEach { entry ->
                                 // Bei einer anonymen Meldung steht nur «anonym» und der Tag, nie ein Name.
                                 val who = if (entry.anonymous) stringResource(R.string.inbox_anonymous) else entry.from?.display?.takeIf { it.isNotBlank() } ?: stringResource(R.string.inbox_unknown_sender)
-                                InfoCard(description = stringResource(R.string.inbox_meta, who, formatDay(entry.createdOn)) + ", " + entry.text) {
+                                CeviCard(description = stringResource(R.string.inbox_meta, who, formatDay(entry.createdOn)) + ", " + entry.text) {
                                     Text(stringResource(R.string.inbox_meta, who, formatDay(entry.createdOn)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(entry.text, style = MaterialTheme.typography.bodyLarge)
                                 }

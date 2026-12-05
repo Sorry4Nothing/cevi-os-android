@@ -51,6 +51,11 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.ActionSheet
+import io.github.sorry4nothing.cevios.ui.CheckRow
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -121,14 +126,14 @@ fun GroupsScreen(
                             )
                         }
                         item {
-                            InfoCard {
+                            CeviCard {
                                 Text(pluralStringResource(R.plurals.groups_without, list.withoutGroup, list.withoutGroup), style = MaterialTheme.typography.bodyLarge)
                                 Text(pluralStringResource(R.plurals.groups_excluded, list.excluded, list.excluded), style = MaterialTheme.typography.bodyLarge)
                                 if (rights.edit && list.excluded > 0) TextActionButton(stringResource(R.string.groups_show_excluded), { showExcluded = true })
                             }
                         }
                         if (rights.edit) item {
-                            InfoCard {
+                            CeviCard {
                                 Text(stringResource(R.string.groups_mix_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                                 Text(stringResource(R.string.groups_mix_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 LabeledTextField(
@@ -214,7 +219,7 @@ private fun GroupCard(group: Group, rights: PlanRights, onAssign: () -> Unit, on
     val count = pluralStringResource(R.plurals.groups_children, group.participants.size, group.participants.size)
     val leadership = if (leaders.isEmpty()) null else stringResource(R.string.groups_leadership, leaders.joinToString(", ") { personText(it) })
     val others = if (members.isEmpty()) null else stringResource(R.string.groups_members, members.joinToString(", ") { personText(it) })
-    InfoCard {
+    CeviCard {
         Column(Modifier.semantics(mergeDescendants = true) { contentDescription = joinDetail(group.name, count, leadership, others).orEmpty() }, verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
             Text(group.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(count, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -300,7 +305,7 @@ private fun GroupAssignSheet(vm: PlanningViewModel, group: Group, groups: GroupL
         PlanRules.sortedParticipants((participants as? ApiResult.Ok)?.value.orEmpty().filter { !it.excluded })
             .map { PickItem(it.id, it.fullName, joinDetail(it.stage, where[it.id]?.name?.let { name -> stringResource(R.string.groups_now_in, name) } ?: noGroup)) }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s2),
@@ -329,7 +334,7 @@ private fun ExcludedSheet(vm: PlanningViewModel, onDismiss: () -> Unit) {
     val participants by vm.participants.collectAsState()
     LaunchedEffect(Unit) { vm.loadParticipants(silent = true) }
     val excluded = PlanRules.sortedParticipants((participants as? ApiResult.Ok)?.value.orEmpty().filter { it.excluded })
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s2),
@@ -355,7 +360,7 @@ private fun ExcludedSheet(vm: PlanningViewModel, onDismiss: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MixPreviewSheet(result: MixResult, busy: Boolean, onApply: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    CeviSheetFrame(onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),

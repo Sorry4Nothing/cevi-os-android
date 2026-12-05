@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- surface (Tag) aus dem Design -->
+    <color name="window_background">#F2F5F8</color>
+    <!-- Widget (Tag): Werte aus dem Design System «Cevi OS Android» -->
+    <color name="widget_card">#FFFFFF</color>
+    <color name="widget_border">#C9D5E1</color>
+    <color name="widget_text">#1A1A1A</color>
+    <color name="widget_muted">#4D4D4D</color>
+    <color name="widget_accent">#013974</color>
+    <color name="widget_stage_bg">#E3F2F6</color>
+    <color name="widget_stage_text">#1D6274</color>
+    <color name="widget_yes_bg">#E7F4EC</color>
+    <color name="widget_yes_text">#17703A</color>
+    <color name="widget_no_bg">#FCE9EC</color>
+    <color name="widget_no_text">#9E1B2C</color>
+    <color name="widget_open_bg">#D5DFE9</color>
+    <color name="widget_open_text">#4D4D4D</color>
+    <color name="widget_warn_bg">#FFF4D6</color>
+    <color name="widget_warn_text">#8A5A00</color>
+    <color name="widget_primary">#D50038</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+</resources>

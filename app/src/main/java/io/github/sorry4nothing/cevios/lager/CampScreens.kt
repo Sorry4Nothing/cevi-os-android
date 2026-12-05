@@ -57,6 +57,16 @@ import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.CeviMenu
+import io.github.sorry4nothing.cevios.ui.CeviSheet
+import io.github.sorry4nothing.cevios.ui.DotMark
+import io.github.sorry4nothing.cevios.ui.MenuItem
+import io.github.sorry4nothing.cevios.ui.StandBar
+import io.github.sorry4nothing.cevios.ui.StandKind
+import io.github.sorry4nothing.cevios.ui.TileRow
+import io.github.sorry4nothing.cevios.ui.rememberStacked
+import io.github.sorry4nothing.cevios.ui.standKind
+import io.github.sorry4nothing.cevios.ui.standText
 import io.github.sorry4nothing.cevios.ui.ChipKind
 import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.Header
@@ -69,6 +79,7 @@ import io.github.sorry4nothing.cevios.ui.focusRing
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.SectionTitle
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -275,38 +286,23 @@ fun CampInfo(camp: Camp) {
 /** Wann der Stand ist, den die App aus dem Zwischenspeicher zeigt (das Netz fehlt); `null`, wenn alles frisch vom Server kommt. */
 val LocalStaleSince = compositionLocalOf<Long?> { null }
 
-private val STALE_TIME = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
-
 /**
- * Banner über dem Inhalt eines Lagers: «Ohne Netz · 3 Änderungen warten» (tippen öffnet die Warteschlange), Änderungen, die
- * Entscheidungen brauchen, und der Hinweis auf einen veralteten Stand. Eine Live-Region: Der Screenreader hört Änderungen.
+ * Stand-Leiste über dem Inhalt eines Lagers: «Ohne Netz, Stand von 14:05», «2 Änderungen warten» (tippen öffnet die Warteschlange)
+ * oder «1 Änderung braucht dich». Ein einziger Zustand, als Live-Region angesagt.
  */
 @Composable
 fun QueueBanner(queue: QueueState, online: Boolean, onOpenQueue: () -> Unit, modifier: Modifier = Modifier) {
-    val staleSince = LocalStaleSince.current
     val decisions = queue.needsDecision.size
     val waiting = queue.waiting
-    val offline = !online || queue.offline
-    val text = when {
-        decisions > 0 -> pluralStringResource(R.plurals.queue_banner_decision, decisions, decisions)
-        waiting > 0 && offline -> pluralStringResource(R.plurals.queue_banner_offline, waiting, waiting)
-        waiting > 0 -> pluralStringResource(R.plurals.queue_banner_sending, waiting, waiting)
-        offline -> stringResource(R.string.queue_offline_title) + " · " + (
-            staleSince?.let { stringResource(R.string.queue_offline_stale_at, STALE_TIME.format(Instant.ofEpochMilli(it))) }
-                ?: stringResource(R.string.queue_offline_stale)
-        )
-        else -> return
-    }
-    val kind = if (decisions > 0) NoticeKind.ERROR else NoticeKind.WARNING
+    val kind = standKind(decisions, waiting, offline = !online || queue.offline)
+    if (kind == StandKind.NONE) return
     val opens = decisions > 0 || waiting > 0
-    val shape = MaterialTheme.shapes.medium
-    NoticeBanner(
-        kind,
-        text,
-        modifier
-            .clip(shape)
-            .then(if (opens) Modifier.clickable(onClickLabel = stringResource(R.string.queue_open), role = Role.Button, onClick = onOpenQueue) else Modifier)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+    StandBar(
+        standText(kind, if (decisions > 0) decisions else waiting, LocalStaleSince.current),
+        kind.icon,
+        modifier,
+        onClick = if (opens) onOpenQueue else null,
+        onClickLabel = stringResource(R.string.queue_open),
     )
 }
 
@@ -321,111 +317,45 @@ fun ModeMenu(
     onAllCamps: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(
-            Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp, start = Spacing.s4, end = Spacing.s4),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            val menuTitle = stringResource(R.string.mode_menu_title)
-            Surface(
-                // Antippen im Menü schliesst es nicht: nur das Wählen eines Eintrags.
-                Modifier.fillMaxWidth().clickable(enabled = false) {},
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()).padding(8.dp).selectableGroup().semantics { paneTitle = menuTitle },
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    ModeItem(R.drawable.ic_calendar, stringResource(R.string.department), stringResource(R.string.mode_department_sub), inCamp == null, null, onClick = onDepartment)
-                    // Übungslager stehen nach den echten, mit gedämpftem Icon (Entwurf B3).
-                    camps.filter { it.active }.sortedBy { it.practice }.forEach { camp ->
-                        val news = unread[camp.id] ?: 0
-                        ModeItem(
-                            R.drawable.ic_tent, camp.title, stringResource(if (camp.practice) R.string.mode_practice_sub else R.string.mode_camp_sub), inCamp == camp.id,
-                            news.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.mode_camp_news, it, it) },
-                            muted = camp.practice,
-                        ) { onCamp(camp.id) }
-                    }
-                    ModeItem(R.drawable.ic_tent, stringResource(R.string.mode_all_camps), null, false, null, radio = false, onClick = onAllCamps)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModeItem(icon: Int, title: String, sub: String?, selected: Boolean, news: String?, radio: Boolean = true, muted: Boolean = false, onClick: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .focusRing(shape)
-            .clip(shape)
-            .then(if (selected) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier)
-            .then(
-                if (radio) Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-                else Modifier.clickable(role = Role.Button, onClick = onClick),
+    CeviMenu(stringResource(R.string.mode_menu_title), onDismiss) {
+        MenuItem(R.drawable.ic_calendar, stringResource(R.string.department), onDepartment, subtitle = stringResource(R.string.mode_department_sub), selected = inCamp == null)
+        // Übungslager stehen nach den echten, mit gedämpftem Icon (Entwurf B3).
+        camps.filter { it.active }.sortedBy { it.practice }.forEach { camp ->
+            val news = (unread[camp.id] ?: 0).takeIf { it > 0 }?.let { pluralStringResource(R.plurals.mode_camp_news, it, it) }
+            MenuItem(
+                R.drawable.ic_tent, camp.title, { onCamp(camp.id) },
+                subtitle = stringResource(if (camp.practice) R.string.mode_practice_sub else R.string.mode_camp_sub),
+                selected = inCamp == camp.id,
+                muted = camp.practice,
+                mark = news?.let { text -> { StatusChip(ChipKind.PENDING, text) } },
             )
-            .padding(horizontal = Spacing.s3, vertical = Spacing.s2),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s3),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.cevi.accent)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            sub?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        news?.let { StatusChip(ChipKind.PENDING, it) }
-        if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.cevi.accent, modifier = Modifier.size(20.dp))
+        MenuItem(R.drawable.ic_tent, stringResource(R.string.mode_all_camps), onAllCamps, radio = false)
     }
 }
 
-/** Ein Eintrag des Blatts «Mehr». */
-class MoreEntry(@StringRes val text: Int, val icon: Int, val onClick: () -> Unit)
+/** Ein Eintrag des Blatts «Mehr». `news` zeigt den Punkt «Neues». */
+class MoreEntry(@StringRes val text: Int, val icon: Int, val news: Boolean = false, val onClick: () -> Unit)
 
 /**
- * Das Blatt «Mehr» (Entwurf L37, B7): Einträge in Abschnitten, zwei Spalten, bei grosser Schrift eine. Dieses Gerüst bringt den
- * Abschnitt «Du»; die Schnitte der Module hängen ihre Abschnitte (Planen, Im Lager, Ablage) an.
+ * Das Blatt «Mehr» (Entwurf L37, B7): Einträge in Abschnitten als Kacheln, zwei Spalten, bei grosser Schrift eine. Dieses Gerüst
+ * bringt den Abschnitt «Du»; die Schnitte der Module hängen ihre Abschnitte (Planen, Im Lager, Ablage) an.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MoreSheet(sections: List<Pair<Int, List<MoreEntry>>>, onDismiss: () -> Unit) {
-    val singleColumn = LocalDensity.current.fontScale >= 1.5f
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s4),
-        ) {
-            Text(stringResource(R.string.more_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            sections.forEach { (title, entries) ->
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    Text(stringResource(title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        maxItemsInEachRow = if (singleColumn) 1 else 2,
-                    ) {
-                        entries.forEach { entry ->
-                            val shape = MaterialTheme.shapes.small
-                            Row(
-                                Modifier
-                                    .weight(1f)
-                                    .heightIn(min = Sizes.touchTarget)
-                                    .focusRing(shape)
-                                    .clip(shape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    .clickable(role = Role.Button, onClick = entry.onClick)
-                                    .padding(horizontal = Spacing.s3, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(painterResource(entry.icon), contentDescription = null, tint = MaterialTheme.cevi.accent)
-                                Text(stringResource(entry.text), style = MaterialTheme.typography.bodyLarge)
-                            }
-                        }
+    val singleColumn = rememberStacked()
+    CeviSheet(onDismiss, stringResource(R.string.more_title)) {
+        sections.forEach { (title, entries) ->
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                SectionTitle(title)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.s2),
+                    maxItemsInEachRow = if (singleColumn) 1 else 2,
+                ) {
+                    entries.forEach { entry ->
+                        TileRow(entry.icon, stringResource(entry.text), entry.onClick, Modifier.weight(1f), mark = if (entry.news) ({ DotMark(ring = MaterialTheme.colorScheme.surfaceContainer) }) else null)
                     }
                 }
             }

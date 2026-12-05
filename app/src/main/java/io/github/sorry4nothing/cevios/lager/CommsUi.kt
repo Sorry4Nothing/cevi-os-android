@@ -137,37 +137,7 @@ fun writeErrorRes(error: ActionError): Int = when (error.code) {
     }
 }
 
-/** Ein Abschnittstitel (Überschrift für den Screenreader). */
-@Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = modifier.semantics { heading() })
-}
 
-/** Eine Karte mit feinem Rand; mit `onClick` ein Knopf (mindestens 48 dp), den TalkBack als ganzen Satz liest. */
-@Composable
-fun InfoCard(
-    modifier: Modifier = Modifier,
-    description: String? = null,
-    onClick: (() -> Unit)? = null,
-    onClickLabel: String? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val shape = MaterialTheme.shapes.medium
-    Column(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget)
-            .focusRing(shape)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .then(if (onClick != null) Modifier.clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick) else Modifier)
-            .then(if (description != null) Modifier.semantics(mergeDescendants = true) { contentDescription = description } else Modifier)
-            .padding(horizontal = Spacing.s4, vertical = Spacing.s3),
-        verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-        content = content,
-    )
-}
 
 /** «Mi 2. Dezember»: Wochentag kurz, Tag und Monat. */
 fun formatMeetingDay(date: String): String {
@@ -189,19 +159,3 @@ fun rememberLinkOpener(): (String) -> Unit {
     return { url -> openLink(handler, url) }
 }
 
-/** Ein Blatt mit einer Liste von Aktionen (ein Eintrag je Zeile, mindestens 48 dp). Aktionen, die es für die Rolle nicht gibt, stehen nicht drin. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ActionSheet(title: String, entries: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            entries.forEach { (label, action) ->
-                OutlinedPillButton(label, { onDismiss(); action() }, Modifier.fillMaxWidth())
-            }
-        }
-    }
-}

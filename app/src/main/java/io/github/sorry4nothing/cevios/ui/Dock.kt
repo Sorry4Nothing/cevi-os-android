@@ -133,7 +133,7 @@ private fun Dock(active: Destination?, destinations: List<Destination>, onDestin
             destinations.forEach { DockDestination(it, it == active, onDestination, unread, Modifier.fillMaxWidth().heightIn(min = 64.dp)) }
         }
     } else {
-        Row(shell.heightIn(min = Sizes.footer).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(shell.heightIn(min = Sizes.dock).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             destinations.forEach { DockDestination(it, it == active, onDestination, unread, Modifier.weight(1f).fillMaxHeight()) }
         }
     }

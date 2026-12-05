@@ -61,7 +61,18 @@ class ContrastTest {
     }
 
     @Test
-    fun borderAndFocusOnAllSurfaces() = allThemes { p, t ->
+    fun errorTextOnAllSurfaces() = allThemes { p, t ->
+        surfaces(p).forEach { (n, background) -> assertContrast("error auf $n", p.scheme.error, background, 4.5, t) }
+    }
+
+    /** Deaktiviertes ist von WCAG 1.4.3 ausgenommen; der Grund steht daneben. Als Bedienteil mindestens 3:1. */
+    @Test
+    fun disabledWordIsStillDistinguishable() = allThemes { p, t ->
+        assertContrast("on-disabled auf disabled-container", p.extra.onDisabled, p.extra.disabledContainer, 3.0, t)
+    }
+
+    @Test
+    fun borderAndFocusOnAllSurfaces()= allThemes { p, t ->
         surfaces(p).forEach { (n, background) ->
             assertContrast("outline auf $n", p.scheme.outline, background, 3.0, t)
             assertContrast("focus auf $n", p.extra.focus, background, 3.0, t)

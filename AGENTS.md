@@ -13,7 +13,7 @@ Bei **jeder** Arbeit, die Oberfläche, Abläufe, Texte, Formulare, Navigation, D
 
 ## Verbindliche Projekt-Doku
 
-- [Design](docs/design.md): Stil «Nachthimmel», Design System vor Mockups, Zuordnung Design → Compose, bekannte Abweichungen. Bei jeder Design-Änderung nachführen.
+- [Design](docs/design.md): Nacht als Hauptrichtung (Tag gleichwertig), Design System vor Boards, Zuordnung Design → Compose nach Kennung der Boards, Abweichungen vom Entwurf. Bei jeder Design-Änderung nachführen.
 - [Checkliste Barrierefreiheit](https://github.com/Sorry4Nothing/cevi-os/blob/develop/docs/barrierefreiheit.md) (im Backend-Repo): Prüfpunkte mit festen Nummern; im PR die geprüften Nummern, Gerät und Android-Version angeben.
 - `api-vertrag/`: Die App zeigt nur, was die API erlaubt – fehlt eine Aktion, fehlt der Button (nicht ausgegraut).
 - Theme-Dateien `ui/theme/` (Farben, Schrift, Abstände): Werte nur dort, nie direkt im UI-Code.

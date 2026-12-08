@@ -1,6 +1,6 @@
 # Design
 
-Farbwelt der Cevi-Website: Tag auf kühlem Blaugrau (Hauptrichtung), Nacht neutral dunkel, Cevi-Blau für Orientierung, Cevi-Rot für die eine Hauptaktion pro Screen, grosse fette Titel, runde Formen, Karten mit feinem Rand statt Schatten.
+Farbwelt der Cevi-Website: Nacht neutral dunkel (Hauptrichtung), Tag auf kühlem Blaugrau gleichwertig, Cevi-Blau für Orientierung, Cevi-Rot für die eine Hauptaktion pro Screen, grosse fette Titel, runde Formen, Karten mit feinem Rand statt Schatten.
 
 ## Vorlage (verbindlich)
 
@@ -14,7 +14,7 @@ Beide Entwürfe gehören dem Projekt und sind nicht öffentlich: Zum Lesen brauc
 ## Regeln aus dem Brandbook
 
 - **Sprache:** nur Deutsch, Schweizer Schreibweise (ss, «so»), «du», kurze Sätze, Buttons sind Verben, keine Emojis.
-- **Farbe:** zwei Themen, **Tag** (Hauptrichtung) und **Nacht**, nach Systemeinstellung, kein Dynamic Color, kein Violett. `accent` mit `onAccent` zeigt, wo man ist (aktiver Dock-Reiter, gewählte Pille, Schalter und Häkchen an) und färbt Links; `secondary` (Cevi-Blau) ist die Fläche für eigene Chat-Blasen und Avatare; `primary` (Rot) nur für die eine Hauptaktion und Zähler. **Kein Zustand nur über Farbe**: immer Icon und Wort.
+- **Farbe:** zwei Themen, **Nacht** (Hauptrichtung) und **Tag** (gleichwertig). Einstellung «Darstellung»: «Wie das Telefon» (Standard), «Dunkel», «Hell»; die App speichert und wendet sie an, die Auswahl im Profil ist noch nicht in `develop`. Kein Dynamic Color, kein Violett. `accent` mit `onAccent` zeigt, wo man ist (aktiver Dock-Reiter, gewählte Pille, Schalter und Häkchen an) und färbt Links; `secondary` (Cevi-Blau) ist die Fläche für eigene Chat-Blasen und Avatare; `primary` (Rot) nur für die eine Hauptaktion und Zähler. **Kein Zustand nur über Farbe**: immer Icon und Wort.
 - **Schrift:** Archivo, mitgeliefert, alles in `sp`.
 - **Mass:** jedes bedienbare Element mindestens 48 dp, Haupt-Buttons 56 dp, Felder 52 dp.
 - **Barrierefreiheit:** TalkBack liest Karten als ganzen Satz, Titel sind Überschriften, Fokus nach Navigation auf den Titel, Statusänderungen als Live-Region, langes Drücken hat immer eine sichtbare Alternative.

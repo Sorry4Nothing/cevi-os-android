@@ -42,7 +42,8 @@ class CommsApi(private val api: ApiClient) {
 
     suspend fun markOneSeen(campId: String, postId: String): ApiResult<Unit> = api.putWithoutBody("/api/v1/lager/$campId/pinnwand/$postId/gesehen")
 
-    suspend fun createPost(campId: String, body: JsonObject): ApiResult<Post> = api.post("/api/v1/lager/$campId/pinnwand", body)
+    suspend fun createPost(campId: String, body: JsonObject, idempotencyKey: String? = null): ApiResult<Post> =
+        api.post("/api/v1/lager/$campId/pinnwand", body, idempotencyKey)
 
     suspend fun changePost(campId: String, postId: String, body: JsonObject): ApiResult<Post> =
         api.patchJson("/api/v1/lager/$campId/pinnwand/$postId", body)

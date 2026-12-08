@@ -50,6 +50,10 @@ import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.ActionSheet
 import io.github.sorry4nothing.cevios.ui.CheckRow
 import io.github.sorry4nothing.cevios.ui.ToggleRow
+import io.github.sorry4nothing.cevios.ui.ActionBar
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import androidx.compose.foundation.layout.fillMaxSize
 import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonNull
@@ -82,7 +86,7 @@ fun ShoppingScreen(frame: LiveFrame) {
     LivePage(frame, stringResource(R.string.shop_title)) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.shop_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { vm.loadShopping() })
+            is ApiResult.Failure -> NoNetErrorState(result.error, R.string.state_no_net_list) { vm.loadShopping() }
             is ApiResult.Ok -> {
                 val sections = LiveRules.shopSections(result.value)
                 if (sections.isEmpty() && !onlyMine) {
@@ -90,24 +94,28 @@ fun ShoppingScreen(frame: LiveFrame) {
                         if (edit) PrimaryButton(stringResource(R.string.shop_add), { creating = true }, icon = R.drawable.ic_plus)
                     }
                 } else {
-                    LiveColumn(bottom = if (edit) BOTTOM_SPACE else Spacing.s6) {
+                    Column(Modifier.fillMaxSize()) {
+                    LiveColumn(bottom = Spacing.s4, modifier = Modifier.weight(1f).fillMaxWidth()) {
                         undo?.let { item ->
                             ActionBanner(
                                 NoticeKind.INFO, stringResource(R.string.shop_added, item.name), stringResource(R.string.undo), vm::undoShopAdd, vm::dismissShopUndo,
                             )
                         }
                         if (copied) ActionBanner(NoticeKind.INFO, stringResource(R.string.shop_copied), null, null, onClose = { copied = false })
-                        ToggleRow(stringResource(R.string.shop_only_mine), onlyMine, vm::setOnlyMine)
+                        ListGroup { ToggleRow(stringResource(R.string.shop_only_mine), onlyMine, vm::setOnlyMine, Modifier.padding(horizontal = Spacing.s3)) }
                         if (sections.isEmpty()) {
                             Text(stringResource(R.string.shop_none_mine), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         sections.forEach { section ->
                             LiveSection(titles.getValue(section.group)) {
-                                section.lines.forEach { line ->
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        CheckRow(line.name, shopDetail(line), line.done, { vm.toggleShopLine(line) }, Modifier.weight(1f), enabled = edit)
-                                        line.amount?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = Spacing.s2)) }
-                                        if (edit) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.shop_actions_named, line.name)) { actions = line })
+                                ListGroup {
+                                    section.lines.forEachIndexed { index, line ->
+                                        if (index > 0) ListDivider()
+                                        Row(Modifier.fillMaxWidth().padding(start = Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
+                                            CheckRow(line.name, shopDetail(line), line.done, { vm.toggleShopLine(line) }, Modifier.weight(1f), enabled = edit)
+                                            line.amount?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = Spacing.s2)) }
+                                            if (edit) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.shop_actions_named, line.name)) { actions = line }, plain = true)
+                                        }
                                     }
                                 }
                             }
@@ -119,8 +127,7 @@ fun ShoppingScreen(frame: LiveFrame) {
                             })
                         }
                     }
-                    if (edit) {
-                        PrimaryButton(stringResource(R.string.shop_add), { creating = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus)
+                    if (edit) ActionBar(stringResource(R.string.shop_add), { creating = true }, quiet = true)
                     }
                 }
             }

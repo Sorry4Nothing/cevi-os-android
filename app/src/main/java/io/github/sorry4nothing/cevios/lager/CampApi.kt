@@ -14,6 +14,9 @@ class CampApi(private val api: ApiClient) : QueueSender {
 
     suspend fun read(id: String): ApiResult<Camp> = api.get("/api/v1/lager/$id")
 
+    /** Der kompakte Stand für die Widgets (Zahlen, Zeiten, nie Namen); fehlt das Recht eines Teils, ist er `null`. */
+    suspend fun widget(id: String): ApiResult<CampWidgetState> = api.get("/api/v1/lager/$id/widget")
+
     /** Nur Lagerleitung: Katalog der Rechte mit Standard und aktuellem Wert je Rolle. */
     suspend fun rights(id: String): ApiResult<CampRights> = api.get("/api/v1/lager/$id/rechte")
 

@@ -1,6 +1,8 @@
 package io.github.sorry4nothing.cevios.termine
 
+import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.programs.SWISS_ZONE
+import io.github.sorry4nothing.cevios.programs.shortDay
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -201,4 +203,40 @@ fun proposalVisibility(tags: List<ProposalTag>, chosen: Set<String>): ProposalVi
         leaders -> ProposalVisibility.LEADERS
         else -> ProposalVisibility.NONE
     }
+}
+
+/** Der gewählte Tag im Feld: «Sa 20.3.2027», das Jahr nur, wenn es nicht das laufende ist. */
+fun pickedDay(date: LocalDate, today: LocalDate = LocalDate.now(SWISS_ZONE)): String = shortDay(date) + if (date.year != today.year) date.year.toString() else ""
+
+/** Was die Person zuletzt in der Anlass-Anmeldung ausgelöst hat; «Nochmals versuchen» wiederholt genau das. */
+enum class EventAction { SUBMIT, UNREGISTER }
+
+/** Warum eine Anmeldung nicht geklappt hat, damit jeder Grund seinen eigenen Satz bekommt. */
+enum class EventFailure { CLOSED, NOT_TARGET, GONE, TOO_MANY, REJECTED, OFFLINE, OTHER }
+
+fun eventFailure(error: ApiError, rejected: Boolean): EventFailure = when {
+    error == ApiError.REGISTRATION_CLOSED -> EventFailure.CLOSED
+    error == ApiError.FORBIDDEN -> EventFailure.NOT_TARGET
+    error == ApiError.NOT_FOUND -> EventFailure.GONE
+    error == ApiError.TOO_MANY_REQUESTS -> EventFailure.TOO_MANY
+    error == ApiError.NETWORK -> EventFailure.OFFLINE
+    rejected -> EventFailure.REJECTED
+    else -> EventFailure.OTHER
+}
+
+/** Nochmals versuchen hilft nur dort, wo dieselbe Eingabe beim zweiten Mal gehen kann: nach Netzfehler, Wartezeit und unbekannten Fehlern. */
+fun EventFailure.retryable(): Boolean = this == EventFailure.OFFLINE || this == EventFailure.TOO_MANY || this == EventFailure.OTHER
+
+/** «Do 3.12.» für den Tag, an dem die Anmeldung gespeichert wurde; `null`, wenn die Zeit fehlt. */
+fun registrationDay(changedAt: String?): String? = try {
+    changedAt?.let { shortDay(Instant.parse(it).atZone(SWISS_ZONE).toLocalDate()) }
+} catch (e: DateTimeParseException) {
+    null
+}
+
+/** Die abgegebene Antwort eines Feldes als Text für die Anzeige; `yes` und `no` sind die Wörter für Ja und Nein. `null` ohne Antwort. */
+fun answerShown(field: EventField, answer: JsonElement?, yes: String, no: String): String? = when {
+    answer == null -> null
+    field.type == "ja_nein" -> answer.asAnswerBoolean()?.let { if (it) yes else no }
+    else -> answer.asAnswerText()?.takeIf { it.isNotBlank() }
 }

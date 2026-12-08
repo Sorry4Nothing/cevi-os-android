@@ -15,8 +15,8 @@ class CheckApi(private val api: ApiClient) {
 
     suspend fun points(campId: String): ApiResult<CheckItems> = api.get("/api/v1/lager/$campId/check/punkte")
 
-    suspend fun addPoint(campId: String, title: String): ApiResult<CheckItem> =
-        api.post("/api/v1/lager/$campId/check/punkte", buildJsonObject { put("titel", title.trim()) })
+    suspend fun addPoint(campId: String, title: String, idempotencyKey: String? = null): ApiResult<CheckItem> =
+        api.post("/api/v1/lager/$campId/check/punkte", buildJsonObject { put("titel", title.trim()) }, idempotencyKey)
 
     /** Ändert Titel und/oder Haken; `version` ist die zuletzt gesehene. */
     suspend fun changePoint(campId: String, pointId: String, version: Long, title: String? = null, done: Boolean? = null): ApiResult<CheckItem> =

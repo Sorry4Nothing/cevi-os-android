@@ -50,6 +50,30 @@ enum class RequestStatus(val wire: String) {
     }
 }
 
+/** Ein eingetragenes Feld der Matrix (`GET …/anwesenheit`): genau eines von `personId` (Leitende) und `teilnehmerId` (Kinder) ist gesetzt. */
+@Serializable
+data class AttendanceMatrixEntry(
+    val personId: String? = null,
+    val teilnehmerId: String? = null,
+    val lagertagId: String,
+    val tagesabschnittId: String,
+    @SerialName("wert") val valueWire: String,
+) {
+    /** `A` anwesend, `F` abwesend, `O` offen. */
+    val value: Attendance get() = when (valueWire) { "A" -> Attendance.PRESENT; "F" -> Attendance.ABSENT; else -> Attendance.OPEN }
+}
+
+@Serializable
+data class AttendanceMatrixPage(
+    @SerialName("eintraege") val entries: List<AttendanceMatrixEntry> = emptyList(),
+    /** Anzeigenamen: ID der Person -> Name (Teilnehmende nur mit `teilnehmer.lesen`). */
+    @SerialName("namen") val names: Map<String, String> = emptyMap(),
+    @SerialName("naechster") val next: String? = null,
+)
+
+/** Das Team in der Anwesenheit mit Namen (nie Kinder, F-40): Tage da, Tage frei und offene Anfragen. */
+data class TeamAttendance(val personId: String, val name: String, val daysPresent: Int, val daysTotal: Int, val daysFree: Int, val openRequests: Int)
+
 @Serializable
 data class AttendanceRequest(
     val id: String,
@@ -376,6 +400,8 @@ data class TodayView(
     @SerialName("wetter") val weather: TodayWeather? = null,
     @SerialName("anwesenheit") val attendance: AttendanceSummary? = null,
     @SerialName("schichten") val shifts: TodayShiftPlan? = null,
+    /** Die Höcks des heutigen Tages (F-38); `null` ohne ein Höck-Recht. Wer nur Team-Höcks liest, bekommt nur Datum, Zeit, Titel und Ort. */
+    @SerialName("hoecks") val meetings: List<MeetingEntry>? = null,
 )
 
 @Serializable

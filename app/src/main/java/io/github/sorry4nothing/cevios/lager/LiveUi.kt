@@ -53,6 +53,10 @@ class LiveNav(
     val onOpenDay: (String) -> Unit,
     val onOpenTask: (String) -> Unit,
     val onOpenShifts: () -> Unit,
+    /** Der Reiter «Aufgaben» (Weg zur Ursache im Lager-Check). */
+    val onOpenTasks: (() -> Unit)? = null,
+    /** Öffnet die Traktanden eines Höcks; `null` ohne Recht auf alle Höcks (dann steht die Zeile ohne Weg). */
+    val onOpenMeeting: ((String) -> Unit)? = null,
     val onOpenSearchHit: (SearchDestination) -> Unit,
     /** Die Namen der ruhigen Ressorts für den Hinweis im Zeitplan; leer ohne das Recht, Ressorts zu lesen. */
     val quietRessorts: List<String> = emptyList(),
@@ -87,7 +91,7 @@ fun LiveScreen(
         LiveArea.SEARCH -> SearchScreen(frame, archive, nav.onOpenSearchHit)
         LiveArea.PRINTOUTS -> PrintoutsScreen(frame, archive)
         LiveArea.DOWNLOADS -> LocalDownloads.current?.let { DownloadsScreen(frame, it) }
-        LiveArea.CHECK -> CheckScreen(frame, check, checkRights)
+        LiveArea.CHECK -> CheckScreen(frame, check, checkRights, nav)
     }
 }
 
@@ -97,13 +101,19 @@ fun LivePage(
     frame: LiveFrame,
     title: String,
     subtitle: String? = frame.camp?.title,
-    back: HeaderButton = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), frame.onBack),
+    back: HeaderButton = HeaderButton(R.drawable.ic_back, LocalMoreBack.current ?: stringResource(R.string.back_to_start), frame.onBack),
     action: HeaderButton? = null,
+    /** Detailseiten tragen den kleineren Titel (Board: `headline-small`). */
+    titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.headlineLarge,
+    /** Eine Aktion mit Wort im Kopf («Bearbeiten», Board L27). */
+    wordAction: io.github.sorry4nothing.cevios.ui.HeaderWord? = null,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     CampPage(
         title = title,
         subtitle = subtitle,
+        titleStyle = titleStyle,
+        wordAction = wordAction,
         camp = frame.camp, queue = frame.queue, online = frame.online, onOpenQueue = frame.onOpenQueue, writer = frame.vm.writer,
         back = back,
         action = action,
@@ -114,9 +124,13 @@ fun LivePage(
 
 /** Eine scrollende Spalte mit den Rändern der Lagerbildschirme; `bottom` lässt Platz für einen Knopf am unteren Rand. */
 @Composable
-fun LiveColumn(bottom: androidx.compose.ui.unit.Dp = Spacing.s6, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+fun LiveColumn(
+    bottom: androidx.compose.ui.unit.Dp = Spacing.s6,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = Spacing.s3, end = Spacing.s3, bottom = bottom),
+        modifier.verticalScroll(rememberScrollState()).padding(start = Spacing.s3, end = Spacing.s3, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(Spacing.s4),
         content = content,
     )

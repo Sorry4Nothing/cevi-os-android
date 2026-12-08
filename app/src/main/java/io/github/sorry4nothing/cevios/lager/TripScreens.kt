@@ -1,21 +1,16 @@
 package io.github.sorry4nothing.cevios.lager
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,44 +19,40 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
-import io.github.sorry4nothing.cevios.ui.Avatar
+import io.github.sorry4nothing.cevios.ui.ActionBar
+import io.github.sorry4nothing.cevios.ui.ActionRowsSheet
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.CeviSheet
 import io.github.sorry4nothing.cevios.ui.ChipKind
-import io.github.sorry4nothing.cevios.ui.ErrorState
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.LabeledTextField
 import io.github.sorry4nothing.cevios.ui.NoticeBanner
 import io.github.sorry4nothing.cevios.ui.NoticeKind
 import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
-import io.github.sorry4nothing.cevios.ui.PickPill
-import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.PrimaryButton
+import io.github.sorry4nothing.cevios.ui.SectionTitle
+import io.github.sorry4nothing.cevios.ui.SheetAction
 import io.github.sorry4nothing.cevios.ui.StatePage
 import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.TextActionButton
-import io.github.sorry4nothing.cevios.ui.focusRing
+import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
-import io.github.sorry4nothing.cevios.ui.CeviCard
-import io.github.sorry4nothing.cevios.ui.SectionTitle
-import io.github.sorry4nothing.cevios.ui.ActionSheet
-import io.github.sorry4nothing.cevios.ui.CheckRow
-import io.github.sorry4nothing.cevios.ui.ConfirmDialog
-import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -72,9 +63,9 @@ private data class SeatedPassenger(val trip: Trip, val passenger: TripPerson)
 private data class TripAssign(val direction: TripDirection, val tripId: String?)
 
 /**
- * Fahrten (Entwurf L21): Hin- und Rückfahrt mit Autos und ÖV-Gruppen, Abfahrt, Treffpunkt und Belegung («3 von 5 Plätzen belegt»).
- * Wer einteilen darf, weist Personen ohne Fahrt zu, nimmt sie heraus oder verschiebt sie («Verschieben nach …»). Das Team sieht nur
- * die eigene Fahrt. Mehr Mitfahrende als Plätze ist eine Warnung, keine Sperre.
+ * Fahrten (Board B6-03): je Richtung ein Abschnitt, Karten mit Abfahrt, Ziel und «Route öffnen» (F-42). Wer einteilen darf, weist
+ * Personen ohne Fahrt zu, nimmt sie heraus (mit «Rückgängig») oder verschiebt sie («Verschieben nach …», nie Ziehen). Das Team sieht
+ * nur die eigene Fahrt. Mehr Mitfahrende als Plätze ist eine Warnung, keine Sperre.
  */
 @Composable
 fun TripsScreen(
@@ -96,15 +87,19 @@ fun TripsScreen(
     var moving by remember { mutableStateOf<SeatedPassenger?>(null) }
     var deleting by remember { mutableStateOf<Trip?>(null) }
     LaunchedEffect(camp?.id) { vm.loadTrips() }
+    val car = stringResource(R.string.trips_car)
+    val pt = stringResource(R.string.trips_pt)
+    fun title(trip: Trip) = (if (trip.isCar) car else pt).format(trip.name?.takeIf { it.isNotBlank() } ?: trip.driver?.name.orEmpty()).trim()
 
     CampPage(
         title = stringResource(R.string.trips_title),
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), onBack),
+        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_plan), onBack),
+        banners = { PlanNoticeBanner(vm) },
     ) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.trips_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { vm.loadTrips() })
+            is ApiResult.Failure -> PlanErrorState(result.error) { vm.loadTrips() }
             is ApiResult.Ok -> {
                 val trips = result.value
                 if (trips.isEmpty()) {
@@ -112,37 +107,33 @@ fun TripsScreen(
                         if (rights.edit) PrimaryButton(stringResource(R.string.trips_add), { creating = true }, icon = R.drawable.ic_plus)
                     }
                 } else {
-                    LazyColumn(
-                        Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = if (rights.edit) 96.dp else Spacing.s4),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-                    ) {
-                        TripDirection.entries.forEach { direction ->
-                            val list = PlanRules.tripsOf(trips, direction)
-                            val missing = without[direction].orEmpty()
-                            if (list.isEmpty() && missing.isEmpty()) return@forEach
-                            item(key = "h-" + direction.wire) {
+                    Column(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s3, vertical = Spacing.s2),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
+                        ) {
+                            TripDirection.entries.forEach { direction ->
+                                val list = PlanRules.tripsOf(trips, direction)
+                                val missing = without[direction].orEmpty()
+                                if (list.isEmpty() && missing.isEmpty()) return@forEach
                                 SectionTitle(stringResource(if (direction == TripDirection.THERE) R.string.trips_there else R.string.trips_back), Modifier.padding(top = Spacing.s2))
-                            }
-                            if (missing.isNotEmpty() && rights.seeAll) item(key = "o-" + direction.wire) {
-                                Column {
-                                    NoticeBanner(NoticeKind.WARNING, pluralStringResource(R.plurals.trips_without, missing.size, missing.size))
-                                    TextActionButton(stringResource(if (rights.edit) R.string.trips_assign else R.string.trips_show_without), { assigning = TripAssign(direction, null) })
+                                if (missing.isNotEmpty() && rights.seeAll) {
+                                    Column {
+                                        NoticeBanner(NoticeKind.WARNING, pluralStringResource(R.plurals.trips_without, missing.size, missing.size))
+                                        TextActionButton(stringResource(if (rights.edit) R.string.trips_assign else R.string.trips_show_without), { assigning = TripAssign(direction, null) })
+                                    }
+                                }
+                                list.forEach { trip ->
+                                    TripCard(
+                                        trip, title(trip), rights,
+                                        onAssign = { assigning = TripAssign(direction, trip.id) },
+                                        onEdit = { editor = trip },
+                                        onPassenger = { passengerActions = SeatedPassenger(trip, it) },
+                                    )
                                 }
                             }
-                            items(list.size, key = { list[it].id }) { index ->
-                                val trip = list[index]
-                                TripCard(
-                                    trip, rights,
-                                    onAssign = { assigning = TripAssign(direction, trip.id) },
-                                    onEdit = { editor = trip },
-                                    onPassenger = { passengerActions = SeatedPassenger(trip, it) },
-                                )
-                            }
                         }
-                    }
-                    if (rights.edit) {
-                        PrimaryButton(stringResource(R.string.trips_add), { creating = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus)
+                        if (rights.edit) ActionBar(stringResource(R.string.trips_add), { creating = true }, quiet = true)
                     }
                 }
             }
@@ -155,21 +146,24 @@ fun TripsScreen(
     }
     passengerActions?.let { seated ->
         val others = (state as? ApiResult.Ok)?.value.orEmpty().filter { it.direction == seated.trip.direction && it.id != seated.trip.id }
-        val entries = buildList {
-            add(stringResource(R.string.trips_take_out) to { vm.removePassenger(seated.trip, seated.passenger) })
-            if (others.isNotEmpty()) add(stringResource(R.string.rooms_move) to { moving = seated })
+        val place = title(seated.trip)
+        val list = buildList {
+            if (others.isNotEmpty()) add(SheetAction(stringResource(R.string.rooms_move), { moving = seated }, R.drawable.ic_arrow_right))
+            add(SheetAction(stringResource(R.string.trips_take_out), { vm.removePassenger(seated.trip, seated.passenger, place) }, R.drawable.ic_cross))
         }
-        ActionSheet(seated.passenger.name, entries) { passengerActions = null }
+        ActionRowsSheet(stringResource(R.string.rooms_member_title, seated.passenger.name, place), list) { passengerActions = null }
     }
     moving?.let { seated ->
-        val choices = (state as? ApiResult.Ok)?.value.orEmpty()
-            .filter { it.direction == seated.trip.direction && it.id != seated.trip.id }
-            .map { Choice(it.id, tripTitle(it)) }
-        ChoiceSheet(
-            stringResource(R.string.rooms_move_title, seated.passenger.name), choices, initial = null,
+        val targets = (state as? ApiResult.Ok)?.value.orEmpty().filter { it.direction == seated.trip.direction }.map { t ->
+            val here = t.id == seated.trip.id
+            val fill = if (t.isCar) t.seats?.let { stringResource(R.string.rooms_fill_short, t.occupied, it) } else null
+            MoveTarget(t.id, title(t), if (here) joinDetail(stringResource(R.string.participants_here_now), fill) else fill, here)
+        }
+        MoveSheet(
+            stringResource(R.string.rooms_move_title, seated.passenger.name), stringResource(R.string.trips_search), targets,
             onApply = { key ->
                 moving = null
-                val target = key?.let { id -> (state as? ApiResult.Ok)?.value.orEmpty().firstOrNull { it.id == id } }
+                val target = (state as? ApiResult.Ok)?.value.orEmpty().firstOrNull { it.id == key }
                 if (target != null) vm.movePassenger(seated.trip, seated.passenger, target)
             },
             onDismiss = { moving = null },
@@ -186,66 +180,55 @@ fun TripsScreen(
     }
     deleting?.let { trip ->
         ConfirmDialog(
-            stringResource(R.string.trips_delete_title), stringResource(R.string.trips_delete_text), stringResource(R.string.task_delete),
-            onConfirm = { deleting = null; vm.deleteTrip(trip) }, onDismiss = { deleting = null },
+            stringResource(R.string.trips_delete_title_named, title(trip)), stringResource(R.string.trips_delete_text), stringResource(R.string.task_delete),
+            onConfirm = { deleting = null; vm.deleteTrip(trip) }, onDismiss = { deleting = null }, destructive = true,
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun tripTitle(trip: Trip): String {
-    val who = trip.name?.takeIf { it.isNotBlank() } ?: trip.driver?.name.orEmpty()
-    return stringResource(if (trip.isCar) R.string.trips_car else R.string.trips_pt, who).trim()
-}
-
-@Composable
-private fun TripCard(trip: Trip, rights: PlanRights, onAssign: () -> Unit, onEdit: () -> Unit, onPassenger: (TripPerson) -> Unit) {
-    val title = tripTitle(trip)
+private fun TripCard(trip: Trip, title: String, rights: PlanRights, onAssign: () -> Unit, onEdit: () -> Unit, onPassenger: (TripPerson) -> Unit) {
     val fill = if (trip.isCar) trip.seats?.let { stringResource(R.string.trips_fill, trip.occupied, it) } else pluralStringResource(R.plurals.trips_people, trip.occupied, trip.occupied)
     val over = stringResource(R.string.rooms_overbooked)
-    val departure = joinDetail(listOfNotNull(trip.date?.let(::formatMeetingDay), trip.time).joinToString(" ").ifBlank { null })?.let { stringResource(R.string.trips_departure, it) }
-    val route = listOfNotNull(trip.from?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.trips_from, it) }, trip.to?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.trips_to, it) }).joinToString(" ").ifBlank { null }
+    val whenText = listOfNotNull(trip.date?.let(::formatMeetingShortDay), trip.time?.takeIf { it.isNotBlank() }).joinToString(", ").ifBlank { null }
+    val from = trip.from?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.trips_from, it) }
+    val departure = listOfNotNull(whenText, from).joinToString(" ").ifBlank { null }
+    val target = trip.zielBezeichnung?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.trips_target, it) }
+    val to = trip.to?.takeIf { it.isNotBlank() && trip.zielBezeichnung.isNullOrBlank() }?.let { stringResource(R.string.trips_to, it) }
     val meeting = trip.meetingPoint?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.trips_meeting_point, it) }
-    val spoken = joinDetail(title, fill, if (trip.overbooked) over else null, departure, route, meeting).orEmpty()
+    val lines = listOfNotNull(fill, departure, target ?: to, meeting)
+    val spoken = joinDetail(title, if (trip.overbooked) over else null, *lines.toTypedArray()).orEmpty()
+    val uri = LocalUriHandler.current
+    val route = TripRoute.uri(trip)
+    val timetable = trip.link?.takeIf { it.startsWith("https://") }
     val openLink = rememberLinkOpener()
     CeviCard {
         Column(Modifier.semantics(mergeDescendants = true) { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
-                if (trip.overbooked) StatusChip(ChipKind.REVIEW, over)
-            }
-            listOfNotNull(fill, departure, route, meeting).forEach {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            if (trip.overbooked) FlowRow { StatusChip(ChipKind.NO, over) }
+            lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         trip.passengers.forEach { passenger ->
-            val shape = MaterialTheme.shapes.small
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Sizes.touchTarget)
-                    .focusRing(shape)
-                    .then(if (rights.edit) Modifier.clickable(onClickLabel = stringResource(R.string.rooms_member_actions), role = Role.Button) { onPassenger(passenger) } else Modifier)
-                    .semantics(mergeDescendants = true) { contentDescription = joinDetail(passenger.name, passenger.stage).orEmpty() },
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s3), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Avatar(passenger.name, imageUrl = passenger.imageUrl)
-                Text(passenger.name, style = MaterialTheme.typography.bodyLarge)
-            }
+            AvatarRow(
+                passenger.name, passenger.imageUrl, joinDetail(passenger.name, passenger.stage).orEmpty(),
+                menu = if (rights.edit) HeaderButton(R.drawable.ic_more, stringResource(R.string.rooms_actions_named, passenger.name)) { onPassenger(passenger) } else null,
+            )
         }
-        val link = trip.link?.takeIf { it.startsWith("https://") }
-        if (link != null || rights.edit) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+        if (route != null || timetable != null || rights.edit) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
+                if (route != null) {
+                    val open = stringResource(R.string.trips_open_route)
+                    OutlinedPillButton(open, { runCatching { uri.openUri(route) } }, Modifier.rowAction(open, title))
+                }
+                if (timetable != null) {
+                    val open = stringResource(R.string.trips_open_timetable)
+                    OutlinedPillButton(open, { openLink(timetable) }, Modifier.rowAction(open, title))
+                }
                 if (rights.edit) {
                     val assign = stringResource(R.string.trips_assign)
-                    OutlinedPillButton(assign, onAssign, Modifier.rowAction(assign, title), icon = R.drawable.ic_plus)
-                }
-                link?.let {
-                    val timetable = stringResource(R.string.trips_open_timetable)
-                    OutlinedPillButton(timetable, { openLink(it) }, Modifier.rowAction(timetable, title))
-                }
-                if (rights.edit) {
                     val edit = stringResource(R.string.trips_edit)
+                    TextActionButton(assign, onAssign, Modifier.rowAction(assign, title))
                     TextActionButton(edit, onEdit, Modifier.rowAction(edit, title))
                 }
             }
@@ -254,50 +237,43 @@ private fun TripCard(trip: Trip, rights: PlanRights, onAssign: () -> Unit, onEdi
 }
 
 /** Leute ohne Fahrt wählen und einer Fahrt zuteilen; ohne vorgegebene Fahrt wählt die Person sie zuerst. Ohne das Recht zu ändern nur die Liste. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AssignToTripSheet(vm: PlanningViewModel, target: TripAssign, trips: List<Trip>, candidates: List<TripCandidate>, canEdit: Boolean, onDismiss: () -> Unit) {
     var tripId by remember { mutableStateOf(target.tripId) }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
     val busy by vm.busy.collectAsState()
     val ofDirection = PlanRules.tripsOf(trips, target.direction)
-    CeviSheetFrame(onDismiss) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-        ) {
-            val titleRes = if (target.direction == TripDirection.THERE) R.string.trips_without_there else R.string.trips_without_back
-            Text(stringResource(titleRes), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            if (canEdit) {
-                Text(stringResource(R.string.trips_pick_trip), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(Modifier.pickGroup(stringResource(R.string.trips_pick_trip)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    ofDirection.forEach { trip -> PickPill(tripTitle(trip), tripId == trip.id, { tripId = trip.id }) }
-                }
-            }
+    val car = stringResource(R.string.trips_car)
+    val pt = stringResource(R.string.trips_pt)
+    val titleRes = if (target.direction == TripDirection.THERE) R.string.trips_without_there else R.string.trips_without_back
+    if (!canEdit) {
+        CeviSheet(onDismiss, stringResource(titleRes), footer = { OutlinedPillButton(stringResource(R.string.close), onDismiss, Modifier.fillMaxWidth()) }) {
             candidates.forEach { person ->
-                if (canEdit) {
-                    CheckRow(person.name, joinDetail(person.stage), person.key in picked, { picked = picked.toggled(person.key) })
-                } else {
-                    Text(joinDetail(person.name, person.stage).orEmpty(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.heightIn(min = Sizes.touchTarget).padding(top = Spacing.s2))
-                }
+                Text(joinDetail(person.name, person.stage).orEmpty(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.heightIn(min = Sizes.touchTarget).padding(top = Spacing.s2))
             }
-            if (canEdit) {
-                PrimaryButton(
-                    stringResource(R.string.rooms_assign_confirm),
-                    {
-                        val trip = ofDirection.firstOrNull { it.id == tripId } ?: return@PrimaryButton
-                        vm.addPassengers(trip, candidates.filter { it.key in picked }, onDismiss)
-                    },
-                    Modifier.fillMaxWidth().padding(top = Spacing.s2), enabled = picked.isNotEmpty() && tripId != null, loading = busy, loadingText = stringResource(R.string.plan_saving),
-                )
-            }
-            OutlinedPillButton(stringResource(if (canEdit) R.string.cancel else R.string.close), onDismiss, Modifier.fillMaxWidth())
         }
+        return
     }
+    PickPeopleSheet(
+        stringResource(titleRes), stringResource(R.string.participants_search),
+        candidates.map { PickItem(it.key, it.name, joinDetail(it.stage)) },
+        confirmLabel = { n -> pluralStringResource(R.plurals.rooms_assign_n, n.coerceAtLeast(1), n) },
+        onConfirm = { picked ->
+            val trip = ofDirection.firstOrNull { it.id == tripId } ?: return@PickPeopleSheet
+            vm.addPassengers(trip, candidates.filter { it.key in picked }, onDismiss)
+        },
+        onDismiss = onDismiss, emptyText = stringResource(R.string.trips_nobody_open), busy = busy, enabledExtra = tripId != null,
+        header = {
+            Text(stringResource(R.string.trips_pick_trip), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            PillChoice(
+                stringResource(R.string.trips_pick_trip),
+                ofDirection.map { it.id to (if (it.isCar) car else pt).format(it.name?.takeIf { n -> n.isNotBlank() } ?: it.driver?.name.orEmpty()).trim() }, tripId, onPick = { tripId = it },
+            )
+        },
+    )
 }
 
 /** Neue Fahrt oder Änderung. Richtung und Art lassen sich nach dem Anlegen nicht mehr ändern (der Server verlangt: löschen und neu anlegen). */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TripEditorSheet(
     initial: Trip?,
@@ -318,60 +294,24 @@ private fun TripEditorSheet(
     var to by remember { mutableStateOf(initial?.to.orEmpty()) }
     var point by remember { mutableStateOf(initial?.meetingPoint.orEmpty()) }
     var link by remember { mutableStateOf(initial?.link.orEmpty()) }
+    var target by remember { mutableStateOf(initial?.zielBezeichnung.orEmpty()) }
+    var targetAddress by remember { mutableStateOf(initial?.zielAdresse.orEmpty()) }
     var datePicking by remember { mutableStateOf(false) }
     var showErrors by remember { mutableStateOf(false) }
     val seatCount = seats.trim().toIntOrNull()
     val seatsOk = !car || (seatCount != null && seatCount in 1..99)
     val timeOk = isValidTime(time)
     val linkOk = car || link.isBlank() || isValidFileLink(link)
+    // Das Ziel braucht eine Bezeichnung und dazu eine Adresse (oder Koordinaten oder Link, die die App nicht erfasst).
+    val targetOk = target.isBlank() == targetAddress.isBlank() || (target.isNotBlank() && initial?.zielLat != null)
     val isNew = initial == null
-    CeviSheetFrame(onDismiss) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
-        ) {
-            Text(stringResource(if (isNew) R.string.trips_add else R.string.trips_edit), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            if (isNew) {
-                FlowRow(Modifier.pickGroup(stringResource(R.string.group_trip_direction)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    PickPill(stringResource(R.string.trips_there), direction == TripDirection.THERE, { direction = TripDirection.THERE })
-                    PickPill(stringResource(R.string.trips_back), direction == TripDirection.BACK, { direction = TripDirection.BACK })
-                }
-                FlowRow(Modifier.pickGroup(stringResource(R.string.group_trip_kind)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    PickPill(stringResource(R.string.trips_kind_car), car, { car = true })
-                    PickPill(stringResource(R.string.trips_kind_pt), !car, { car = false })
-                }
-            }
-            LabeledTextField(stringResource(R.string.trips_field_name), name, { name = it }, 100, Modifier.fillMaxWidth())
-            if (car) {
-                Text(stringResource(R.string.trips_field_driver), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(Modifier.pickGroup(stringResource(R.string.trips_field_driver)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    PickPill(stringResource(R.string.trips_no_driver), driver == null, { driver = null })
-                    people.forEach { person -> PickPill(person.display, driver == person.id, { driver = person.id }) }
-                }
-                LabeledTextField(
-                    stringResource(R.string.trips_field_seats), seats, { seats = it.filter(Char::isDigit) }, 2, Modifier.fillMaxWidth(),
-                    keyboardType = KeyboardType.Number,
-                    hint = if (showErrors && !seatsOk) stringResource(R.string.error_trip_seats) else stringResource(R.string.trips_field_seats_hint),
-                )
-            }
-            OutlinedPillButton(date?.let(::formatMeetingDay) ?: stringResource(R.string.trips_field_date), { datePicking = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_calendar)
-            LabeledTextField(
-                stringResource(R.string.trips_field_time), time, { time = it }, 5, Modifier.fillMaxWidth(), keyboardType = KeyboardType.Number,
-                hint = if (showErrors && !timeOk) stringResource(R.string.error_time_format) else stringResource(R.string.meeting_field_time_hint),
-            )
-            LabeledTextField(stringResource(R.string.trips_field_from), from, { from = it }, 200, Modifier.fillMaxWidth())
-            LabeledTextField(stringResource(R.string.trips_field_to), to, { to = it }, 200, Modifier.fillMaxWidth())
-            LabeledTextField(stringResource(R.string.trips_field_point), point, { point = it }, 200, Modifier.fillMaxWidth())
-            if (!car) {
-                LabeledTextField(
-                    stringResource(R.string.trips_field_link), link, { link = it }, 2048, Modifier.fillMaxWidth(),
-                    hint = if (showErrors && !linkOk) stringResource(R.string.error_file_link) else stringResource(R.string.trips_field_link_hint),
-                )
-            }
+    CeviSheet(
+        onDismiss, stringResource(if (isNew) R.string.trips_add else R.string.trips_edit),
+        footer = {
             PrimaryButton(
                 stringResource(R.string.save),
                 {
-                    if (!seatsOk || !timeOk || !linkOk) {
+                    if (!seatsOk || !timeOk || !linkOk || !targetOk) {
                         showErrors = true
                     } else if (initial == null) {
                         onCreate(
@@ -388,19 +328,23 @@ private fun TripEditorSheet(
                                 to.takeIf { it.isNotBlank() }?.let { put("nach", it.trim()) }
                                 point.takeIf { it.isNotBlank() }?.let { put("treffpunkt", it.trim()) }
                                 if (!car) link.takeIf { it.isNotBlank() }?.let { put("link", it.trim()) }
+                                if (target.isNotBlank()) { put("zielBezeichnung", target.trim()); put("zielAdresse", targetAddress.trim()) }
                             },
                         )
                     } else {
                         val fields = buildMap<String, JsonElement> {
                             if (name.trim() != initial.name.orEmpty()) put("name", textField(name))
-                            if (car && driver != initial.fahrerPersonId) put("fahrerPersonId", driver?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+                            if (car && driver != initial.fahrerPersonId) put("fahrerPersonId", driver?.let(::JsonPrimitive) ?: JsonNull)
                             if (car && seatCount != initial.seats) put("plaetze", JsonPrimitive(seatCount))
-                            if (date != initial.date) put("datum", date?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull)
+                            if (date != initial.date) put("datum", date?.let(::JsonPrimitive) ?: JsonNull)
                             if (time.trim() != initial.time.orEmpty()) put("zeit", textField(time))
                             if (from.trim() != initial.from.orEmpty()) put("von", textField(from))
                             if (to.trim() != initial.to.orEmpty()) put("nach", textField(to))
                             if (point.trim() != initial.meetingPoint.orEmpty()) put("treffpunkt", textField(point))
                             if (!car && link.trim() != initial.link.orEmpty()) put("link", textField(link))
+                            if (target.trim() != initial.zielBezeichnung.orEmpty() || targetAddress.trim() != initial.zielAdresse.orEmpty()) {
+                                put("zielBezeichnung", textField(target)); put("zielAdresse", textField(targetAddress))
+                            }
                         }
                         if (fields.isEmpty()) onDismiss() else onChange(initial, fields)
                     }
@@ -408,8 +352,52 @@ private fun TripEditorSheet(
                 Modifier.fillMaxWidth(),
             )
             onDelete?.let { TextActionButton(stringResource(R.string.trips_delete), it, Modifier.fillMaxWidth()) }
-            OutlinedPillButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+            TextActionButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+        },
+    ) {
+        if (isNew) {
+            PillChoice(
+                stringResource(R.string.group_trip_direction), listOf("hin" to stringResource(R.string.trips_there), "rueck" to stringResource(R.string.trips_back)),
+                direction.wire, onPick = { direction = TripDirection.from(it) },
+            )
+            PillChoice(
+                stringResource(R.string.group_trip_kind), listOf("auto" to stringResource(R.string.trips_kind_car), "oev" to stringResource(R.string.trips_kind_pt)),
+                if (car) "auto" else "oev", onPick = { car = it == "auto" },
+            )
+        }
+        LabeledTextField(stringResource(R.string.trips_field_name), name, { name = it }, 100, Modifier.fillMaxWidth())
+        if (car) {
+            Text(stringResource(R.string.trips_field_driver), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(Modifier.pickGroup(stringResource(R.string.trips_field_driver)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                io.github.sorry4nothing.cevios.ui.PickPill(stringResource(R.string.trips_no_driver), driver == null, { driver = null })
+                people.forEach { person -> io.github.sorry4nothing.cevios.ui.PickPill(person.display, driver == person.id, { driver = person.id }) }
+            }
+            LabeledTextField(
+                stringResource(R.string.trips_field_seats), seats, { seats = it.filter(Char::isDigit) }, 2, Modifier.fillMaxWidth(),
+                keyboardType = KeyboardType.Number,
+                hint = if (showErrors && !seatsOk) stringResource(R.string.error_trip_seats) else stringResource(R.string.trips_field_seats_hint),
+            )
+        }
+        OutlinedPillButton(date?.let(::formatMeetingDay) ?: stringResource(R.string.trips_field_date), { datePicking = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_calendar)
+        LabeledTextField(
+            stringResource(R.string.trips_field_time), time, { time = it }, 5, Modifier.fillMaxWidth(), keyboardType = KeyboardType.Number,
+            hint = if (showErrors && !timeOk) stringResource(R.string.error_time_format) else stringResource(R.string.meeting_field_time_hint),
+        )
+        LabeledTextField(stringResource(R.string.trips_field_from), from, { from = it }, 200, Modifier.fillMaxWidth())
+        LabeledTextField(stringResource(R.string.trips_field_to), to, { to = it }, 200, Modifier.fillMaxWidth())
+        LabeledTextField(stringResource(R.string.trips_field_point), point, { point = it }, 200, Modifier.fillMaxWidth())
+        LabeledTextField(stringResource(R.string.trips_field_target), target, { target = it }, 200, Modifier.fillMaxWidth(), hint = stringResource(R.string.trips_field_target_hint))
+        LabeledTextField(
+            stringResource(R.string.trips_field_target_address), targetAddress, { targetAddress = it }, 300, Modifier.fillMaxWidth(),
+            hint = if (showErrors && !targetOk) stringResource(R.string.error_trip_target) else null,
+        )
+        if (!car) {
+            LabeledTextField(
+                stringResource(R.string.trips_field_link), link, { link = it }, 2048, Modifier.fillMaxWidth(),
+                hint = if (showErrors && !linkOk) stringResource(R.string.error_file_link) else stringResource(R.string.trips_field_link_hint),
+            )
         }
     }
-    if (datePicking) DateDialog(initial = date, onPick = { date = it; datePicking = false }, onDismiss = { datePicking = false })
+    // Das Datum einer Fahrt entfernt «Datum entfernen», nicht die Frist einer Aufgabe.
+    if (datePicking) DateDialog(initial = date, onPick = { date = it; datePicking = false }, onDismiss = { datePicking = false }, clearText = R.string.trips_date_clear)
 }

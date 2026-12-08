@@ -48,6 +48,25 @@ class LiveApi(private val api: ApiClient) {
             },
         )
 
+    /** Die Matrix der Anwesenheit mit Namen (nur mit `anwesenheit.lesen_alle`); die Namen der Kinder gehören nicht ins Team und bleiben ungenutzt. */
+    suspend fun attendanceMatrix(campId: String): ApiResult<AttendanceMatrixPage> {
+        val entries = mutableListOf<AttendanceMatrixEntry>()
+        val names = mutableMapOf<String, String>()
+        var after: String? = null
+        repeat(MAX_PAGES) {
+            val path = "/api/v1/lager/$campId/anwesenheit?limit=$MATRIX_PAGE" + (after?.let { "&nach=$it" } ?: "")
+            when (val page = api.get<AttendanceMatrixPage>(path)) {
+                is ApiResult.Failure -> return page
+                is ApiResult.Ok -> {
+                    entries += page.value.entries
+                    names += page.value.names
+                    after = page.value.next ?: return ApiResult.Ok(AttendanceMatrixPage(entries, names, null))
+                }
+            }
+        }
+        return ApiResult.Ok(AttendanceMatrixPage(entries, names, after))
+    }
+
     suspend fun attendanceSummary(campId: String): ApiResult<AttendanceSummary> = api.get("/api/v1/lager/$campId/anwesenheit/zusammenfassung")
 
     /** Die offenen Anfragen des Teams, die ältesten zuerst (nur die Lagerleitung). */
@@ -207,7 +226,8 @@ class LiveApi(private val api: ApiClient) {
 
     suspend fun todos(campId: String): ApiResult<CampTodoList> = api.get("/api/v1/lager/$campId/todos")
 
-    suspend fun addTodo(campId: String, text: String): ApiResult<CampTodo> = api.post("/api/v1/lager/$campId/todos", buildJsonObject { put("text", text.trim()) })
+    suspend fun addTodo(campId: String, text: String, idempotencyKey: String? = null): ApiResult<CampTodo> =
+        api.post("/api/v1/lager/$campId/todos", buildJsonObject { put("text", text.trim()) }, idempotencyKey)
 
     suspend fun changeTodo(campId: String, todoId: String, body: JsonObject): ApiResult<CampTodo> = api.patchJson("/api/v1/lager/$campId/todos/$todoId", body)
 
@@ -226,3 +246,5 @@ class LiveApi(private val api: ApiClient) {
 
 /** Ein Feld der Anwesenheit: Lagertag, Abschnitt des Tages und der Wert. */
 data class AttendanceField(val dayId: String, val sectionId: String, val value: Attendance)
+
+private const val MATRIX_PAGE = 1000

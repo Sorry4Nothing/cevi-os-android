@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -88,3 +89,15 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun SectionTitle(@StringRes text: Int, modifier: Modifier = Modifier) = SectionTitle(stringResource(text), modifier)
+
+/**
+ * Kopf eines Abschnitts (`sec__h`): Titel als Überschrift, rechts ein ruhiger Textknopf («Alle 7», «Pinnwand»). Der Knopf sagt
+ * dem Screenreader den Abschnitt mit, sonst hiesse er in jedem Abschnitt gleich.
+ */
+@Composable
+fun SectionHeader(title: String, modifier: Modifier = Modifier, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        SectionTitle(title, Modifier.weight(1f))
+        if (actionLabel != null && onAction != null) TextActionButton(actionLabel, onAction, Modifier.rowAction(actionLabel, title))
+    }
+}

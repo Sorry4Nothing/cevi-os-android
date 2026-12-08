@@ -8,19 +8,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,31 +28,25 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import io.github.sorry4nothing.cevios.MainActivity
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.lager.CampApi
 import io.github.sorry4nothing.cevios.net.ApiClient
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.programs.ProgramsApi
+import io.github.sorry4nothing.cevios.ui.ActionBar
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
-import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
+import io.github.sorry4nothing.cevios.ui.Header
+import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.PrimaryButton
-import io.github.sorry4nothing.cevios.ui.TextActionButton
-import io.github.sorry4nothing.cevios.ui.focusRing
+import io.github.sorry4nothing.cevios.ui.RadioRow
+import io.github.sorry4nothing.cevios.ui.StatePage
+import io.github.sorry4nothing.cevios.ui.StateTone
 import io.github.sorry4nothing.cevios.ui.theme.CeviTheme
-import io.github.sorry4nothing.cevios.ui.theme.applyAppearance
-import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
-import io.github.sorry4nothing.cevios.ui.theme.cevi
+import io.github.sorry4nothing.cevios.ui.theme.applyAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -64,16 +55,33 @@ data class ChoiceOption(val id: String, val title: String, val subtitle: String?
 
 internal sealed interface ChoiceState {
     data object Loading : ChoiceState
+
+    /** Es gibt etwas zu wählen: mehr als eine Stufe, mehr als ein aktives Lager. */
     data class Ready(val options: List<ChoiceOption>) : ChoiceState
 
-    /** Es gibt nichts zu wählen: Das Widget nimmt den einzigen Eintrag selbst. */
+    /** Es gibt nichts zu wählen: Das Widget richtet sich selbst ein (Board W4: nur wenn es mehr als eine Möglichkeit gibt). */
     data object Single : ChoiceState
+    data object SignedOut : ChoiceState
     data object Failed : ChoiceState
 }
 
+/** Die Kennung der Wahl «Alle meine Gruppen»: Das Widget bekommt dann keine Stufe, sondern zeigt alle. */
+internal const val ALL_GROUPS = ""
+
+/** Mehr als eine Möglichkeit gibt es erst ab zwei Einträgen; vorher richtet sich das Widget selbst ein. */
+internal fun <T> needsChoice(options: List<T>): Boolean = options.size > 1
+
+/** «Wölfe und Adler»: die Namen der Stufen als Aufzählung; nie ein Kindername. */
+internal fun listNames(names: List<String>): String = when (names.size) {
+    0 -> ""
+    1 -> names.first()
+    else -> names.dropLast(1).joinToString(", ") + " und " + names.last()
+}
+
 /**
- * Konfiguration beim Hinzufügen (Entwurf WC1, WC2): W1 «Stufe wählen» (nur bei Kindern in mehreren Stufen, zeigt Stufennamen), W3
- * «Lager wählen» (nur bei mehreren aktiven Lagern). Die Wahl bleibt als Kennung beim Widget (`WidgetChoice`).
+ * Einrichtung beim Hinzufügen (Board W4): W1 «Stufe wählen» (nur bei mehr als einer Stufe; mit der Wahl «Alle meine Gruppen»), die
+ * Lager-Widgets W3, W6 und W7 «Lager wählen» (nur bei mehr als einem aktiven Lager). Gibt es nichts zu wählen, schliesst sich die Seite
+ * von selbst. Ohne Anmeldung sagt sie, dass zuerst die App an die Reihe kommt. Die Wahl bleibt als Kennung beim Widget (`WidgetChoice`).
  */
 class WidgetConfigActivity : ComponentActivity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -94,7 +102,7 @@ class WidgetConfigActivity : ComponentActivity() {
         // Die Aktivität ist von aussen erreichbar: Sie gilt nur für ein Widget dieser App.
         val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId)?.provider
         val stage = provider?.className == ProgramsWidget::class.java.name
-        val camp = provider?.className == CampTodayWidget::class.java.name
+        val camp = provider?.className in setOf(CampTodayWidget::class.java.name, TasksWidget::class.java.name, EmergencyWidget::class.java.name)
         if (provider?.packageName != packageName || !(stage || camp)) {
             finish()
             return
@@ -105,11 +113,13 @@ class WidgetConfigActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                     ChoiceScreen(
                         title = stringResource(if (stage) R.string.widget_config_stage_title else R.string.widget_config_camp_title),
-                        hint = stringResource(if (stage) R.string.widget_config_stage_hint else R.string.widget_config_camp_hint),
-                        single = stringResource(if (stage) R.string.widget_config_stage_single else R.string.widget_config_camp_single),
-                        load = { withContext(Dispatchers.IO) { if (stage) stageOptions(client) else campOptions(client) } },
+                        load = { withContext(Dispatchers.IO) { if (!client.hasSession()) ChoiceState.SignedOut else if (stage) stageOptions(client) else campOptions(client) } },
                         onDone = { chosen -> finishWith(chosen) },
                         onCancel = { finish() },
+                        onOpenApp = {
+                            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            finish()
+                        },
                     )
                 }
             }
@@ -117,23 +127,25 @@ class WidgetConfigActivity : ComponentActivity() {
     }
 
     private fun finishWith(chosen: String?) {
-        if (chosen != null) WidgetChoice(this).write(widgetId, chosen) else WidgetChoice(this).remove(widgetId)
+        if (!chosen.isNullOrEmpty()) WidgetChoice(this).write(widgetId, chosen) else WidgetChoice(this).remove(widgetId)
         setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         WidgetProvider.refreshAll(applicationContext)
         finish()
     }
 
-    /** Die Stufen der eigenen Kinder, nur mit Namen der Stufe. */
+    /** Die Stufen der eigenen Kinder und Rollen, nur mit Namen der Stufe; mit der Wahl «Alle meine Gruppen» zuoberst. */
     private suspend fun stageOptions(client: ApiClient): ChoiceState {
         val profile = when (val result = ProgramsApi(client).profile()) {
             is ApiResult.Ok -> result.value
             is ApiResult.Failure -> return ChoiceState.Failed
         }
         val names = profile.ageGroups.associate { it.id to it.name }
-        val options = profile.children.map { it.ageGroupId }.distinct().mapNotNull { id ->
-            names[id]?.let { ChoiceOption(id, it, getString(R.string.widget_config_stage_option, it)) }
-        }
-        return if (options.size <= 1) ChoiceState.Single else ChoiceState.Ready(options)
+        val ids = (profile.children.map { it.ageGroupId } + profile.roles.map { it.ageGroupId } + listOfNotNull(profile.child?.ageGroupId))
+            .filter { it.isNotBlank() }.distinct()
+        val stages = ids.mapNotNull { id -> names[id]?.let { ChoiceOption(id, it, null) } }
+        if (!needsChoice(stages)) return ChoiceState.Single
+        val all = ChoiceOption(ALL_GROUPS, getString(R.string.widget_config_all_groups), listNames(stages.map { it.title }))
+        return ChoiceState.Ready(listOf(all) + stages)
     }
 
     private suspend fun campOptions(client: ApiClient): ChoiceState {
@@ -142,18 +154,17 @@ class WidgetConfigActivity : ComponentActivity() {
             is ApiResult.Failure -> return ChoiceState.Failed
         }
         val options = camps.map { ChoiceOption(it.id, it.title, campDates(it.from, it.until)) }
-        return if (options.size <= 1) ChoiceState.Single else ChoiceState.Ready(options)
+        return if (needsChoice(options)) ChoiceState.Ready(options) else ChoiceState.Single
     }
 }
 
 @Composable
 private fun ChoiceScreen(
     title: String,
-    hint: String,
-    single: String,
     load: suspend () -> ChoiceState,
     onDone: (String?) -> Unit,
     onCancel: () -> Unit,
+    onOpenApp: () -> Unit,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<ChoiceState>(ChoiceState.Loading) }
@@ -162,57 +173,41 @@ private fun ChoiceScreen(
         state = ChoiceState.Loading
         state = load()
         (state as? ChoiceState.Ready)?.let { chosen = chosen ?: it.options.first().id }
+        // Es gibt nichts zu wählen: Das Widget richtet sich selbst ein.
+        if (state == ChoiceState.Single) onDone(null)
     }
-    Column(
-        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5, vertical = Spacing.s6),
-        verticalArrangement = Arrangement.spacedBy(Spacing.s4),
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-        when (val s = state) {
-            ChoiceState.Loading -> {
-                Text(hint, style = MaterialTheme.typography.bodyLarge)
-                CardSkeleton(stringResource(R.string.widget_config_loading), count = 2)
-            }
-            is ChoiceState.Ready -> {
-                Text(hint, style = MaterialTheme.typography.bodyLarge)
-                s.options.forEach { OptionRow(it, selected = it.id == chosen) { chosen = it.id } }
-                PrimaryButton(stringResource(R.string.widget_config_add), { onDone(chosen) }, Modifier.fillMaxWidth())
-            }
-            ChoiceState.Single -> {
-                Text(single, style = MaterialTheme.typography.bodyLarge)
-                PrimaryButton(stringResource(R.string.widget_config_add), { onDone(null) }, Modifier.fillMaxWidth())
-            }
-            ChoiceState.Failed -> {
-                Text(stringResource(R.string.widget_config_error_title), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.widget_config_error_text), style = MaterialTheme.typography.bodyLarge)
-                OutlinedPillButton(stringResource(R.string.widget_config_retry), { attempt++ }, Modifier.fillMaxWidth())
+    Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        Header(
+            title = title,
+            back = HeaderButton(R.drawable.ic_cross, stringResource(R.string.widget_config_cancel), onCancel),
+            mode = null,
+            profile = null,
+            titleStyle = MaterialTheme.typography.headlineSmall,
+            focusOnTitle = true,
+        )
+        Box(Modifier.weight(1f)) {
+            when (val s = state) {
+                ChoiceState.Loading, ChoiceState.Single -> CardSkeleton(stringResource(R.string.widget_config_loading), count = 2)
+                is ChoiceState.Ready -> Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.s3),
+                ) {
+                    Text(stringResource(R.string.widget_config_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.selectableGroup()) {
+                        s.options.forEach { option -> RadioRow(option.title, option.subtitle, selected = option.id == chosen, onSelect = { chosen = option.id }) }
+                    }
+                }
+                ChoiceState.SignedOut -> StatePage(R.drawable.ic_profile, stringResource(R.string.widget_config_signin_title), stringResource(R.string.widget_config_signin_text)) {
+                    PrimaryButton(stringResource(R.string.widget_config_open_app), onOpenApp)
+                }
+                ChoiceState.Failed -> StatePage(
+                    R.drawable.ic_warning,
+                    stringResource(R.string.widget_config_error_title),
+                    stringResource(R.string.widget_config_error_text),
+                    tone = StateTone.ERROR,
+                ) { PrimaryButton(stringResource(R.string.widget_config_retry), { attempt++ }) }
             }
         }
-        TextActionButton(stringResource(R.string.widget_config_cancel), onCancel)
-    }
-}
-
-/** Eine Auswahlzeile als Karte mit feinem Rand; die gewählte trägt Häkchen und `accent` (nie nur Farbe). */
-@Composable
-private fun OptionRow(option: ChoiceOption, selected: Boolean, onSelect: () -> Unit) {
-    val shape = MaterialTheme.shapes.medium
-    val accent = MaterialTheme.cevi.accent
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = Sizes.touchTarget)
-            .focusRing(shape)
-            .clip(shape)
-            .border(if (selected) 2.dp else 1.dp, if (selected) accent else MaterialTheme.colorScheme.outlineVariant, shape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(Spacing.s4),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s3),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(option.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            option.subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        if (selected) Icon(painterResource(R.drawable.ic_check_selected), contentDescription = null, tint = accent)
+        if (state is ChoiceState.Ready) ActionBar(stringResource(R.string.widget_config_add), { onDone(chosen) }, Modifier.fillMaxWidth())
     }
 }

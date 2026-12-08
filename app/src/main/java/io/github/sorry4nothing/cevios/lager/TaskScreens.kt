@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.key
+import io.github.sorry4nothing.cevios.ui.ReselectToTop
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -51,6 +54,17 @@ import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
+import io.github.sorry4nothing.cevios.ui.StatusChip
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.sorry4nothing.cevios.ui.ActionRowsSheet
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.CeviSheet
+import io.github.sorry4nothing.cevios.ui.KanbanMoveButton
+import io.github.sorry4nothing.cevios.ui.KanbanSection
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.SheetAction
 import io.github.sorry4nothing.cevios.ui.CeviDialog
 import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.Header
@@ -69,8 +83,6 @@ import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.SectionTitle
 import java.time.LocalDate
 
-/** Ab dieser Breite stehen die Spalten des Kanban nebeneinander (Tablet im Hochformat, Entwurf T6); schmaler gibt es Reiter pro Status. */
-private val KanbanColumnsBreakpoint = 720.dp
 
 /**
  * Die Aufgabenliste (Entwurf L5, L9, T6). Ansichten: Liste mit Abschnitten, Meine, Personen, Ressort, Kanban. Alles, was die
@@ -103,23 +115,21 @@ fun TasksScreen(
     var deleteIds by remember { mutableStateOf<Set<String>?>(null) }
     var bulk by remember { mutableStateOf<Bulk?>(null) }
     var doneExpanded by remember { mutableStateOf(false) }
-    var kanbanStatus by remember { mutableStateOf(TaskStatus.OPEN) }
+    // Im Kanban sind alle Abschnitte offen ausser «Erledigt».
+    var kanbanCollapsed by remember { mutableStateOf(setOf(TaskStatus.DONE)) }
+    var moving by remember { mutableStateOf<CampTask?>(null) }
+    var statusFilter by remember { mutableStateOf(emptySet<TaskStatus>()) }
+    var ressortFilter by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Header(
             title = stringResource(R.string.tasks_title),
-            action = HeaderButton(R.drawable.ic_settings, stringResource(R.string.tasks_filter_label)) { filterOpen = true },
+            subtitle = camp?.title?.let { if (camp.readOnly) stringResource(R.string.camp_closed_subtitle, it) else it },
+            action = HeaderButton(R.drawable.ic_filter, stringResource(R.string.tasks_filter_label)) { filterOpen = true },
             focusOnTitle = true,
         )
         Column(Modifier.padding(horizontal = Spacing.s3), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
             QueueBanner(queue, online, onOpenQueue)
-            if (camp?.readOnly == true) {
-                NoticeBanner(
-                    NoticeKind.INFO,
-                    stringResource(R.string.camp_closed_title) + ". " + stringResource(R.string.camp_closed_text),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
             undo?.let { notice ->
                 ActionBanner(NoticeKind.INFO, undoText(notice), stringResource(R.string.undo), notice.undo, vm::dismissUndo)
             }
@@ -139,13 +149,17 @@ fun TasksScreen(
                     val all = result.value
                     if (all.isEmpty()) {
                         StatePage(R.drawable.ic_check, stringResource(R.string.tasks_empty_title), stringResource(R.string.tasks_empty_text)) {
-                            if (rights.edit) PrimaryButton(stringResource(R.string.tasks_new), vm::openQuick, icon = R.drawable.ic_plus)
+                            if (rights.edit) PrimaryButton(stringResource(R.string.start_quick), vm::openQuick, icon = R.drawable.ic_plus)
                         }
                     } else {
-                        val visible = if (onlyOverdue) all.filter { TaskRules.isOverdue(it, today) } else all
+                        val visible = all
+                            .filter { !onlyOverdue || TaskRules.isOverdue(it, today) }
+                            .filter { statusFilter.isEmpty() || it.status in statusFilter }
+                            .filter { ressortFilter == null || it.ressort?.id == ressortFilter }
                         TasksBody(
-                            vm, rights, me, visible, all, today, view, mineSort, selection, doneExpanded, { doneExpanded = !doneExpanded },
-                            kanbanStatus, { kanbanStatus = it }, onOpenTask, { snoozeFor = it }, { deleteIds = it },
+                            vm, rights, me, visible, today, view, mineSort, selection, doneExpanded, { doneExpanded = !doneExpanded },
+                            kanbanCollapsed, { status -> kanbanCollapsed = if (status in kanbanCollapsed) kanbanCollapsed - status else kanbanCollapsed + status },
+                            onOpenTask, { moving = it },
                             bottomPadding = if (selection != null || rights.edit) 96.dp else Spacing.s4,
                         )
                     }
@@ -164,7 +178,7 @@ fun TasksScreen(
                         )
                     } else if (rights.edit) {
                         PrimaryButton(
-                            stringResource(R.string.tasks_new), vm::openQuick,
+                            stringResource(R.string.start_quick), vm::openQuick,
                             Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus,
                         )
                     }
@@ -174,9 +188,24 @@ fun TasksScreen(
     }
 
     if (filterOpen) {
-        FilterDialog(
+        FilterSheet(
             view = view, mineSort = mineSort, onlyOverdue = onlyOverdue,
-            onSort = vm::setMineSort, onOnlyOverdue = vm::setOnlyOverdue, onDismiss = { filterOpen = false },
+            statuses = statusFilter, ressorts = (state as? ApiResult.Ok)?.value.orEmpty().mapNotNull { it.ressort }.distinctBy { it.id },
+            ressortId = ressortFilter, canSelect = rights.setStatus,
+            onApply = { sort, overdue, picked, ressort ->
+                vm.setMineSort(sort); vm.setOnlyOverdue(overdue); statusFilter = picked; ressortFilter = ressort; filterOpen = false
+            },
+            onSelect = { filterOpen = false; vm.startSelecting() },
+            onDismiss = { filterOpen = false },
+        )
+    }
+    moving?.let { task ->
+        ActionRowsSheet(
+            title = stringResource(R.string.kanban_move_title),
+            actions = TaskStatus.CHOOSABLE.map { status ->
+                SheetAction(stringResource(statusText(status)), { moving = null; if (status != task.status) vm.setStatus(task, status) }, icon = if (status == task.status) R.drawable.ic_check else null)
+            },
+            onDismiss = { moving = null },
         )
     }
     snoozeFor?.let { task ->
@@ -249,43 +278,48 @@ private fun TasksBody(
     rights: TaskRights,
     me: TaskPerson,
     visible: List<CampTask>,
-    all: List<CampTask>,
     today: LocalDate,
     view: TaskView,
     mineSort: MineSort,
     selection: Set<String>?,
     doneExpanded: Boolean,
     onToggleDone: () -> Unit,
-    kanbanStatus: TaskStatus,
-    onKanbanStatus: (TaskStatus) -> Unit,
+    kanbanCollapsed: Set<TaskStatus>,
+    onToggleKanban: (TaskStatus) -> Unit,
     onOpenTask: (String) -> Unit,
-    onSnooze: (CampTask) -> Unit,
-    onDelete: (Set<String>) -> Unit,
+    onMove: (CampTask) -> Unit,
     bottomPadding: androidx.compose.ui.unit.Dp,
 ) {
     val selecting = selection != null
-    fun actionsFor(task: CampTask, order: List<CampTask>?): TaskActions {
+
+    // Eine Aufgabe als Zeile; nur «Meine» in eigener Reihenfolge trägt das Menü «Nach oben, Nach unten» (ohne Ziehen, F-41).
+    @Composable
+    fun TaskLine(task: CampTask, order: List<CampTask>? = null) {
         val movable = rights.edit && order != null && order.none { it.queuedId != null } && task.queuedId == null
-        return TaskActions(
-            onTake = if (rights.edit && !task.done && task.assignee?.id != me.id) ({ vm.take(task) }) else null,
-            onStatus = if (rights.setStatus) ({ status -> vm.setStatus(task, status) }) else null,
-            onSnooze = if (rights.edit && !task.done) ({ onSnooze(task) }) else null,
-            onSelect = if (rights.setStatus) ({ vm.startSelecting(task.id) }) else null,
-            onMoveUp = if (movable && order!!.firstOrNull()?.id != task.id) ({ vm.move(order, task.id, -1) }) else null,
-            onMoveDown = if (movable && order!!.lastOrNull()?.id != task.id) ({ vm.move(order, task.id, 1) }) else null,
-            onDelete = if (rights.edit) ({ onDelete(setOf(task.id)) }) else null,
+        val actions = if (movable) {
+            TaskActions(
+                onMoveUp = if (order!!.firstOrNull()?.id != task.id) ({ vm.move(order, task.id, -1) }) else null,
+                onMoveDown = if (order.lastOrNull()?.id != task.id) ({ vm.move(order, task.id, 1) }) else null,
+            ).takeIf { it.any }
+        } else {
+            null
+        }
+        TaskListRow(
+            task, today,
+            onOpen = { if (selecting) vm.toggleSelected(task.id) else onOpenTask(task.id) },
+            selecting = selecting, selected = selection?.contains(task.id) == true,
+            actions = actions,
         )
     }
 
     @Composable
-    fun Card(task: CampTask, order: List<CampTask>? = null, showStatus: Boolean = true, moveLabel: Boolean = false) {
-        TaskCard(
-            task = task, today = today, actions = actionsFor(task, order),
-            canTick = rights.setStatus && task.queuedId == null,
-            selecting = selecting, selected = selection?.contains(task.id) == true,
-            onOpen = { onOpenTask(task.id) }, onTick = { vm.toggleDone(task) }, onToggleSelected = { vm.toggleSelected(task.id) },
-            showStatus = showStatus, moveLabel = moveLabel,
-        )
+    fun Group(tasks: List<CampTask>, order: List<CampTask>? = null) {
+        ListGroup {
+            tasks.forEachIndexed { index, task ->
+                if (index > 0) ListDivider()
+                TaskLine(task, order)
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -303,69 +337,73 @@ private fun TasksBody(
             }
         }
         val contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, top = Spacing.s2, bottom = bottomPadding)
-        val spacing = Arrangement.spacedBy(Spacing.s2)
+        val spacing = Arrangement.spacedBy(Spacing.s3)
+        // Jede Ansicht hat ihre eigene Scroll-Position; «nach oben» (erneutes Tippen im Dock) gilt der sichtbaren.
+        val listState = key(view) { rememberLazyListState() }
+        ReselectToTop(listState)
         when (view) {
-            TaskView.LIST -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(Spacing.s3)) {
+            TaskView.LIST -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = spacing) {
                 TaskRules.sections(visible, today).forEach { (section, tasks) ->
                     val collapsed = section == TaskSection.DONE && !doneExpanded
                     item(key = "h-$section") {
-                        if (section == TaskSection.DONE) DoneHeader(tasks.size, !collapsed, onToggleDone) else SectionTitle(stringResource(sectionText(section)))
+                        if (section == TaskSection.DONE) DoneHeader(tasks.size, !collapsed, onToggleDone)
+                        else GroupTitle(stringResource(sectionText(section)), tasks.size)
                     }
-                    if (!collapsed) items(tasks, key = { it.id }) { Card(it) }
+                    if (!collapsed) item(key = "g-$section") { Group(tasks) }
                 }
                 if (visible.isEmpty()) item(key = "none") { NoMatch() }
             }
             TaskView.MINE -> {
                 val mine = TaskRules.mine(visible, me.id, mineSort, today)
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = spacing) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = spacing) {
                     if (mine.isEmpty()) item(key = "none") { NoMatch(R.string.tasks_mine_empty) }
-                    val order = if (mineSort == MineSort.ORDER) mine.filterNot { it.done } else null
-                    items(mine, key = { it.id }) { Card(it, order) }
+                    else item(key = "mine") { Group(mine, if (mineSort == MineSort.ORDER) mine.filterNot { it.done } else null) }
                 }
             }
-            TaskView.PEOPLE -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = spacing) {
+            TaskView.PEOPLE -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = spacing) {
                 TaskRules.byPerson(visible).forEach { (person, tasks) ->
                     item(key = "p-${person?.id}") { GroupTitle(person?.display ?: stringResource(R.string.task_no_person), tasks.size) }
-                    items(tasks, key = { it.id }) { Card(it) }
+                    item(key = "pg-${person?.id}") { Group(tasks) }
                 }
             }
-            TaskView.RESSORT -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = spacing) {
+            TaskView.RESSORT -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = spacing) {
                 TaskRules.byRessort(visible).forEach { (ressort, tasks) ->
                     item(key = "r-${ressort?.id}") { GroupTitle(ressort?.let { it.abbreviation + " " + it.name } ?: stringResource(R.string.task_no_ressort), tasks.size) }
-                    items(tasks, key = { it.id }) { Card(it) }
+                    item(key = "rg-${ressort?.id}") { Group(tasks) }
                 }
             }
-            TaskView.KANBAN -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                val columns = TaskRules.columns(visible)
-                if (maxWidth >= KanbanColumnsBreakpoint) {
-                    Row(
-                        Modifier.fillMaxSize().padding(start = Spacing.s3, end = Spacing.s3, bottom = bottomPadding),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.s3),
-                    ) {
-                        columns.forEach { (status, tasks) ->
-                            KanbanColumn(status, tasks, Modifier.weight(1f)) { task -> Card(task, tasks, showStatus = false, moveLabel = true) }
-                        }
-                    }
-                } else {
-                    val selected = if (columns.any { it.first == kanbanStatus }) kanbanStatus else TaskStatus.OPEN
-                    Column(Modifier.fillMaxSize()) {
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.s3, vertical = Spacing.s1).selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
-                        ) {
-                            columns.forEach { (status, tasks) ->
-                                PickPill(stringResource(R.string.kanban_tab, stringResource(statusText(status)), tasks.size), status == selected, { onKanbanStatus(status) }, role = Role.Tab)
+            // Eine Spalte, der Status als Abschnitt mit Zahl; verschoben wird über den sichtbaren Knopf (Board T6-Kanban, F-41).
+            TaskView.KANBAN -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding, verticalArrangement = spacing) {
+                TaskRules.columns(visible).forEach { (status, tasks) ->
+                    item(key = "k-$status") {
+                        KanbanSection(stringResource(statusText(status)), tasks.size, expanded = status !in kanbanCollapsed, onToggle = { onToggleKanban(status) }) {
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                                if (tasks.isEmpty()) KanbanEmpty()
+                                tasks.forEach { task ->
+                                    KanbanCard(
+                                        task, today, onOpen = { onOpenTask(task.id) },
+                                        onMove = if (rights.setStatus && task.queuedId == null && !selecting) ({ onMove(task) }) else null,
+                                    )
+                                }
                             }
-                        }
-                        val tasks = columns.firstOrNull { it.first == selected }?.second.orEmpty()
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = spacing) {
-                            if (tasks.isEmpty()) item(key = "none") { KanbanEmpty() }
-                            items(tasks, key = { it.id }) { Card(it, tasks, showStatus = false, moveLabel = true) }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** Eine Karte im Kanban: Titel, Person und Frist, das eine Wort, darunter der sichtbare Knopf «Verschieben nach …». */
+@Composable
+private fun KanbanCard(task: CampTask, today: LocalDate, onOpen: () -> Unit, onMove: (() -> Unit)?) {
+    val line = taskRowLine(task, today)
+    val mark = taskRowMark(task, today, showStatus = false)
+    CeviCard(description = listOfNotNull(task.title, line, mark?.second).joinToString(", "), onClick = onOpen, onClickLabel = stringResource(R.string.task_open)) {
+        Text(task.title, style = MaterialTheme.typography.titleMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        mark?.let { StatusChip(it.first, it.second) }
+        onMove?.let { KanbanMoveButton(task.title, it, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -384,7 +422,7 @@ private fun GroupTitle(text: String, count: Int) {
     Text(
         stringResource(R.string.task_group_title, text, count),
         style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(start = Spacing.s1, top = Spacing.s2).semantics { heading() },
     )
 }
@@ -430,30 +468,6 @@ private fun KanbanEmpty() {
     ) {
         Text(stringResource(R.string.kanban_empty_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.kanban_empty_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** Eine Spalte des Kanban auf dem Tablet. TalkBack liest sie als «Offen, 2 Aufgaben» und danach die Karten wie eine Liste. */
-@Composable
-private fun KanbanColumn(status: TaskStatus, tasks: List<CampTask>, modifier: Modifier, card: @Composable (CampTask) -> Unit) {
-    val name = stringResource(statusText(status))
-    val label = pluralStringResource(R.plurals.kanban_column_label, tasks.size, name, tasks.size)
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
-            .padding(Spacing.s2)
-            .semantics { contentDescription = label },
-        verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-    ) {
-        Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
-            Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            Text(tasks.size.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-            if (tasks.isEmpty()) item(key = "none") { KanbanEmpty() }
-            items(tasks, key = { it.id }) { card(it) }
-        }
     }
 }
 
@@ -511,33 +525,54 @@ private fun BarButton(text: Int, onClick: () -> Unit) {
     ) { Text(stringResource(text), style = MaterialTheme.typography.labelLarge) }
 }
 
-/** «Filter und Ansicht»: Sortierung von «Meine» und «Nur überfällige». */
+/**
+ * «Filter und Auswahl» (Board L9): Status und Ressort als Pillen, dazu «Nur überfällige», bei «Meine» die Sortierung, und der Weg in
+ * die Mehrfachauswahl (nur mit dem Recht, Status zu setzen). «Filter übernehmen» wendet alles auf einmal an.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterDialog(
+private fun FilterSheet(
     view: TaskView,
     mineSort: MineSort,
     onlyOverdue: Boolean,
-    onSort: (MineSort) -> Unit,
-    onOnlyOverdue: (Boolean) -> Unit,
+    statuses: Set<TaskStatus>,
+    ressorts: List<TaskRessortRef>,
+    ressortId: String?,
+    canSelect: Boolean,
+    onApply: (MineSort, Boolean, Set<TaskStatus>, String?) -> Unit,
+    onSelect: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    CeviDialog(
-        title = stringResource(R.string.tasks_filter_title),
-        onDismiss = onDismiss,
-        confirmButton = { TextActionButton(stringResource(R.string.done), onDismiss) },
+    var sort by remember { mutableStateOf(mineSort) }
+    var overdue by remember { mutableStateOf(onlyOverdue) }
+    var picked by remember { mutableStateOf(statuses) }
+    var ressort by remember { mutableStateOf(ressortId) }
+    CeviSheet(
+        onDismiss, stringResource(R.string.tasks_filter_title),
+        footer = { PrimaryButton(stringResource(R.string.tasks_filter_apply), { onApply(sort, overdue, picked, ressort) }, Modifier.fillMaxWidth()) },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s3)) {
-            if (view == TaskView.MINE) {
-                Text(stringResource(R.string.tasks_sort_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                FlowRow(Modifier.pickGroup(stringResource(R.string.tasks_sort_title)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    PickPill(stringResource(R.string.sort_due), mineSort == MineSort.DUE, { onSort(MineSort.DUE) })
-                    PickPill(stringResource(R.string.sort_order), mineSort == MineSort.ORDER, { onSort(MineSort.ORDER) })
-                    PickPill(stringResource(R.string.sort_ressort), mineSort == MineSort.RESSORT, { onSort(MineSort.RESSORT) })
-                }
+        if (view == TaskView.MINE) {
+            Text(stringResource(R.string.tasks_sort_title), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+            FlowRow(Modifier.pickGroup(stringResource(R.string.tasks_sort_title)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                PickPill(stringResource(R.string.sort_due), sort == MineSort.DUE, { sort = MineSort.DUE })
+                PickPill(stringResource(R.string.sort_order), sort == MineSort.ORDER, { sort = MineSort.ORDER })
+                PickPill(stringResource(R.string.sort_ressort), sort == MineSort.RESSORT, { sort = MineSort.RESSORT })
             }
-            Text(stringResource(R.string.tasks_filter_show), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            PickPill(stringResource(R.string.filter_only_overdue), onlyOverdue, { onOnlyOverdue(!onlyOverdue) })
         }
+        Text(stringResource(R.string.task_filter_status), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+        FlowRow(Modifier.pickGroup(stringResource(R.string.task_filter_status)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+            TaskStatus.CHOOSABLE.forEach { status ->
+                PickPill(stringResource(statusText(status)), status in picked, { picked = if (status in picked) picked - status else picked + status }, role = Role.Checkbox)
+            }
+            PickPill(stringResource(R.string.filter_only_overdue), overdue, { overdue = !overdue }, role = Role.Checkbox)
+        }
+        if (ressorts.isNotEmpty()) {
+            Text(stringResource(R.string.task_filter_ressort), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+            FlowRow(Modifier.pickGroup(stringResource(R.string.task_filter_ressort)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                PickPill(stringResource(R.string.task_filter_all), ressort == null, { ressort = null })
+                ressorts.forEach { PickPill(it.name, ressort == it.id, { ressort = it.id }) }
+            }
+        }
+        if (canSelect) OutlinedPillButton(stringResource(R.string.task_select_many), onSelect, Modifier.fillMaxWidth(), icon = R.drawable.ic_list_check)
     }
 }

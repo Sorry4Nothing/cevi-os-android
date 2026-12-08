@@ -43,3 +43,22 @@ sealed interface Block {
 
 /** Der Inhalt einer Seite als Blöcke. Leer, wenn die Seite keinen lesbaren Text hat. */
 data class InfoDocument(val blocks: List<Block>)
+
+/** Ein Eintrag im Inhaltsverzeichnis: der Text der Überschrift und die Stelle (Index in `blocks`), zu der er springt. */
+data class TocEntry(val title: String, val blockIndex: Int)
+
+/** Ab so vielen Abschnitten lohnt sich ein Inhaltsverzeichnis (Board IN1: «Inhalt» mit Sprungzeilen). */
+const val TOC_MIN_ENTRIES = 3
+
+/**
+ * Das Inhaltsverzeichnis aus den Überschriften der zweiten Ebene (die erste Ebene ist der Titel im Kopf). Hat eine Seite weniger als
+ * [TOC_MIN_ENTRIES] davon, bleibt es leer: Ein kurzer Text braucht keines.
+ */
+fun InfoDocument.tableOfContents(): List<TocEntry> {
+    val entries = blocks.mapIndexedNotNull { index, block ->
+        (block as? Block.Heading)?.takeIf { it.level == 2 }?.let { heading ->
+            TocEntry(heading.spans.joinToString("") { it.text }.trim(), index)
+        }
+    }.filter { it.title.isNotEmpty() }
+    return if (entries.size >= TOC_MIN_ENTRIES) entries else emptyList()
+}

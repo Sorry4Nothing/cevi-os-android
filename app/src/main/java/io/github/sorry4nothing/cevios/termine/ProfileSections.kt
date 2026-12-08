@@ -5,11 +5,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -31,18 +31,20 @@ import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.chat.Profile
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.ActionBanner
+import io.github.sorry4nothing.cevios.ui.ButtonKind
+import io.github.sorry4nothing.cevios.ui.CeviButton
+import io.github.sorry4nothing.cevios.ui.CeviCard
 import io.github.sorry4nothing.cevios.ui.ChipKind
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
+import io.github.sorry4nothing.cevios.ui.ErrorInContent
 import io.github.sorry4nothing.cevios.ui.NoticeBanner
 import io.github.sorry4nothing.cevios.ui.NoticeKind
-import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
+import io.github.sorry4nothing.cevios.ui.SectionTitle
 import io.github.sorry4nothing.cevios.ui.SlowHint
 import io.github.sorry4nothing.cevios.ui.Spinner
 import io.github.sorry4nothing.cevios.ui.StatusChip
-import io.github.sorry4nothing.cevios.ui.TextActionButton
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 import io.github.sorry4nothing.cevios.ui.theme.cevi
-import io.github.sorry4nothing.cevios.ui.ListGroup
-import io.github.sorry4nothing.cevios.ui.SectionTitle
 
 /** Eine Gruppe der Person mit ihrem Typ als Wort («Stufe Wölfe»); `stageId` nur bei einer Stufe, für das Logo. */
 data class GroupLabel(val type: Int, val name: String, val stageId: String? = null)
@@ -66,28 +68,46 @@ private fun tagTypeName(kind: String): Int? = when (kind) {
     else -> null
 }
 
-/** «Meine Gruppen»: Chips mit dem Typ als Wort. Ohne Gruppe steht ein Satz, kein leerer Abschnitt. */
+/**
+ * «Meine Gruppen» (Board PR1): Stufen mit Logo, die Funktion und «Team …» als Wort, ein Lager mit Zelt-Symbol. Das Typ-Wort steht im
+ * Satz für den Screenreader («Lager Sommerlager»), auch wo es sichtbar nur das Symbol ist. Ohne Gruppe steht ein Satz.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GroupsSection(profile: Profile) {
-    SectionTitle(R.string.profile_groups_title)
     val groups = groupLabels(
         profile, stringResource(R.string.role_function_department_lead), stringResource(R.string.role_function_leader), stringResource(R.string.role_function_leading),
     )
-    if (groups.isEmpty()) {
-        Text(stringResource(R.string.profile_groups_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
-        return
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+        SectionTitle(R.string.profile_groups_title)
+        if (groups.isEmpty()) {
+            Text(stringResource(R.string.profile_groups_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Column
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+            groups.forEach { group ->
+                val spoken = stringResource(R.string.group_chip, stringResource(group.type), group.name)
+                val (kind, text) = when (group.type) {
+                    R.string.group_type_team -> ChipKind.AGE_GROUP to spoken
+                    R.string.group_type_lager -> ChipKind.PRACTICE to group.name
+                    else -> ChipKind.AGE_GROUP to group.name
+                }
+                StatusChip(kind, text, Modifier.semantics(mergeDescendants = true) { contentDescription = spoken }, stageId = group.stageId)
+            }
+        }
+        Text(stringResource(R.string.profile_groups_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-        groups.forEach { StatusChip(ChipKind.AGE_GROUP, stringResource(R.string.group_chip, stringResource(it.type), it.name), stageId = it.stageId) }
-    }
-    Text(stringResource(R.string.profile_groups_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp))
 }
 
+/** Was die Person mit dem Link gerade tun will; «Neu erzeugen» und «Widerrufen» fragen vorher (F-15). */
+private enum class LinkAction { CREATE, RENEW, REVOKE }
+
 /**
- * «Mein Kalender-Link» (Entwurf A6). Den Klartext gibt es nur direkt nach dem Erzeugen: Dann steht «Link kopieren» da. Danach nennt
- * der Abschnitt nur noch die Endung und bietet «Link neu erzeugen» an. Kopiert wird über die Zwischenablage mit dem Vermerk «vertraulich».
+ * «Mein Kalender-Link» (Board PR1c). Den Klartext gibt es nur direkt nach dem Erzeugen: Dann steht «Link kopieren» da. Danach nennt
+ * der Abschnitt nur noch die Endung. «Link neu erzeugen» und «Link widerrufen» fragen vorher, denn der alte Link hört sofort auf und
+ * Kalender-Apps, die ihn abonniert haben, bekommen nichts mehr. Kopiert wird über die Zwischenablage mit dem Vermerk «vertraulich».
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalendarLinkSection(
     status: ApiResult<CalendarLinkStatus>?,
@@ -102,48 +122,74 @@ fun CalendarLinkSection(
     val context = LocalContext.current
     val clipboardLabel = stringResource(R.string.cal_link_clipboard_label)
     var copied by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf<LinkAction?>(null) }
+    // Was zuletzt lief: «Nochmals versuchen» wiederholt genau das, nicht etwas anderes (und ohne zweite Rückfrage).
+    var last by remember { mutableStateOf(LinkAction.CREATE) }
+    val run: (LinkAction) -> Unit = { action ->
+        last = action
+        if (action == LinkAction.REVOKE) onRevoke() else onCreate()
+    }
     LaunchedEffect(hasFresh) { if (!hasFresh) copied = false }
-    SectionTitle(R.string.cal_link_title)
-    ListGroup {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = Spacing.s3), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-            Text(stringResource(R.string.cal_link_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            when (status) {
-                null -> Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
-                    Spinner(size = 20.dp, color = MaterialTheme.cevi.accent)
-                    Text(stringResource(R.string.cal_link_loading), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                }
-                is ApiResult.Failure -> {
-                    NoticeBanner(NoticeKind.ERROR, stringResource(R.string.cal_link_failed))
-                    OutlinedPillButton(stringResource(R.string.retry), onReload, Modifier.fillMaxWidth())
-                }
-                is ApiResult.Ok -> {
-                    val link = status.value
-                    when {
-                        hasFresh -> {
-                            NoticeBanner(NoticeKind.INFO, stringResource(R.string.cal_link_fresh))
-                            OutlinedPillButton(
-                                stringResource(R.string.cal_link_copy),
-                                { url()?.let { copySecret(context, clipboardLabel, it); copied = true } },
-                                Modifier.fillMaxWidth(), icon = R.drawable.ic_file,
-                            )
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+        SectionTitle(R.string.cal_link_title)
+        CeviCard {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s3)) {
+                when (status) {
+                    null -> Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
+                        Spinner(size = 20.dp, color = MaterialTheme.cevi.accent)
+                        Text(stringResource(R.string.cal_link_loading), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                    is ApiResult.Failure -> ErrorInContent(stringResource(R.string.cal_link_failed_title), stringResource(status.error.text), onReload)
+                    is ApiResult.Ok -> {
+                        val link = status.value
+                        when {
+                            hasFresh -> NoticeBanner(NoticeKind.SUCCESS, stringResource(R.string.cal_link_fresh))
+                            link.active -> Text(stringResource(R.string.cal_link_active, link.ending.orEmpty()), style = MaterialTheme.typography.bodyMedium)
+                            else -> Text(stringResource(R.string.cal_link_none), style = MaterialTheme.typography.bodyMedium)
                         }
-                        link.active -> Text(stringResource(R.string.cal_link_active, link.ending.orEmpty()), style = MaterialTheme.typography.bodyMedium)
-                        else -> Text(stringResource(R.string.cal_link_none), style = MaterialTheme.typography.bodyMedium)
+                        if (copied) ActionBanner(NoticeKind.SUCCESS, stringResource(R.string.cal_link_copied), null, null, { copied = false })
+                        val loadingText = stringResource(R.string.cal_link_saving)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                            if (hasFresh) {
+                                // Direkt nach dem Erzeugen gibt es nur das Kopieren (Board PR1c): Der Klartext zeigt sich einmal.
+                                CeviButton(
+                                    ButtonKind.PRIMARY, stringResource(R.string.cal_link_copy),
+                                    { url()?.let { copySecret(context, clipboardLabel, it); copied = true } },
+                                    icon = R.drawable.ic_copy,
+                                )
+                            } else if (link.active) {
+                                CeviButton(
+                                    ButtonKind.SECONDARY, stringResource(R.string.cal_link_renew), { asking = LinkAction.RENEW },
+                                    icon = R.drawable.ic_refresh, enabled = !busy.running, loading = busy.running && last == LinkAction.RENEW, loadingText = loadingText,
+                                )
+                                CeviButton(
+                                    ButtonKind.TEXT, stringResource(R.string.cal_link_revoke), { asking = LinkAction.REVOKE },
+                                    enabled = !busy.running, loading = busy.running && last == LinkAction.REVOKE,
+                                )
+                            } else {
+                                CeviButton(
+                                    ButtonKind.SECONDARY, stringResource(R.string.cal_link_create), { run(LinkAction.CREATE) },
+                                    enabled = !busy.running, loading = busy.running && last == LinkAction.CREATE, loadingText = loadingText,
+                                )
+                            }
+                        }
+                        SlowHint(busy.running)
+                        busy.error?.let { ActionBanner(NoticeKind.ERROR, stringResource(R.string.cal_link_failed), stringResource(R.string.retry), { run(last) }, onDismissError) }
                     }
-                    if (copied) ActionBanner(NoticeKind.SUCCESS, stringResource(R.string.cal_link_copied), null, null, { copied = false })
-                    OutlinedPillButton(
-                        stringResource(if (link.active) R.string.cal_link_renew else R.string.cal_link_create), onCreate, Modifier.fillMaxWidth(),
-                        loading = busy.running, loadingText = stringResource(R.string.cal_link_saving),
-                    )
-                    SlowHint(busy.running)
-                    if (link.active) {
-                        Text(stringResource(R.string.cal_link_renew_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextActionButton(stringResource(R.string.cal_link_revoke), onRevoke)
-                    }
-                    if (busy.error != null) ActionBanner(NoticeKind.ERROR, stringResource(R.string.cal_link_failed), stringResource(R.string.retry), onCreate, onDismissError)
                 }
             }
         }
+    }
+    when (asking) {
+        LinkAction.RENEW -> ConfirmDialog(
+            stringResource(R.string.cal_link_renew_title), stringResource(R.string.cal_link_renew_text), stringResource(R.string.cal_link_renew_confirm),
+            onConfirm = { asking = null; run(LinkAction.RENEW) }, onDismiss = { asking = null },
+        )
+        LinkAction.REVOKE -> ConfirmDialog(
+            stringResource(R.string.cal_link_revoke_title), stringResource(R.string.cal_link_revoke_text), stringResource(R.string.cal_link_revoke_confirm),
+            onConfirm = { asking = null; run(LinkAction.REVOKE) }, onDismiss = { asking = null }, destructive = true,
+        )
+        else -> Unit
     }
 }
 

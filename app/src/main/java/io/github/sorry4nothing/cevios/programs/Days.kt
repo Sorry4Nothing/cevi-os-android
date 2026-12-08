@@ -42,3 +42,7 @@ fun weekdayLong(date: LocalDate): String = date.dayOfWeek.getDisplayName(TextSty
 /** «14. November» */
 fun dayAndMonth(date: LocalDate): String =
     "${date.dayOfMonth}. ${date.month.getDisplayName(TextStyle.FULL, Locale.GERMAN)}"
+
+/** «Sa 12.12.»: Wochentag und Datum kurz, für Zeilen und Untertitel. */
+fun shortDay(date: LocalDate): String =
+    "${date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN).take(2)} ${date.dayOfMonth}.${date.monthValue}."

@@ -146,7 +146,7 @@ class ArchiveViewModel(
     }
 
     /** Sendet eine Änderung ohne Version und zeigt einen Fehler mit «Nochmals versuchen». */
-    private fun <T> send(retry: () -> Unit, call: suspend (String) -> ApiResult<T>, onOk: (T) -> Unit = {}) {
+    private fun <T> send(retry: () -> Unit, call: suspend (String) -> ApiResult<T>, check: (() -> Unit)? = null, onOk: (T) -> Unit = {}) {
         val id = campId ?: return
         writer.dismissError()
         _busy.value = true
@@ -158,7 +158,8 @@ class ArchiveViewModel(
                 }
                 is ApiResult.Failure -> {
                     _busy.value = false
-                    writer.fail(result, retry)
+                    // Anlegen ohne `Idempotency-Key`: nach einem Netzfehler «Prüfen» statt blindem «Nochmals versuchen».
+                    if (check != null) writer.failCreate(result, retry, check) else writer.fail(result, retry)
                 }
             }
         }
@@ -220,6 +221,7 @@ class ArchiveViewModel(
                     is ApiResult.Ok -> api.addDocument(id, title, file.value.id, teamVisible)
                 }
             },
+            check = { loadDocuments(silent = true) },
         ) {
             _notice.value = ArchiveNotice.DOCUMENT_ADDED
             loadDocuments(silent = true)
@@ -248,7 +250,7 @@ class ArchiveViewModel(
                 .forEach { (key, value) -> value.trim().takeIf { it.isNotEmpty() }?.let { put(key, it) } }
             if (draft.keep) put("behalten", true)
         }
-        send({ addContact(draft, onDone) }, { api.addContact(it, body) }) {
+        send({ addContact(draft, onDone) }, { api.addContact(it, body) }, check = { loadContacts(silent = true) }) {
             _notice.value = ArchiveNotice.CONTACT_ADDED
             loadContacts(silent = true)
             onDone()

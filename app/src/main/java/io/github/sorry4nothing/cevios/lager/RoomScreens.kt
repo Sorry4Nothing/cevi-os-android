@@ -4,19 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,37 +23,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
-import io.github.sorry4nothing.cevios.ui.Avatar
+import io.github.sorry4nothing.cevios.ui.ActionBar
+import io.github.sorry4nothing.cevios.ui.ActionRowsSheet
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.CeviCard
+import io.github.sorry4nothing.cevios.ui.CeviSheet
 import io.github.sorry4nothing.cevios.ui.ChipKind
-import io.github.sorry4nothing.cevios.ui.ErrorState
+import io.github.sorry4nothing.cevios.ui.ConfirmDialog
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.LabeledTextField
-import io.github.sorry4nothing.cevios.ui.NoticeBanner
-import io.github.sorry4nothing.cevios.ui.NoticeKind
 import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
-import io.github.sorry4nothing.cevios.ui.PickPill
-import io.github.sorry4nothing.cevios.ui.pickGroup
 import io.github.sorry4nothing.cevios.ui.PrimaryButton
+import io.github.sorry4nothing.cevios.ui.SheetAction
 import io.github.sorry4nothing.cevios.ui.StatePage
 import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.TextActionButton
-import io.github.sorry4nothing.cevios.ui.focusRing
+import io.github.sorry4nothing.cevios.ui.NoticeBanner
+import io.github.sorry4nothing.cevios.ui.NoticeKind
+import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.rowAction
-import io.github.sorry4nothing.cevios.ui.theme.Sizes
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
-import io.github.sorry4nothing.cevios.ui.CeviCard
-import io.github.sorry4nothing.cevios.ui.ActionSheet
-import io.github.sorry4nothing.cevios.ui.CheckRow
-import io.github.sorry4nothing.cevios.ui.ConfirmDialog
-import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -67,9 +55,9 @@ import kotlinx.serialization.json.JsonPrimitive
 private data class SeatedMember(val room: Room, val member: RoomMember)
 
 /**
- * Zimmer und Zelte (Entwurf L20): Karten mit Belegung und den Namen der Leute. Wer einteilen darf, ordnet Personen zu, nimmt sie
- * heraus oder verschiebt sie («Verschieben nach …» statt Ziehen). Das Team sieht nur das eigene Zimmer mit den Mitbewohnern.
- * Überbelegung ist eine Warnung, keine Sperre.
+ * Zimmer und Zelte (Board B6-02): Karten mit Belegung und den Namen der Leute, je Person ein Knopf «Aktionen für …». Wer einteilen
+ * darf, ordnet Personen zu, nimmt sie heraus (mit «Rückgängig») oder verschiebt sie («Verschieben nach …» mit Suche, nie Ziehen).
+ * Das Team sieht nur das eigene Zimmer mit den Mitbewohnern. Überbelegung ist eine Warnung, keine Sperre.
  */
 @Composable
 fun RoomsScreen(
@@ -82,7 +70,6 @@ fun RoomsScreen(
     onBack: () -> Unit,
 ) {
     val state by vm.rooms.collectAsState()
-    val busy by vm.busy.collectAsState()
     var editor by remember { mutableStateOf<Room?>(null) }
     var creating by remember { mutableStateOf(false) }
     var assigning by remember { mutableStateOf<String?>(null) }
@@ -91,15 +78,18 @@ fun RoomsScreen(
     var moving by remember { mutableStateOf<SeatedMember?>(null) }
     var deleting by remember { mutableStateOf<Room?>(null) }
     LaunchedEffect(camp?.id) { vm.loadRooms() }
+    val roomWord = stringResource(R.string.rooms_kind_room)
+    val tentWord = stringResource(R.string.rooms_kind_tent)
 
     CampPage(
         title = stringResource(R.string.rooms_title),
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
-        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), onBack),
+        back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_plan), onBack),
+        banners = { PlanNoticeBanner(vm) },
     ) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.rooms_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { vm.loadRooms() })
+            is ApiResult.Failure -> PlanErrorState(result.error) { vm.loadRooms() }
             is ApiResult.Ok -> {
                 val rooms = result.value.rooms.sortedWith(compareBy({ it.order }, { it.name.lowercase() }))
                 val open = result.value.open?.let { it.participants + it.team } ?: 0
@@ -108,32 +98,32 @@ fun RoomsScreen(
                         if (rights.edit) PrimaryButton(stringResource(R.string.rooms_add), { creating = true }, icon = R.drawable.ic_plus)
                     }
                 } else {
-                    LazyColumn(
-                        Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(start = Spacing.s3, end = Spacing.s3, bottom = if (rights.edit) 96.dp else Spacing.s4),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-                    ) {
-                        if (open > 0 && rights.edit) item {
-                            Column {
-                                NoticeBanner(NoticeKind.WARNING, pluralStringResource(R.plurals.rooms_open, open, open))
-                                TextActionButton(stringResource(R.string.rooms_assign), { assigning = null; assignOpen = true })
+                    Column(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s3, vertical = Spacing.s2),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
+                        ) {
+                            if (!rights.seeAll) Text(stringResource(R.string.rooms_team_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (open > 0 && rights.edit) {
+                                Column {
+                                    NoticeBanner(NoticeKind.WARNING, pluralStringResource(R.plurals.rooms_open, open, open))
+                                    TextActionButton(stringResource(R.string.rooms_assign), { assigning = null; assignOpen = true })
+                                }
+                            }
+                            rooms.forEach { room ->
+                                RoomCard(
+                                    room, PlanOverviewRules.roomTitle(room, roomWord, tentWord), rights,
+                                    onAssign = { assigning = room.id; assignOpen = true },
+                                    onEdit = { editor = room },
+                                    onMember = { memberActions = SeatedMember(room, it) },
+                                )
                             }
                         }
-                        items(rooms, key = { it.id }) { room ->
-                            RoomCard(
-                                room, rights,
-                                onAssign = { assigning = room.id; assignOpen = true },
-                                onEdit = { editor = room },
-                                onMember = { memberActions = SeatedMember(room, it) },
-                            )
-                        }
-                    }
-                    if (rights.edit) {
-                        PrimaryButton(stringResource(R.string.rooms_add), { creating = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus)
+                        if (rights.edit) ActionBar(stringResource(R.string.rooms_add), { creating = true }, quiet = true)
                     }
                 }
                 if (assignOpen) {
-                    AssignToRoomSheet(vm, rooms, assigning, busy, onDismiss = { assignOpen = false; vm.clearOpenPeople() })
+                    AssignToRoomSheet(vm, rooms, assigning, onDismiss = { assignOpen = false; vm.clearOpenAll() })
                 }
             }
         }
@@ -141,17 +131,27 @@ fun RoomsScreen(
 
     memberActions?.let { seated ->
         val otherRooms = (state as? ApiResult.Ok)?.value?.rooms.orEmpty().filter { it.id != seated.room.id }
-        val entries = buildList {
-            add(stringResource(R.string.rooms_take_out) to { vm.removeFromRoom(seated.room.id, seated.member) })
-            if (otherRooms.isNotEmpty()) add(stringResource(R.string.rooms_move) to { moving = seated })
+        val title = PlanOverviewRules.roomTitle(seated.room, roomWord, tentWord)
+        val list = buildList {
+            if (otherRooms.isNotEmpty()) add(SheetAction(stringResource(R.string.rooms_move), { moving = seated }, R.drawable.ic_arrow_right))
+            add(SheetAction(stringResource(R.string.rooms_take_out), { vm.removeFromRoom(seated.room.id, seated.member, title) }, R.drawable.ic_cross))
         }
-        ActionSheet(seated.member.name, entries) { memberActions = null }
+        ActionRowsSheet(stringResource(R.string.rooms_member_title, seated.member.name, title), list) { memberActions = null }
     }
     moving?.let { seated ->
-        val choices = (state as? ApiResult.Ok)?.value?.rooms.orEmpty().filter { it.id != seated.room.id }.map { Choice(it.id, it.name) }
-        ChoiceSheet(
-            stringResource(R.string.rooms_move_title, seated.member.name), choices, initial = null,
-            onApply = { key -> moving = null; key?.let { vm.moveToRoom(seated.room.id, it, seated.member) } },
+        val targets = (state as? ApiResult.Ok)?.value?.rooms.orEmpty().map { r ->
+            val here = r.id == seated.room.id
+            val fill = r.seats?.let { stringResource(R.string.rooms_fill_short, r.occupied, it) }
+            val detail = when {
+                here -> joinDetail(stringResource(R.string.participants_here_now), fill)
+                r.seats != null && r.occupied >= r.seats -> joinDetail(stringResource(R.string.rooms_full_word), fill)
+                else -> fill
+            }
+            MoveTarget(r.id, PlanOverviewRules.roomTitle(r, roomWord, tentWord), detail, here)
+        }
+        MoveSheet(
+            stringResource(R.string.rooms_move_title, seated.member.name), stringResource(R.string.rooms_search), targets,
+            onApply = { key -> moving = null; vm.moveToRoom(seated.room.id, key, seated.member) },
             onDismiss = { moving = null },
         )
     }
@@ -180,106 +180,88 @@ fun RoomsScreen(
     deleting?.let { room ->
         ConfirmDialog(
             stringResource(R.string.rooms_delete_title, room.name), stringResource(R.string.rooms_delete_text), stringResource(R.string.task_delete),
-            onConfirm = { deleting = null; vm.deleteRoom(room) }, onDismiss = { deleting = null },
+            onConfirm = { deleting = null; vm.deleteRoom(room) }, onDismiss = { deleting = null }, destructive = true,
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoomCard(room: Room, rights: PlanRights, onAssign: () -> Unit, onEdit: () -> Unit, onMember: (RoomMember) -> Unit) {
+private fun RoomCard(room: Room, title: String, rights: PlanRights, onAssign: () -> Unit, onEdit: () -> Unit, onMember: (RoomMember) -> Unit) {
     val kindText = stringResource(if (room.kind == RoomKind.TENT) R.string.rooms_kind_tent else R.string.rooms_kind_room)
     val fill = room.seats?.let { stringResource(R.string.rooms_fill, room.occupied, it) }
     val over = stringResource(R.string.rooms_overbooked)
-    val spoken = joinDetail(room.name, kindText, fill, if (room.overbooked) over else null)
+    val spoken = joinDetail(title, kindText, fill, if (room.overbooked) over else null)
     CeviCard {
-        Row(
-            Modifier.semantics(mergeDescendants = true) { contentDescription = spoken.orEmpty() },
-            horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(room.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                fill?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = spoken.orEmpty() }, verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s1)) {
+                StatusChip(ChipKind.AGE_GROUP, kindText)
+                if (room.overbooked) StatusChip(ChipKind.NO, over)
             }
-            StatusChip(ChipKind.AGE_GROUP, kindText)
-            if (room.overbooked) StatusChip(ChipKind.REVIEW, over)
+            fill?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            room.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        room.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (room.members.isEmpty()) {
             Text(stringResource(R.string.rooms_nobody), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         room.members.forEach { member ->
-            val shape = MaterialTheme.shapes.small
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Sizes.touchTarget)
-                    .focusRing(shape)
-                    .then(if (rights.edit) Modifier.clickable(onClickLabel = stringResource(R.string.rooms_member_actions), role = Role.Button) { onMember(member) } else Modifier)
-                    .semantics(mergeDescendants = true) { contentDescription = member.name },
-                horizontalArrangement = Arrangement.spacedBy(Spacing.s3), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Avatar(member.name, imageUrl = member.imageUrl)
-                Text(member.name, style = MaterialTheme.typography.bodyLarge)
-            }
+            AvatarRow(
+                member.name, member.imageUrl, member.name,
+                menu = if (rights.edit) HeaderButton(R.drawable.ic_more, stringResource(R.string.rooms_actions_named, member.name)) { onMember(member) } else null,
+            )
         }
         if (rights.edit) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                val assign = stringResource(R.string.rooms_assign)
-                val edit = stringResource(R.string.rooms_edit)
-                OutlinedPillButton(assign, onAssign, Modifier.rowAction(assign, room.name), icon = R.drawable.ic_plus)
-                TextActionButton(edit, onEdit, Modifier.rowAction(edit, room.name))
+            val assign = stringResource(R.string.rooms_assign)
+            val edit = stringResource(R.string.rooms_edit)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedPillButton(assign, onAssign, Modifier.rowAction(assign, title))
+                TextActionButton(edit, onEdit, Modifier.rowAction(edit, title))
             }
         }
     }
 }
 
-/** Offene Personen wählen und einem Zimmer zuteilen (Teilnehmende oder Team); ohne vorgegebenes Zimmer wählt die Person es zuerst. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/**
+ * Offene Personen wählen und einem Zimmer zuteilen (Board B6-02.3): Teilnehmende und Team in einer Liste mit Suche; ohne
+ * vorgegebenes Zimmer wählt die Person es zuerst.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AssignToRoomSheet(vm: PlanningViewModel, rooms: List<Room>, preselected: String?, busy: Boolean, onDismiss: () -> Unit) {
-    var team by remember { mutableStateOf(false) }
+private fun AssignToRoomSheet(vm: PlanningViewModel, rooms: List<Room>, preselected: String?, onDismiss: () -> Unit) {
     var roomId by remember { mutableStateOf(preselected) }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
-    val open by vm.openPeople.collectAsState()
-    LaunchedEffect(team) { picked = emptySet(); vm.loadOpenPeople(team) }
-    CeviSheetFrame(onDismiss) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s2),
-        ) {
-            Text(stringResource(R.string.rooms_assign), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            FlowRow(Modifier.pickGroup(stringResource(R.string.group_people_or_team)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                PickPill(stringResource(R.string.rooms_tab_participants), !team, { team = false })
-                PickPill(stringResource(R.string.rooms_tab_team), team, { team = true })
-            }
-            Text(stringResource(R.string.rooms_pick_room), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(Modifier.pickGroup(stringResource(R.string.rooms_pick_room)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                rooms.forEach { room -> PickPill(room.name, roomId == room.id, { roomId = room.id }) }
-            }
-            when (val result = open) {
-                null -> Text(stringResource(R.string.plan_loading), style = MaterialTheme.typography.bodyMedium)
-                is ApiResult.Failure -> Text(stringResource(R.string.task_error), color = MaterialTheme.colorScheme.error)
-                is ApiResult.Ok -> {
-                    if (result.value.isEmpty()) Text(stringResource(R.string.rooms_nobody_open), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    result.value.forEach { person ->
-                        CheckRow(person.display, joinDetail(person.stage), person.id in picked, { picked = picked.toggled(person.id) })
-                    }
-                }
-            }
-            PrimaryButton(
-                stringResource(R.string.rooms_assign_confirm),
-                {
-                    val id = roomId ?: return@PrimaryButton
-                    vm.assignToRoom(id, if (team) emptyList() else picked.toList(), if (team) picked.toList() else emptyList(), onDismiss)
-                },
-                Modifier.fillMaxWidth().padding(top = Spacing.s2), enabled = picked.isNotEmpty() && roomId != null, loading = busy, loadingText = stringResource(R.string.plan_saving),
-            )
-            OutlinedPillButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
-        }
+    val open by vm.openAll.collectAsState()
+    val busy by vm.busy.collectAsState()
+    LaunchedEffect(Unit) { vm.loadOpenAll() }
+    val roomWord = stringResource(R.string.rooms_kind_room)
+    val tentWord = stringResource(R.string.rooms_kind_tent)
+    val wordTeam = stringResource(R.string.rooms_tab_team)
+    val without = stringResource(R.string.rooms_without_room)
+    val entries = (open as? ApiResult.Ok)?.value.orEmpty()
+    val items = entries.sortedBy { it.person.display.lowercase() }.map { e ->
+        PickItem((if (e.team) "p:" else "t:") + e.person.id, e.person.display, joinDetail(if (e.team) wordTeam else e.person.stage, without))
     }
+    val title = preselected?.let { id -> rooms.firstOrNull { it.id == id } }?.let { stringResource(R.string.rooms_assign_titled, PlanOverviewRules.roomTitle(it, roomWord, tentWord)) } ?: stringResource(R.string.rooms_assign)
+    PickPeopleSheet(
+        title, stringResource(R.string.participants_search), items,
+        confirmLabel = { n -> pluralStringResource(R.plurals.rooms_assign_n, n.coerceAtLeast(1), n) },
+        onConfirm = { picked ->
+            val id = roomId ?: return@PickPeopleSheet
+            vm.assignToRoom(id, picked.filter { it.startsWith("t:") }.map { it.drop(2) }, picked.filter { it.startsWith("p:") }.map { it.drop(2) }, onDismiss)
+        },
+        onDismiss = onDismiss, emptyText = stringResource(R.string.rooms_nobody_open),
+        loading = open == null || (open is ApiResult.Failure), busy = busy, enabledExtra = roomId != null,
+        header = {
+            if (preselected == null) {
+                Text(stringResource(R.string.rooms_pick_room), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PillChoice(stringResource(R.string.rooms_pick_room), rooms.map { it.id to PlanOverviewRules.roomTitle(it, roomWord, tentWord) }, roomId, onPick = { roomId = it })
+            }
+            if (open is ApiResult.Failure) Text(stringResource(R.string.task_error), color = MaterialTheme.colorScheme.error)
+        },
+    )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoomEditorSheet(initial: Room?, onSave: (String, RoomKind, Int, String) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
@@ -289,29 +271,27 @@ private fun RoomEditorSheet(initial: Room?, onSave: (String, RoomKind, Int, Stri
     var showErrors by remember { mutableStateOf(false) }
     val seatCount = seats.trim().toIntOrNull()
     val seatsValid = seatCount != null && seatCount in 1..1000
-    CeviSheetFrame(onDismiss) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
-        ) {
-            Text(stringResource(if (initial == null) R.string.rooms_add else R.string.rooms_edit), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            LabeledTextField(
-                stringResource(R.string.rooms_field_name), name, { name = it }, 100, Modifier.fillMaxWidth(),
-                hint = if (showErrors && name.isBlank()) stringResource(R.string.error_field_required) else null,
-            )
-            FlowRow(Modifier.pickGroup(stringResource(R.string.group_rooms_kind)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                PickPill(stringResource(R.string.rooms_kind_room), kind == RoomKind.ROOM, { kind = RoomKind.ROOM })
-                PickPill(stringResource(R.string.rooms_kind_tent), kind == RoomKind.TENT, { kind = RoomKind.TENT })
-            }
-            LabeledTextField(
-                stringResource(R.string.rooms_field_seats), seats, { seats = it.filter(Char::isDigit) }, 4, Modifier.fillMaxWidth(),
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
-                hint = if (showErrors && !seatsValid) stringResource(R.string.error_seats) else null,
-            )
-            LabeledTextField(stringResource(R.string.rooms_field_note), note, { note = it }, 500, Modifier.fillMaxWidth(), minLines = 2)
+    CeviSheet(
+        onDismiss, stringResource(if (initial == null) R.string.rooms_add else R.string.rooms_edit),
+        footer = {
             PrimaryButton(stringResource(R.string.save), { if (name.isBlank() || !seatsValid) showErrors = true else onSave(name, kind, seatCount!!, note) }, Modifier.fillMaxWidth())
             onDelete?.let { TextActionButton(stringResource(R.string.rooms_delete), it, Modifier.fillMaxWidth()) }
-            OutlinedPillButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
-        }
+            TextActionButton(stringResource(R.string.cancel), onDismiss, Modifier.fillMaxWidth())
+        },
+    ) {
+        LabeledTextField(
+            stringResource(R.string.rooms_field_name), name, { name = it }, 100, Modifier.fillMaxWidth(),
+            hint = if (showErrors && name.isBlank()) stringResource(R.string.error_field_required) else null,
+        )
+        PillChoice(
+            stringResource(R.string.group_rooms_kind), listOf("room" to stringResource(R.string.rooms_kind_room), "tent" to stringResource(R.string.rooms_kind_tent)),
+            if (kind == RoomKind.TENT) "tent" else "room", onPick = { kind = if (it == "tent") RoomKind.TENT else RoomKind.ROOM },
+        )
+        LabeledTextField(
+            stringResource(R.string.rooms_field_seats), seats, { seats = it.filter(Char::isDigit) }, 4, Modifier.fillMaxWidth(),
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+            hint = if (showErrors && !seatsValid) stringResource(R.string.error_seats) else null,
+        )
+        LabeledTextField(stringResource(R.string.rooms_field_note), note, { note = it }, 500, Modifier.fillMaxWidth(), minLines = 2)
     }
 }

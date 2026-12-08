@@ -34,7 +34,8 @@ class MeetingsApi(private val api: ApiClient) {
 
     suspend fun meeting(campId: String, meetingId: String): ApiResult<Meeting> = api.get("/api/v1/lager/$campId/hoecks/$meetingId")
 
-    suspend fun createMeeting(campId: String, body: JsonObject): ApiResult<Meeting> = api.post("/api/v1/lager/$campId/hoecks", body)
+    suspend fun createMeeting(campId: String, body: JsonObject, idempotencyKey: String? = null): ApiResult<Meeting> =
+        api.post("/api/v1/lager/$campId/hoecks", body, idempotencyKey)
 
     suspend fun changeMeeting(campId: String, meetingId: String, body: JsonObject): ApiResult<Meeting> =
         api.patchJson("/api/v1/lager/$campId/hoecks/$meetingId", body)

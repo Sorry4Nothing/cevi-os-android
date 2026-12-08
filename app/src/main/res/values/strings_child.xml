@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kinder-Oberfläche (Boards K0, P1-K, P2-K, T1-K, CH1-K, CH6, PR1-K): kurze Sätze, «du», nur Stand. -->
+    <string name="child_rsvp_yes">Deine Eltern haben zugesagt. Ändern können es nur sie.</string>
+    <string name="child_rsvp_no">Deine Eltern haben abgesagt. Ändern können es nur sie.</string>
+    <string name="child_rsvp_open">Deine Eltern haben noch nicht geantwortet. Ändern können es nur sie.</string>
+    <string name="child_same_place">Gleicher Ort</string>
+    <string name="child_events_intro">Hier siehst du Anlässe deiner Gruppe. Anmelden können dich deine Eltern.</string>
+    <string name="child_events_section_registered">Du bist angemeldet</string>
+    <string name="child_events_section_soon">Bald</string>
+    <string name="child_chat_section">Deine Gruppe</string>
+    <string name="child_chat_read_only">Du kannst hier mitlesen. Schreiben ist für dein Konto ausgeschaltet.</string>
+    <string name="child_profile_note">Dein Konto hast du mit der Erlaubnis deiner Eltern. Fragen dazu beantwortet die Stufenleitung.</string>
+    <string name="child_inactive_title">Dein Konto ist gerade nicht aktiv</string>
+    <string name="child_inactive_text">Hier gibt es im Moment nichts zu sehen. Fragen dazu beantwortet die Stufenleitung.</string>
+</resources>

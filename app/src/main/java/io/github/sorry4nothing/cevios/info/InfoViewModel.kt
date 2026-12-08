@@ -14,8 +14,8 @@ import kotlinx.coroutines.launch
 sealed interface InfoState {
     data object Loading : InfoState
 
-    /** `stale`: Neu laden ging nicht, das ist der zuletzt geladene Text. */
-    data class Content(val document: InfoDocument, val stale: Boolean = false) : InfoState
+    /** `stale`: Neu laden ging nicht, das ist der zuletzt geladene Text; `loadedAt` (Millisekunden) sagt, von wann er ist. */
+    data class Content(val document: InfoDocument, val stale: Boolean = false, val loadedAt: Long? = null) : InfoState
     data class Failed(val error: ApiError) : InfoState
 }
 
@@ -23,7 +23,7 @@ sealed interface InfoState {
  * Die offenen Seiten (ein Link kann von einer Seite zur nächsten führen; Zurück geht eine Seite zurück) und ihr Text. Der zuletzt
  * geladene Text bleibt nur hier im Arbeitsspeicher; er ist öffentlich, aber nicht für später gedacht.
  */
-class InfoViewModel(private val api: InfoApi) : ViewModel() {
+class InfoViewModel(private val api: InfoApi, private val clock: () -> Long = System::currentTimeMillis) : ViewModel() {
     private val _stack = MutableStateFlow<List<InfoPage>>(emptyList())
 
     /** Die offenen Seiten, die oberste zuletzt; leer, wenn keine offen ist. */
@@ -32,7 +32,7 @@ class InfoViewModel(private val api: InfoApi) : ViewModel() {
     private val _state = MutableStateFlow<InfoState>(InfoState.Loading)
     val state: StateFlow<InfoState> = _state.asStateFlow()
 
-    private val cache = HashMap<InfoPage, InfoDocument>()
+    private val cache = HashMap<InfoPage, Pair<InfoDocument, Long>>()
     private var job: Job? = null
 
     fun open(page: InfoPage) {
@@ -62,18 +62,19 @@ class InfoViewModel(private val api: InfoApi) : ViewModel() {
     private fun load(page: InfoPage) {
         job?.cancel()
         val cached = cache[page]
-        _state.value = if (cached != null) InfoState.Content(cached) else InfoState.Loading
+        _state.value = if (cached != null) InfoState.Content(cached.first, loadedAt = cached.second) else InfoState.Loading
         job = viewModelScope.launch {
             val result = api.page(page)
             // Eine Antwort für eine Seite, die nicht mehr oben liegt, zählt nicht.
             val isTop = _stack.value.lastOrNull() == page
             when (result) {
                 is ApiResult.Ok -> {
-                    cache[page] = result.value
-                    if (isTop) _state.value = InfoState.Content(result.value)
+                    val now = clock()
+                    cache[page] = result.value to now
+                    if (isTop) _state.value = InfoState.Content(result.value, loadedAt = now)
                 }
                 is ApiResult.Failure -> if (isTop) {
-                    _state.value = if (cached != null) InfoState.Content(cached, stale = true) else InfoState.Failed(result.error)
+                    _state.value = if (cached != null) InfoState.Content(cached.first, stale = true, loadedAt = cached.second) else InfoState.Failed(result.error)
                 }
             }
         }

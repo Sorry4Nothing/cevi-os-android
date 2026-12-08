@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import io.github.sorry4nothing.cevios.ui.ReselectToTop
+import io.github.sorry4nothing.cevios.ui.CountBadge
+import io.github.sorry4nothing.cevios.chat.unreadBadgeText
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -57,6 +61,7 @@ import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.CeviCard
 import io.github.sorry4nothing.cevios.ui.CeviMenu
 import io.github.sorry4nothing.cevios.ui.CeviSheet
 import io.github.sorry4nothing.cevios.ui.DotMark
@@ -137,23 +142,11 @@ fun CampListScreen(
                     ) {
                         items(open, key = { it.id }) { CampCard(it, onOpen) }
                         if (closed.isNotEmpty()) {
-                            item {
-                                Text(
-                                    stringResource(R.string.camps_section_closed),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.padding(start = Spacing.s2, top = Spacing.s4).semantics { heading() },
-                                )
-                            }
+                            item { SectionTitle(stringResource(R.string.camps_section_closed), Modifier.padding(top = Spacing.s4)) }
                             items(closed, key = { it.id }) { CampCard(it, onOpen) }
                         }
                         if (practice.isNotEmpty()) {
-                            item {
-                                Text(
-                                    stringResource(R.string.camps_section_practice),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.padding(start = Spacing.s2, top = Spacing.s4).semantics { heading() },
-                                )
-                            }
+                            item { SectionTitle(stringResource(R.string.camps_section_practice), Modifier.padding(top = Spacing.s4)) }
                             items(practice, key = { it.id }) { CampCard(it, onOpen) }
                         }
                     }
@@ -165,21 +158,17 @@ fun CampListScreen(
 /** Eine Karte der Lagerwahl; TalkBack liest sie als ganzen Satz (Titel, Zustand, Zeitraum, Ort, Rolle). */
 @Composable
 private fun CampCard(camp: Camp, onOpen: (String) -> Unit) {
-    val shape = MaterialTheme.shapes.medium
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .focusRing(shape)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(onClickLabel = stringResource(R.string.camp_open)) { onOpen(camp.id) }
-            .padding(Spacing.s4),
-        verticalArrangement = Arrangement.spacedBy(Spacing.s1),
-    ) {
+    val state = stringResource(if (camp.practice) R.string.camp_practice_chip else statusText(camp))
+    val role = stringResource(R.string.camp_role, stringResource(roleText(camp.role)))
+    val sentence = if (camp.practice) {
+        listOf(camp.title, state, stringResource(R.string.camp_practice_text)).joinToString(", ")
+    } else {
+        listOfNotNull(camp.title, state, campDates(camp.from, camp.until), camp.place, role).joinToString(", ")
+    }
+    CeviCard(description = sentence, onClick = { onOpen(camp.id) }, onClickLabel = stringResource(R.string.camp_open)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.Top) {
-            Text(camp.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(camp.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             if (camp.practice) StatusChip(ChipKind.PRACTICE, stringResource(R.string.camp_practice_chip))
             else StatusChip(statusKind(camp), stringResource(statusText(camp)))
         }
@@ -188,11 +177,7 @@ private fun CampCard(camp: Camp, onOpen: (String) -> Unit) {
         } else {
             Text(campDates(camp.from, camp.until), style = MaterialTheme.typography.bodyMedium)
             camp.place?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
-            Text(
-                stringResource(R.string.camp_role, stringResource(roleText(camp.role))),
-                style = MaterialTheme.typography.bodyMedium,
-                color = muted,
-            )
+            Text(role, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -221,19 +206,24 @@ fun CampStartScreen(
                 CardSkeleton(stringResource(R.string.camp_loading), count = 2)
             }
             is ApiResult.Failure -> {
-                // Das Lager gibt es für die Person nicht, auch wenn es existiert: Der Server verrät es nicht (404).
-                val error = if (detail.error == ApiError.NOT_FOUND) ApiError.FORBIDDEN else detail.error
+                // 403: Die Person ist nicht (mehr) im Lager (U1). 404: Das Lager gibt es nicht mehr, der Server sagt nicht mehr (U2).
                 Header(title = stringResource(title), focusOnTitle = true)
-                ErrorState(error, onRetry, onToPrograms = onToCamps, noAccessText = R.string.state_camp_access_text, homeLabel = R.string.to_camps)
+                ErrorState(
+                    detail.error, onRetry, onToPrograms = onToCamps, homeLabel = R.string.to_camps,
+                    noAccessTitle = R.string.state_camp_access_title, noAccessText = R.string.state_camp_access_text,
+                    notFoundTitle = R.string.state_camp_gone_title, notFoundText = R.string.state_camp_gone_text,
+                )
             }
             is ApiResult.Ok -> {
                 val camp = detail.value
                 Header(title = stringResource(title), subtitle = camp.title, focusOnTitle = true)
+                val scroll = rememberScrollState()
+                ReselectToTop(scroll)
                 Box(Modifier.weight(1f)) {
                     Column(
                         Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(scroll)
                             .padding(horizontal = Spacing.s3, vertical = Spacing.s2)
                             .padding(bottom = if (fab != null) 88.dp else 0.dp),
                         verticalArrangement = Arrangement.spacedBy(Spacing.s3),
@@ -306,7 +296,10 @@ fun QueueBanner(queue: QueueState, online: Boolean, onOpenQueue: () -> Unit, mod
     )
 }
 
-/** Das Menü «Bereich wechseln» (Entwurf B3): die Abteilung mit Programm, Chat und Profil, die aktiven Lager, «Alle Lager». */
+/**
+ * Das Menü «Bereich wechseln» (Board N0): «Programme» mit dem Namen der Abteilung, die aktiven Lager mit Zeitraum (und «n neu»),
+ * «Alle Lager». Das Wort des Bereichs steht oben, der Name darunter.
+ */
 @Composable
 fun ModeMenu(
     inCamp: String?,
@@ -318,13 +311,13 @@ fun ModeMenu(
     onDismiss: () -> Unit,
 ) {
     CeviMenu(stringResource(R.string.mode_menu_title), onDismiss) {
-        MenuItem(R.drawable.ic_calendar, stringResource(R.string.department), onDepartment, subtitle = stringResource(R.string.mode_department_sub), selected = inCamp == null)
+        MenuItem(R.drawable.ic_calendar, stringResource(R.string.mode_area_programs), onDepartment, subtitle = stringResource(R.string.department), selected = inCamp == null)
         // Übungslager stehen nach den echten, mit gedämpftem Icon (Entwurf B3).
         camps.filter { it.active }.sortedBy { it.practice }.forEach { camp ->
             val news = (unread[camp.id] ?: 0).takeIf { it > 0 }?.let { pluralStringResource(R.plurals.mode_camp_news, it, it) }
             MenuItem(
                 R.drawable.ic_tent, camp.title, { onCamp(camp.id) },
-                subtitle = stringResource(if (camp.practice) R.string.mode_practice_sub else R.string.mode_camp_sub),
+                subtitle = if (camp.practice) stringResource(R.string.mode_practice_sub) else campDates(camp.from, camp.until),
                 selected = inCamp == camp.id,
                 muted = camp.practice,
                 mark = news?.let { text -> { StatusChip(ChipKind.PENDING, text) } },
@@ -334,8 +327,34 @@ fun ModeMenu(
     }
 }
 
-/** Ein Eintrag des Blatts «Mehr». `news` zeigt den Punkt «Neues». */
-class MoreEntry(@StringRes val text: Int, val icon: Int, val news: Boolean = false, val onClick: () -> Unit)
+/**
+ * Das Suchfeld oben im Blatt «Mehr» (Board L37). Es ist eine Zeile, die die Suche öffnet: Dort tippt die Person, das Blatt
+ * bleibt ein Menü. Mindestens 48 dp, TalkBack nennt sie eine Schaltfläche.
+ */
+@Composable
+private fun MoreSearch(onClick: () -> Unit) {
+    val shape = MaterialTheme.shapes.small
+    val label = stringResource(R.string.more_search_label)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = Sizes.touchTarget)
+            .focusRing(shape)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Spacing.s3),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(Sizes.icon))
+        Text(stringResource(R.string.more_search_hint), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Ein Eintrag des Blatts «Mehr». `news` zeigt den Punkt «Neues», `count` die Zahl der ungelesenen Nachrichten (nur der Chat). */
+class MoreEntry(@StringRes val text: Int, val icon: Int, val news: Boolean = false, val count: Int = 0, val onClick: () -> Unit)
 
 /**
  * Das Blatt «Mehr» (Entwurf L37, B7): Einträge in Abschnitten als Kacheln, zwei Spalten, bei grosser Schrift eine. Dieses Gerüst
@@ -343,9 +362,10 @@ class MoreEntry(@StringRes val text: Int, val icon: Int, val news: Boolean = fal
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MoreSheet(sections: List<Pair<Int, List<MoreEntry>>>, onDismiss: () -> Unit) {
+fun MoreSheet(sections: List<Pair<Int, List<MoreEntry>>>, onDismiss: () -> Unit, onSearch: (() -> Unit)? = null) {
     val singleColumn = rememberStacked()
     CeviSheet(onDismiss, stringResource(R.string.more_title)) {
+        onSearch?.let { MoreSearch(it) }
         sections.forEach { (title, entries) ->
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
                 SectionTitle(title)
@@ -355,7 +375,21 @@ fun MoreSheet(sections: List<Pair<Int, List<MoreEntry>>>, onDismiss: () -> Unit)
                     maxItemsInEachRow = if (singleColumn) 1 else 2,
                 ) {
                     entries.forEach { entry ->
-                        TileRow(entry.icon, stringResource(entry.text), entry.onClick, Modifier.weight(1f), mark = if (entry.news) ({ DotMark(ring = MaterialTheme.colorScheme.surfaceContainer) }) else null)
+                        // Zahl und Punkt sind für den Screenreader stumm: Der Satz steht am Eintrag.
+                        val state = when {
+                            entry.count > 0 -> pluralStringResource(R.plurals.unread_messages, entry.count, entry.count)
+                            entry.news -> stringResource(R.string.more_news)
+                            else -> null
+                        }
+                        TileRow(
+                            entry.icon, stringResource(entry.text), entry.onClick,
+                            Modifier.weight(1f).semantics { state?.let { stateDescription = it } },
+                            mark = when {
+                                entry.count > 0 -> ({ CountBadge(unreadBadgeText(entry.count).orEmpty()) })
+                                entry.news -> ({ DotMark(ring = MaterialTheme.colorScheme.surfaceContainer) })
+                                else -> null
+                            },
+                        )
                     }
                 }
             }

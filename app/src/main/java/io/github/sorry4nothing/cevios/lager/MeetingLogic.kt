@@ -159,6 +159,32 @@ fun postState(post: Post, now: Instant): PostWindow {
 
 enum class PostWindow { UPCOMING, VISIBLE, EXPIRED }
 
+/** Wie lange eine Erwähnung her ist (Board L15: «vor 1 Std.», «gestern»); die Worte setzt der Bildschirm. */
+sealed interface MentionAge {
+    data object JustNow : MentionAge
+    data class Minutes(val count: Int) : MentionAge
+    data class Hours(val count: Int) : MentionAge
+    data object Yesterday : MentionAge
+
+    /** Länger her: der Tag (ISO) in der Zeit des Lagers. */
+    data class Day(val iso: String) : MentionAge
+}
+
+/** Das Alter einer Erwähnung. Heute in Minuten und Stunden, gestern als Wort, davor als Tag; was nicht lesbar ist, steht als Text da. */
+fun mentionAge(createdAt: String, now: Instant): MentionAge {
+    val then = runCatching { Instant.parse(createdAt) }.getOrNull() ?: return MentionAge.Day(createdAt.take(10))
+    val minutes = java.time.Duration.between(then, now).toMinutes()
+    if (minutes < 1) return MentionAge.JustNow
+    val today = now.atZone(ZURICH).toLocalDate()
+    val day = then.atZone(ZURICH).toLocalDate()
+    return when {
+        minutes < 60 -> MentionAge.Minutes(minutes.toInt())
+        day == today -> MentionAge.Hours((minutes / 60).toInt())
+        day == today.minusDays(1) -> MentionAge.Yesterday
+        else -> MentionAge.Day(day.toString())
+    }
+}
+
 /** Ein Rückfragecode in Vierergruppen («ABCD-EFGH-…»), wie ihn der Server schickt; Eingabe ohne Bindestriche und Leerzeichen ist erlaubt. */
 fun normalizeCode(input: String): String = input.filter { it.isLetterOrDigit() }.uppercase()
 

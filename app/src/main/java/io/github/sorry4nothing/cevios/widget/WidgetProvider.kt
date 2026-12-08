@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import io.github.sorry4nothing.cevios.lager.CampCache
 import io.github.sorry4nothing.cevios.net.ApiClient
 import io.github.sorry4nothing.cevios.security.AppLock
 import kotlinx.coroutines.CancellationException
@@ -44,7 +45,9 @@ abstract class WidgetProvider(private val kind: WidgetKind) : AppWidgetProvider(
                 val locked = AppLock(app).enabled
                 coroutineScope {
                     ids.map { id ->
-                        async { update(app, manager, id, WidgetLoader(client, choice.read(id)), locked) }
+                        // Nur der Notfall liest ohne Netz die verschlüsselte Notfall-Kopie der App; alle anderen Widgets haben keinen Speicher.
+                        val cache = if (kind == WidgetKind.EMERGENCY) CampCache.create(app) else null
+                        async { update(app, manager, id, WidgetLoader(client, choice.read(id), cache), locked) }
                     }.awaitAll()
                 }
             } finally {
@@ -70,7 +73,8 @@ abstract class WidgetProvider(private val kind: WidgetKind) : AppWidgetProvider(
             if (previous == null) show(context, manager, id, WidgetScreen.Placeholder)
             outcome = withTimeoutOrNull(LOAD_TIMEOUT_MS) { job.await() } ?: LoadOutcome.Offline
         }
-        val (screen, snapshot) = resolveScreen(kind, outcome, previous, Instant.now(), locked)
+        val keyguard = planFor(context, kind, manager.getAppWidgetOptions(id)).keyguard
+        val (screen, snapshot) = resolveScreen(kind, outcome, previous, Instant.now(), locked, keyguard)
         // Abgemeldet: Stand und Wahl der Widgets verschwinden.
         if (screen == WidgetScreen.SignedOut) {
             WidgetMemory.write(id, null)
@@ -85,7 +89,8 @@ abstract class WidgetProvider(private val kind: WidgetKind) : AppWidgetProvider(
         WidgetMemory.writeScreen(id, screen)
         val options = manager.getAppWidgetOptions(id)
         val plan = planFor(context, kind, options)
-        manager.updateAppWidget(id, WidgetRenderer(context).render(kind, screen, plan, id))
+        // Zieht die Person ein Widget auf den Sperrbildschirm, bleiben von einem alten Stand nur Zahlen und Zeiten.
+        manager.updateAppWidget(id, WidgetRenderer(context).render(kind, forHost(screen, plan.keyguard), plan, id))
     }
 
     /** Zieht der Mensch das Widget grösser oder kleiner, passen sich die Zeilen an, ohne das Netz zu fragen. */
@@ -112,6 +117,16 @@ abstract class WidgetProvider(private val kind: WidgetKind) : AppWidgetProvider(
             EmergencyWidget::class.java,
             ChatWidget::class.java,
         )
+
+        /** Der Empfänger einer Art: Er bekommt «Tippe, um es nochmals zu versuchen». */
+        fun providerOf(kind: WidgetKind): Class<out AppWidgetProvider> = when (kind) {
+            WidgetKind.PROGRAM -> ProgramsWidget::class.java
+            WidgetKind.CALENDAR -> CalendarWidget::class.java
+            WidgetKind.CAMP_TODAY -> CampTodayWidget::class.java
+            WidgetKind.TASKS -> TasksWidget::class.java
+            WidgetKind.EMERGENCY -> EmergencyWidget::class.java
+            WidgetKind.CHAT -> ChatWidget::class.java
+        }
 
         /** Stösst ein Update aller Widgets an, z. B. wenn die App sich öffnet oder schliesst (Anmelden, Abmelden, neue Antwort). */
         fun refreshAll(context: Context) {

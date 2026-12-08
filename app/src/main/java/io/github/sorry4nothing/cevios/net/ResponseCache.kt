@@ -24,6 +24,9 @@ interface ResponseCache {
     /** Was [storeLocal] gespeichert hat; `null`, wenn nichts da ist, die Datei kaputt oder älter als 30 Tage ist. */
     fun loadLocal(campId: String, key: String): String? = null
 
+    /** Löscht eine eigene Angabe von [storeLocal] (zum Beispiel die Warteschlange, sobald nichts mehr wartet). */
+    fun deleteLocal(campId: String, key: String) = Unit
+
     /** Löscht alles zu diesem Lager. */
     fun deleteCamp(campId: String)
 

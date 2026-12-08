@@ -108,9 +108,12 @@ class CheckViewModel(
         }
     }
 
+    private val keys = CreateKeys()
+
     fun addPoint(title: String, onDone: () -> Unit) {
         val text = CheckRules.validTitle(title) ?: return
-        send({ addPoint(text, onDone) }, { api.addPoint(it, text) }) {
+        send({ addPoint(text, onDone) }, { api.addPoint(it, text, keys.forBody(text)) }) {
+            keys.done()
             _notice.value = CheckNotice.POINT_ADDED
             load(silent = true)
             onDone()
@@ -144,5 +147,5 @@ class CheckViewModel(
     }
 }
 
-// Objekttypen des Feeds, nach denen der Check neu rechnet (Namen des Servers sind nicht im Vertrag aufgezählt: Vorsilben).
-private val WATCHED = listOf("aufgabe", "meilenstein", "packliste", "notfall", "kontakt", "adressbuch", "check")
+// Objekttypen des Feeds, nach denen der Check neu rechnet (Vorsilben der Typen des Servers; der Typ der eigenen Punkte heisst `lager_check_punkt`).
+private val WATCHED = listOf("aufgabe", "meilenstein", "packliste", "notfall", "kontakt", "adressbuch", "lager_check")

@@ -6,11 +6,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 
-/** Ein Konflikt, den die Person lösen muss: die Gegenüberstellung für den `ConflictScreen` und die zwei Wege hinaus. */
-class DirectConflict(val change: QueuedChange, val keepMine: () -> Unit, val takeCurrent: () -> Unit)
+/**
+ * Ein Konflikt, den die Person lösen muss: die Gegenüberstellung für den `ConflictScreen` und die drei Wege hinaus. `later` legt ihn
+ * beiseite («Später entscheiden», Board U7): Er bleibt als Hinweis auf der Seite, bis die Person ihn entscheidet.
+ */
+class DirectConflict(val change: QueuedChange, val keepMine: () -> Unit, val takeCurrent: () -> Unit, val later: () -> Unit = {})
 
 /**
  * Schickt Änderungen an Objekten, die der Server nicht über die Warteschlange annimmt (Höcks, Traktanden, Pinnwand …), und
@@ -27,6 +31,23 @@ class DirectWriter(private val scope: CoroutineScope, private val labels: () -> 
     private val _error = MutableStateFlow<ActionError?>(null)
     val error: StateFlow<ActionError?> = _error.asStateFlow()
 
+    private val _parked = MutableStateFlow<List<DirectConflict>>(emptyList())
+
+    /**
+     * Konflikte, die die Person auf «Später entscheiden» gelegt hat. Eine direkte Änderung hat keine Warteschlange auf dem Server und
+     * keine auf dem Gerät: Der Konflikt bleibt nur im Arbeitsspeicher, bis die Person ihn entscheidet oder die App schliesst. Er
+     * verschwindet nie still, solange die App läuft: Die Seite zeigt ihn als Hinweis mit «Entscheiden».
+     */
+    val parked: StateFlow<List<DirectConflict>> = _parked.asStateFlow()
+
+    /**
+     * Ein Anlegen ist gescheitert. Der Server kennt für diese Routen keinen `Idempotency-Key`: Nach einem Netzfehler ist unklar, ob es
+     * angekommen ist; dann bleibt nur «Prüfen» (Liste neu laden), nie ein stilles oder blindes Wiederholen.
+     */
+    fun failCreate(result: ApiResult.Failure, retry: () -> Unit, check: () -> Unit) {
+        _error.value = if (result.error == ApiError.NETWORK) ActionError(result.error, null, result.code, check) else ActionError(domainError(result.error), retry, result.code)
+    }
+
     fun showError(error: ActionError) {
         _error.value = error
     }
@@ -35,9 +56,22 @@ class DirectWriter(private val scope: CoroutineScope, private val labels: () -> 
         _error.value = null
     }
 
+    /** Legt den offenen Konflikt beiseite («Später entscheiden»). */
+    private fun park(conflict: DirectConflict) {
+        if (_conflict.value === conflict) _conflict.value = null
+        _parked.update { if (conflict in it) it else it + conflict }
+    }
+
+    /** «Entscheiden» am Hinweis: Der beiseitegelegte Konflikt steht wieder da. */
+    fun resume(conflict: DirectConflict) {
+        _parked.update { it - conflict }
+        _conflict.value = conflict
+    }
+
     fun clear() {
         _conflict.value = null
         _error.value = null
+        _parked.value = emptyList()
     }
 
     /**
@@ -69,17 +103,22 @@ class DirectWriter(private val scope: CoroutineScope, private val labels: () -> 
                                 onCurrent()
                                 _error.value = ActionError(result.error, null, result.code)
                             }
-                            else -> _conflict.value = DirectConflict(
-                                change = directConflict(summary, sent, conflict, labels()),
-                                keepMine = {
-                                    _conflict.value = null
-                                    submit(summary, sent, newVersion, call, onCurrent, onOk)
-                                },
-                                takeCurrent = {
-                                    _conflict.value = null
-                                    onCurrent()
-                                },
-                            )
+                            else -> {
+                                lateinit var created: DirectConflict
+                                created = DirectConflict(
+                                    change = directConflict(summary, sent, conflict, labels()),
+                                    keepMine = {
+                                        _conflict.value = null
+                                        submit(summary, sent, newVersion, call, onCurrent, onOk)
+                                    },
+                                    takeCurrent = {
+                                        _conflict.value = null
+                                        onCurrent()
+                                    },
+                                    later = { park(created) },
+                                )
+                                _conflict.value = created
+                            }
                         }
                     } else {
                         _error.value = ActionError(domainError(result.error), { submit(summary, sent, version, call, onCurrent, onOk) }, result.code)
@@ -92,6 +131,6 @@ class DirectWriter(private val scope: CoroutineScope, private val labels: () -> 
 
 /** Die 409-Codes der Programme (Anmeldeschluss, Programmbeginn) gelten im Lager nicht: Dort steht der Code, der Text ist allgemein. */
 fun domainError(error: ApiError): ApiError = when (error) {
-    ApiError.REGISTRATION_CLOSED, ApiError.PROGRAM_STARTED -> ApiError.UNKNOWN
+    ApiError.REGISTRATION_CLOSED, ApiError.PROGRAM_STARTED, ApiError.CONFLICT -> ApiError.UNKNOWN
     else -> error
 }

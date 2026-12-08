@@ -12,6 +12,7 @@ class ConversationItemsTest {
         when (it) {
             is ConversationItem.Message -> it.message.id
             is ConversationItem.DayDivider -> "day " + it.date
+            is ConversationItem.Pending -> "pending " + it.message.localId
         }
     }
 

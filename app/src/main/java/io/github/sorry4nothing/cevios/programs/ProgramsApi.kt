@@ -30,10 +30,10 @@ class ProgramsApi(private val api: ApiClient) {
      * «Mein Kalender»: die Termine, die das Fenster `from` bis `until` (Schweizer Kalendertage, inklusive) berühren und die die
      * Person sieht. Der Server liefert sie seitenweise; die App holt alle Seiten (höchstens [MAX_PAGES]) und gibt eine Liste zurück.
      */
-    suspend fun list(from: LocalDate, until: LocalDate): ApiResult<ProgramList> {
+    suspend fun list(from: LocalDate, until: LocalDate, maxPages: Int = MAX_PAGES): ApiResult<ProgramList> {
         val all = mutableListOf<Program>()
         var after = ""
-        repeat(MAX_PAGES) {
+        repeat(maxPages) {
             when (val page = api.get<ProgramPage>("/api/v1/termine/mein?von=$from&bis=$until&limit=$PAGE_SIZE$after")) {
                 is ApiResult.Failure -> return page
                 is ApiResult.Ok -> {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -53,7 +54,13 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.net.ApiResult
+import io.github.sorry4nothing.cevios.ui.ActionBar
 import io.github.sorry4nothing.cevios.ui.CardSkeleton
+import io.github.sorry4nothing.cevios.ui.CeviSheetFrame
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.ListRow
+import io.github.sorry4nothing.cevios.ui.rowAction
 import io.github.sorry4nothing.cevios.ui.CeviDialog
 import io.github.sorry4nothing.cevios.ui.ChipKind
 import io.github.sorry4nothing.cevios.ui.DashedButton
@@ -112,6 +119,7 @@ fun PinboardScreen(
     onOpenQueue: () -> Unit,
     onNewPost: () -> Unit,
     onEditPost: (Post) -> Unit,
+    back: HeaderButton,
 ) {
     val state by vm.posts.collectAsState()
     val notice by vm.notice.collectAsState()
@@ -123,6 +131,7 @@ fun PinboardScreen(
     }
     CampPage(
         title = stringResource(R.string.pinboard_title),
+        back = back,
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
         banners = { notice?.let { text -> io.github.sorry4nothing.cevios.ui.ActionBanner(NoticeKind.INFO, text, null, null, vm::dismissNotice) } },
     ) {
@@ -291,13 +300,17 @@ fun formatSize(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** Die fünf Reaktionen: Wer reagieren darf, tippt; die eigene ist gewählt. Alle anderen sehen nur die Zahlen als Satz. */
+/** Zwei Reaktionen stehen zur Wahl (Board L16). */
+private val OFFERED_REACTIONS = setOf(Reaction.THUMBS_UP, Reaction.THANKS)
+
+/** Wer reagieren darf, tippt; die eigene ist gewählt. Alle anderen sehen nur die Zahlen als Satz. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReactionRow(post: Post, canReact: Boolean, vm: CommsViewModel) {
     if (canReact) {
         FlowRow(Modifier.pickGroup(stringResource(R.string.group_reaction)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-            Reaction.entries.forEach { reaction ->
+            // Zwei Reaktionen zum Wählen (Board L16); was sonst schon gegeben wurde, bleibt sichtbar.
+            Reaction.entries.filter { it in OFFERED_REACTIONS || post.reactions.count(it) > 0 || post.reactions.own == it.wire }.forEach { reaction ->
                 val count = post.reactions.count(reaction)
                 val label = stringResource(reactionText(reaction))
                 PickPill(if (count > 0) "$label $count" else label, post.reactions.own == reaction.wire, { vm.react(post, reaction) })
@@ -406,26 +419,36 @@ fun PostEditorScreen(
     var datePicking by remember { mutableStateOf<String?>(null) }
     var addingFile by remember { mutableStateOf(false) }
     var polling by remember { mutableStateOf(false) }
+    var pickingGroups by remember { mutableStateOf(false) }
+    // Der Text ist Pflicht (Board L17); ein älterer Beitrag ohne Text lässt sich weiter ändern, ohne einen zu erfinden.
+    val textMissing = draft.text.isBlank() && (existing == null || existing.text.isNotBlank())
     val validOptions = draft.pollOptions.map { it.trim() }.filter { it.isNotEmpty() }
     val pollInvalid = polling && validOptions.size < 2
     val windowInvalid = draft.visibleFrom != null && draft.visibleUntil != null && draft.visibleUntil!! < draft.visibleFrom!!
 
+    // Board L17: eine Seite mit fester Aktionsleiste; Pflichtfelder tragen das Wort «Pflicht», Fehler stehen am Feld.
     CampPage(
         title = stringResource(if (existing == null) R.string.post_editor_new else R.string.post_editor_edit),
+        titleStyle = MaterialTheme.typography.headlineSmall,
         camp = camp, queue = queue, online = online, onOpenQueue = onOpenQueue, writer = vm.writer,
         back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_pinboard), onBack),
     ) {
+      Column(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s3).padding(bottom = Spacing.s6),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s3),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s3).padding(bottom = Spacing.s4),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s4),
         ) {
-            if (showErrors && (draft.title.isBlank() || pollInvalid || windowInvalid)) NoticeBanner(NoticeKind.ERROR, stringResource(R.string.error_check_fields))
+            if (showErrors && (draft.title.isBlank() || textMissing || pollInvalid || windowInvalid)) NoticeBanner(NoticeKind.ERROR, stringResource(R.string.error_check_fields))
             LabeledTextField(
                 stringResource(R.string.post_field_title), draft.title, { draft = draft.copy(title = it) }, 200, Modifier.fillMaxWidth(),
-                hint = if (showErrors && draft.title.isBlank()) stringResource(R.string.error_field_required) else null,
+                required = true, showCounter = true,
+                error = if (showErrors && draft.title.isBlank()) stringResource(R.string.error_field_required) else null,
             )
-            LabeledTextField(stringResource(R.string.post_field_text), draft.text, { draft = draft.copy(text = it) }, 10000, Modifier.fillMaxWidth(), minLines = 4)
-            Text(stringResource(R.string.post_field_recipients), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LabeledTextField(
+                stringResource(R.string.post_field_text), draft.text, { draft = draft.copy(text = it) }, 10000, Modifier.fillMaxWidth(), minLines = 4,
+                required = true, error = if (showErrors && textMissing) stringResource(R.string.error_field_required) else null,
+            )
+            SectionTitle(stringResource(R.string.post_field_recipients))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
                 PickPill(
                     stringResource(R.string.recipient_all), draft.roles.isEmpty() && draft.ressortIds.isEmpty() && draft.groupIds.isEmpty() && draft.peopleIds.isEmpty(),
@@ -445,67 +468,95 @@ fun PostEditorScreen(
                         role = Role.Checkbox,
                     )
                 }
-                choices.groups.forEach { (id, name) ->
-                    PickPill(
-                        stringResource(R.string.recipient_group, name), id in draft.groupIds,
-                        { draft = draft.copy(groupIds = if (id in draft.groupIds) draft.groupIds - id else draft.groupIds + id) },
-                        role = Role.Checkbox,
-                    )
+                // Gewählte Gruppen stehen hier und lassen sich abwählen; die Auswahl liegt hinter dem Knopf darunter (Board).
+                choices.groups.filter { (id, _) -> id in draft.groupIds }.forEach { (id, name) ->
+                    PickPill(stringResource(R.string.recipient_group, name), true, { draft = draft.copy(groupIds = draft.groupIds - id) }, role = Role.Checkbox)
                 }
             }
-            OutlinedPillButton(
-                stringResource(R.string.post_from, draft.visibleFrom?.let { formatMeetingDay(it) } ?: stringResource(R.string.post_window_now)),
-                { datePicking = "from" }, Modifier.fillMaxWidth(), icon = R.drawable.ic_calendar,
-            )
-            OutlinedPillButton(
-                stringResource(R.string.post_until, draft.visibleUntil?.let { formatMeetingDay(it) } ?: stringResource(R.string.post_window_open)),
-                { datePicking = "until" }, Modifier.fillMaxWidth(), icon = R.drawable.ic_calendar,
-            )
+            if (choices.groups.isNotEmpty()) {
+                TextActionButton(stringResource(R.string.recipient_pick_groups), { pickingGroups = true })
+            }
+            // «Wann sichtbar» als Zeilen mit Wert und Pfeil, nicht als Knöpfe (Board L17).
+            SectionTitle(stringResource(R.string.post_window_title))
+            ListGroup {
+                ListRow(
+                    R.drawable.ic_calendar, stringResource(R.string.post_from_label),
+                    subtitle = draft.visibleFrom?.let { formatMeetingDay(it) } ?: stringResource(R.string.post_window_now),
+                    onClick = { datePicking = "from" }, chevron = true,
+                )
+                ListDivider()
+                ListRow(
+                    R.drawable.ic_calendar, stringResource(R.string.post_until_label),
+                    subtitle = draft.visibleUntil?.let { formatMeetingDay(it) } ?: stringResource(R.string.post_window_open),
+                    onClick = { datePicking = "until" }, chevron = true,
+                )
+            }
             if (windowInvalid) Text(stringResource(R.string.error_window_invalid), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            SwitchRow(R.drawable.ic_warning, stringResource(R.string.post_important), stringResource(R.string.post_important_hint), draft.important, true) { draft = draft.copy(important = it) }
-            SwitchRow(R.drawable.ic_pin, stringResource(R.string.post_pin_switch), null, draft.pinned, true) { draft = draft.copy(pinned = it) }
+            ListGroup {
+                SwitchRow(R.drawable.ic_warning, stringResource(R.string.post_important), stringResource(R.string.post_important_hint), draft.important, true) { draft = draft.copy(important = it) }
+                ListDivider()
+                SwitchRow(R.drawable.ic_pin, stringResource(R.string.post_pin_switch), null, draft.pinned, true) { draft = draft.copy(pinned = it) }
+            }
 
             if (existing == null) {
-                SectionTitle(stringResource(R.string.poll_editor_title))
                 if (!polling) {
                     DashedButton(stringResource(R.string.poll_add), { polling = true; draft = draft.copy(pollOptions = listOf("", "")) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_plus)
                 } else {
+                    SectionTitle(stringResource(R.string.poll_editor_title))
                     draft.pollOptions.forEachIndexed { index, option ->
                         LabeledTextField(
                             stringResource(R.string.poll_option_n, index + 1), option,
                             { text -> draft = draft.copy(pollOptions = draft.pollOptions.mapIndexed { i, o -> if (i == index) text else o }) },
                             200, Modifier.fillMaxWidth(),
-                            hint = if (showErrors && pollInvalid && option.isBlank()) stringResource(R.string.poll_error_min) else null,
+                            error = if (showErrors && pollInvalid && option.isBlank()) stringResource(R.string.poll_error_min) else null,
                         )
                     }
                     if (draft.pollOptions.size < 10) {
                         DashedButton(stringResource(R.string.poll_option_add), { draft = draft.copy(pollOptions = draft.pollOptions + "") }, Modifier.fillMaxWidth(), icon = R.drawable.ic_plus)
                     }
-                    SwitchRow(R.drawable.ic_list_check, stringResource(R.string.poll_multiple_switch), null, draft.pollMultiple, true) { draft = draft.copy(pollMultiple = it) }
+                    ListGroup { SwitchRow(R.drawable.ic_list_check, stringResource(R.string.poll_multiple_switch), null, draft.pollMultiple, true) { draft = draft.copy(pollMultiple = it) } }
                     TextActionButton(stringResource(R.string.poll_remove), { polling = false; draft = draft.copy(pollOptions = emptyList(), pollMultiple = false) })
                 }
-                SectionTitle(stringResource(R.string.file_section))
                 draft.files.forEachIndexed { index, (name, _) ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        TextActionButton(stringResource(R.string.file_remove), { draft = draft.copy(files = draft.files.filterIndexed { i, _ -> i != index }) })
+                        val remove = stringResource(R.string.file_remove)
+                        TextActionButton(remove, { draft = draft.copy(files = draft.files.filterIndexed { i, _ -> i != index }) }, Modifier.rowAction(remove, name))
                     }
                 }
-                if (draft.files.size < 10) DashedButton(stringResource(R.string.file_add), { addingFile = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_plus)
+                if (draft.files.size < 10) DashedButton(stringResource(R.string.file_add), { addingFile = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_link)
             }
-            PrimaryButton(
-                stringResource(if (existing == null) R.string.post_send else R.string.save),
-                {
-                    if (draft.title.isBlank() || pollInvalid || windowInvalid) {
-                        showErrors = true
-                    } else if (existing == null) {
-                        vm.createPost(draft, onBack)
-                    } else {
-                        vm.changePost(existing, postFields(existing, draft), existing.title, onBack)
+        }
+        // Die Hauptaktion steht fest unten; ungültige Eingaben bleiben bedienbar und zeigen den Grund am Feld.
+        ActionBar(
+            stringResource(if (existing == null) R.string.post_send else R.string.save),
+            {
+                if (draft.title.isBlank() || textMissing || pollInvalid || windowInvalid) {
+                    showErrors = true
+                } else if (existing == null) {
+                    vm.createPost(draft, onBack)
+                } else {
+                    vm.changePost(existing, postFields(existing, draft), existing.title, onBack)
+                }
+            },
+        )
+      }
+    }
+    if (pickingGroups) {
+        CeviSheetFrame({ pickingGroups = false }) {
+            Column(Modifier.padding(horizontal = Spacing.s5).padding(bottom = Spacing.s5), verticalArrangement = Arrangement.spacedBy(Spacing.s3)) {
+                Text(stringResource(R.string.recipient_pick_groups), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                FlowRow(Modifier.pickGroup(stringResource(R.string.recipient_pick_groups)), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+                    choices.groups.forEach { (id, name) ->
+                        PickPill(
+                            stringResource(R.string.recipient_group, name), id in draft.groupIds,
+                            { draft = draft.copy(groupIds = if (id in draft.groupIds) draft.groupIds - id else draft.groupIds + id) },
+                            role = Role.Checkbox,
+                        )
                     }
-                },
-                Modifier.fillMaxWidth(),
-            )
+                }
+                PrimaryButton(stringResource(R.string.done), { pickingGroups = false }, Modifier.fillMaxWidth())
+            }
         }
     }
     datePicking?.let { which ->

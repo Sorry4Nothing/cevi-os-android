@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Eine Nebenzeile unter der Hauptzeile: Ort oder Zahl «Wichtig heute». -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/option_text"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:ellipsize="end"
+    android:maxLines="2"
+    android:textColor="@color/widget_text"
+    android:textSize="14sp" />

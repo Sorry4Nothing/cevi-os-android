@@ -28,6 +28,9 @@ object CheckRules {
     /** Zahl der Hinweise mit Schwere «offen» (das Lager ist deshalb nicht bereit). */
     fun blockingCount(check: CampCheck): Int = check.checkers.sumOf { c -> c.notes.count { it.blocking } }
 
+    /** Zahl der Hinweise, die das Lager nicht aufhalten (Schwere «hinweis»). */
+    fun noteCount(check: CampCheck): Int = check.checkers.sumOf { c -> c.notes.count { !it.blocking } }
+
     /** Die eigenen Punkte: offene zuerst, dann erledigte; innerhalb nach `reihenfolge`. */
     fun sortedPoints(points: List<CheckItem>): List<CheckItem> = points.sortedWith(compareBy({ it.done }, { it.order }, { it.title }))
 

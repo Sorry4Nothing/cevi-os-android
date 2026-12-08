@@ -9,10 +9,10 @@
     <string name="dl_remove">Entfernen</string>
     <string name="dl_detail">%1$s, geladen am %2$s</string>
     <string name="dl_done">«%1$s» ist heruntergeladen.</string>
-    <string name="dl_removed">«%1$s» ist entfernt.</string>
+    <string name="dl_removed">«%1$s» entfernt.</string>
     <string name="dl_empty_title">Noch nichts heruntergeladen</string>
     <string name="dl_empty_text">Lade eine Datei herunter, damit du sie auch ohne Netz öffnen kannst. Bei Dokumenten, Aushängen und Kalenderdateien findest du «Herunterladen».</string>
-    <string name="dl_hint">Die Dateien liegen nur in dieser App. Sie verschwinden, wenn du dich abmeldest oder das Lager abgeschlossen ist.</string>
+    <string name="dl_hint">Die Dateien liegen nur in dieser App. Sie verschwinden beim Abmelden oder wenn das Lager abgeschlossen ist.</string>
     <string name="dl_calendar">Kalenderdatei herunterladen</string>
     <string name="dl_error_not_https">Dieser Link ist nicht sicher. Öffne die Datei im Browser.</string>
     <string name="dl_error_network">Ohne Netz. Versuche es nochmals, sobald du wieder Netz hast.</string>

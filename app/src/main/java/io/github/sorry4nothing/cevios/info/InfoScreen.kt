@@ -4,6 +4,18 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.Role
+import io.github.sorry4nothing.cevios.programs.shortDay
+import io.github.sorry4nothing.cevios.ui.focusRing
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -129,22 +141,51 @@ fun InfoScreen(
 @Composable
 private fun InfoText(state: InfoState.Content, onRetry: () -> Unit, onLink: (LinkTarget) -> Unit) {
     val linkColor = MaterialTheme.cevi.accent
+    val toc = remember(state.document) { state.document.tableOfContents() }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // Vor den Blöcken stehen höchstens der Hinweis «Neu laden ging nicht» und das Inhaltsverzeichnis, je ein Eintrag der Liste.
+    val lead = (if (state.stale) 1 else 0) + (if (toc.isNotEmpty()) 1 else 0)
     LazyColumn(
         Modifier.fillMaxHeight().widthIn(max = Sizes.contentMaxWidth),
+        state = list,
         contentPadding = PaddingValues(start = Spacing.s5, end = Spacing.s5, bottom = Spacing.s8),
         verticalArrangement = Arrangement.spacedBy(Spacing.s3),
     ) {
         if (state.stale) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    NoticeBanner(NoticeKind.WARNING, stringResource(R.string.info_stale))
+                    val loaded = state.loadedAt?.let { shortDay(Instant.ofEpochMilli(it).atZone(SWISS_ZONE).toLocalDate()) }
+                    NoticeBanner(NoticeKind.WARNING, if (loaded != null) stringResource(R.string.info_stale_at, loaded) else stringResource(R.string.info_stale))
                     TextActionButton(stringResource(R.string.retry), onRetry)
+                }
+            }
+        }
+        if (toc.isNotEmpty()) {
+            item {
+                Column {
+                    Text(stringResource(R.string.info_toc), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = Spacing.s2).semantics { heading() })
+                    toc.forEach { entry ->
+                        Text(
+                            entry.title,
+                            style = MaterialTheme.typography.bodyLarge.copy(textDecoration = TextDecoration.Underline),
+                            color = linkColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRing(MaterialTheme.shapes.small)
+                                .clickable(role = Role.Button) { scope.launch { list.animateScrollToItem(lead + entry.blockIndex) } }
+                                .heightIn(min = Sizes.touchTarget)
+                                .wrapContentHeight(Alignment.CenterVertically),
+                        )
+                    }
                 }
             }
         }
         items(state.document.blocks) { block -> BlockView(block, linkColor, onLink) }
     }
 }
+
+private val SWISS_ZONE = ZoneId.of("Europe/Zurich")
 
 @Composable
 private fun BlockView(block: Block, linkColor: Color, onLink: (LinkTarget) -> Unit) {

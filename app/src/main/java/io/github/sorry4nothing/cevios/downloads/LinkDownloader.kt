@@ -50,7 +50,7 @@ class LinkDownloader(
     /** Nur für Tests mit einem Server ohne TLS. */
     private val httpsOnly: Boolean = true,
 ) {
-    suspend fun download(campId: String, link: String, name: String): DownloadResult = withContext(Dispatchers.IO) {
+    suspend fun download(campId: String, link: String, name: String, onProgress: (done: Long, total: Long?) -> Unit = { _, _ -> }): DownloadResult = withContext(Dispatchers.IO) {
         val url = link.trim().toHttpUrlOrNull()
         if (url == null || (httpsOnly && !url.isHttps)) return@withContext DownloadResult.Failed(DownloadError.NOT_HTTPS)
         val call = http.newCall(Request.Builder().url(url).get().build())
@@ -64,7 +64,7 @@ class LinkDownloader(
                     val length = response.body.contentLength()
                     if (length > MAX_BYTES) return@use DownloadResult.Failed(DownloadError.TOO_BIG)
                     try {
-                        DownloadResult.Done(downloads.save(campId, Downloads.safeName(name, extensionOf(type, url.encodedPath)), response.body.byteStream(), MAX_BYTES))
+                        DownloadResult.Done(downloads.save(campId, Downloads.safeName(name, extensionOf(type, url.encodedPath)), response.body.byteStream(), MAX_BYTES) { onProgress(it, length.takeIf { l -> l > 0 }) })
                     } catch (e: TooBigException) {
                         DownloadResult.Failed(DownloadError.TOO_BIG)
                     } catch (e: StorageException) {

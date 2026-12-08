@@ -2,6 +2,7 @@ package io.github.sorry4nothing.cevios.auth
 
 import androidx.annotation.StringRes
 import io.github.sorry4nothing.cevios.R
+import io.github.sorry4nothing.cevios.chat.Profile
 import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult
 import kotlinx.serialization.Serializable
@@ -45,10 +46,36 @@ object PasswordRules {
     }
 }
 
+/** An welchem Feld ein Fehler der Passwortseite steht; `null`: Er gehört ins Banner (Netz, Wartezeit, unbekannt). */
+enum class PasswordField { CURRENT, NEW }
+
+fun passwordErrorField(@StringRes error: Int): PasswordField? = when (error) {
+    R.string.password_err_current -> PasswordField.CURRENT
+    R.string.password_err_same, R.string.password_err_leaked, R.string.password_err_short, R.string.password_err_long -> PasswordField.NEW
+    else -> null
+}
+
 /** Text zu einem Fehlschlag der Anmeldung. Das Backend unterscheidet die Gründe nicht (immer 401), die App auch nicht. */
 @StringRes
-fun signInErrorText(failure: ApiResult.Failure): Int =
-    if (failure.error == ApiError.NOT_SIGNED_IN) R.string.login_failed else failure.error.text
+fun signInErrorText(failure: ApiResult.Failure): Int = when (failure.error) {
+    ApiError.NOT_SIGNED_IN -> R.string.login_failed
+    ApiError.NETWORK -> R.string.login_error_network
+    else -> failure.error.text
+}
+
+/** Ob der Fehler der Anmeldung am Passwortfeld steht («Benutzername oder Passwort stimmt nicht»); alles andere ist ein Banner. */
+fun signInErrorAtField(@StringRes error: Int?): Boolean = error == R.string.login_failed
+
+/** Für wen der Satz im Willkommen geschrieben ist (Board AU6: ein Satz zur App für die eigene Rolle). */
+enum class WelcomeKind { PARENT, CHILD, ADMIN, LEADER, OTHER }
+
+fun welcomeKind(profile: Profile): WelcomeKind = when {
+    profile.isChild -> WelcomeKind.CHILD
+    profile.seesAll -> WelcomeKind.ADMIN
+    profile.children.isNotEmpty() -> WelcomeKind.PARENT
+    profile.roles.isNotEmpty() -> WelcomeKind.LEADER
+    else -> WelcomeKind.OTHER
+}
 
 /** Wartezeit für die Anzeige: bis 90 Sekunden in Sekunden, darüber in Minuten (aufgerundet). */
 data class WaitTime(val amount: Int, val minutes: Boolean)

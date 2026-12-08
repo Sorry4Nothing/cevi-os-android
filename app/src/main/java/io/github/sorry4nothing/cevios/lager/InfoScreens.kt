@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +66,7 @@ fun InfosScreen(frame: LiveFrame) {
     LivePage(frame, stringResource(R.string.infos_title)) {
         when (val result = state) {
             null -> CardSkeleton(stringResource(R.string.infos_loading))
-            is ApiResult.Failure -> ErrorState(result.error, { vm.loadInfos() })
+            is ApiResult.Failure -> NoNetErrorState(result.error, R.string.state_no_net_list) { vm.loadInfos() }
             is ApiResult.Ok -> {
                 val sections = result.value
                 if (sections.isEmpty()) {
@@ -73,7 +74,8 @@ fun InfosScreen(frame: LiveFrame) {
                         if (edit) PrimaryButton(stringResource(R.string.infos_add), { creating = true }, icon = R.drawable.ic_plus)
                     }
                 } else {
-                    LiveColumn(bottom = if (edit) BOTTOM_SPACE else Spacing.s6) {
+                    Column(Modifier.fillMaxSize()) {
+                    LiveColumn(bottom = Spacing.s4, modifier = Modifier.weight(1f).fillMaxWidth()) {
                         if (reordering) {
                             Text(stringResource(R.string.infos_reorder_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             sections.forEachIndexed { index, section ->
@@ -88,8 +90,7 @@ fun InfosScreen(frame: LiveFrame) {
                             sections.forEach { section -> InfoBlock(section, edit) { actions = section } }
                         }
                     }
-                    if (edit && !reordering) {
-                        PrimaryButton(stringResource(R.string.infos_add), { creating = true }, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.s3), icon = R.drawable.ic_plus)
+                    if (edit && !reordering) io.github.sorry4nothing.cevios.ui.ActionBar(stringResource(R.string.infos_add), { creating = true }, quiet = true)
                     }
                 }
             }
@@ -128,11 +129,11 @@ private val BOTTOM_SPACE = Spacing.s8 + Spacing.s8 + Spacing.s8
 @Composable
 private fun InfoBlock(section: InfoSection, edit: Boolean, onActions: () -> Unit) {
     val open = rememberLinkOpener()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
+    io.github.sorry4nothing.cevios.ui.CeviCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
             Text(section.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
             if (section.leadershipOnly) StatusChip(ChipKind.AGE_GROUP, stringResource(R.string.pack_leadership_only))
-            if (edit) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.infos_actions_named, section.title), onActions))
+            if (edit) RoundButton(HeaderButton(R.drawable.ic_more, stringResource(R.string.infos_actions_named, section.title), onActions), plain = true)
         }
         section.text?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
         section.links.forEach { link -> LinkRow(link.title, link.url) { open(link.url) } }

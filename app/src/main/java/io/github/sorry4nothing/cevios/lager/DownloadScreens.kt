@@ -45,10 +45,16 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+/** «Fr 4.12., 18:02»: der Wochentag steht davor (Board B6-17). */
+internal fun downloadTime(epochMillis: Long): String {
+    val instant = Instant.ofEpochMilli(epochMillis)
+    return weekdayName(instant.atZone(ZoneId.systemDefault()).toLocalDate()).take(2) + " " + DOWNLOAD_TIME.format(instant)
+}
+
 /** Die Downloads der Sitzung; `null` ausserhalb der App (Vorschau, Tests): Dann gibt es keine Aktion «Herunterladen». */
 val LocalDownloads = compositionLocalOf<DownloadsViewModel?> { null }
 
-private val DOWNLOAD_TIME = DateTimeFormatter.ofPattern("d.M. HH:mm").withZone(ZoneId.systemDefault())
+private val DOWNLOAD_TIME = DateTimeFormatter.ofPattern("d.M., HH:mm").withZone(ZoneId.systemDefault())
 
 /**
  * Der Hinweis nach «Herunterladen» oder «Entfernen»: Er steht in jedem Lager-Bildschirm, bleibt, bis ihn die Person schliesst, und geht
@@ -65,7 +71,7 @@ fun DownloadBanner() {
         is DownloadNotice.Done -> ActionBanner(
             NoticeKind.SUCCESS, stringResource(R.string.dl_done, n.file.name), stringResource(R.string.dl_open), { vm.open(context, n.file) }, vm::dismissNotice,
         )
-        is DownloadNotice.Removed -> ActionBanner(NoticeKind.INFO, stringResource(R.string.dl_removed, n.name), null, null, vm::dismissNotice)
+        is DownloadNotice.Removed -> ActionBanner(NoticeKind.INFO, stringResource(R.string.dl_removed, n.name), stringResource(R.string.undo), vm::undoRemove, vm::dismissNotice)
         is DownloadNotice.Failed -> ActionBanner(NoticeKind.ERROR, stringResource(downloadErrorText(n.error)), null, null, vm::dismissNotice)
     }
 }
@@ -85,16 +91,32 @@ private fun downloadErrorText(error: DownloadError): Int = when (error) {
  */
 @Composable
 fun DownloadsScreen(frame: LiveFrame, vm: DownloadsViewModel) {
-    val files by vm.files.collectAsState()
+    val all by vm.files.collectAsState()
+    val pending by vm.pending.collectAsState()
+    val progress by vm.progress.collectAsState()
+    val files = all.filter { it != pending }
     val context = LocalContext.current
     LaunchedEffect(frame.camp?.id) { vm.refresh() }
     LivePage(frame, stringResource(R.string.dl_title)) {
-        if (files.isEmpty()) {
+        if (files.isEmpty() && progress.isEmpty()) {
             StatePage(R.drawable.ic_download, stringResource(R.string.dl_empty_title), stringResource(R.string.dl_empty_text))
         } else {
             LiveColumn {
-                files.forEach { file ->
-                    DownloadRow(file, context, onOpen = { vm.open(context, file) }, onRemove = { vm.remove(file) })
+                // Läuft ein Download, zeigt er Fortschritt und «Abbrechen» (F-31); nichts bleibt zurück, wenn die Person abbricht.
+                progress.forEach { (key, p) ->
+                    io.github.sorry4nothing.cevios.ui.CeviCard {
+                        io.github.sorry4nothing.cevios.ui.CeviProgress(
+                            stringResource(R.string.dl_progress, p.name), io.github.sorry4nothing.cevios.ui.progressPercent(p.done, p.total), onCancel = { vm.cancel(key) },
+                        )
+                    }
+                }
+                if (files.isNotEmpty()) {
+                    io.github.sorry4nothing.cevios.ui.ListGroup {
+                        files.forEachIndexed { index, file ->
+                            if (index > 0) io.github.sorry4nothing.cevios.ui.ListDivider()
+                            DownloadRow(file, context, onOpen = { vm.open(context, file) }, onRemove = { vm.remove(file) })
+                        }
+                    }
                 }
                 Text(stringResource(R.string.dl_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -104,9 +126,9 @@ fun DownloadsScreen(frame: LiveFrame, vm: DownloadsViewModel) {
 
 @Composable
 private fun DownloadRow(file: DownloadedFile, context: android.content.Context, onOpen: () -> Unit, onRemove: () -> Unit) {
-    val detail = stringResource(R.string.dl_detail, Formatter.formatShortFileSize(context, file.size), DOWNLOAD_TIME.format(Instant.ofEpochMilli(file.savedAt)))
+    val detail = stringResource(R.string.dl_detail, Formatter.formatShortFileSize(context, file.size), downloadTime(file.savedAt))
     val shape = MaterialTheme.shapes.small
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = Spacing.s3), horizontalArrangement = Arrangement.spacedBy(Spacing.s2), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier
                 .weight(1f)

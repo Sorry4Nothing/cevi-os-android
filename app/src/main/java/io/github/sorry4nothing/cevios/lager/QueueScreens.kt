@@ -32,6 +32,13 @@ import androidx.compose.ui.unit.dp
 import io.github.sorry4nothing.cevios.R
 import io.github.sorry4nothing.cevios.ui.ChipKind
 import io.github.sorry4nothing.cevios.ui.Header
+import io.github.sorry4nothing.cevios.ui.ListDivider
+import io.github.sorry4nothing.cevios.ui.ListGroup
+import io.github.sorry4nothing.cevios.ui.LocalAreaSubtitle
+import io.github.sorry4nothing.cevios.ui.StandBar
+import io.github.sorry4nothing.cevios.ui.StandKind
+import io.github.sorry4nothing.cevios.ui.standKind
+import io.github.sorry4nothing.cevios.ui.standText
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.NoticeBanner
 import io.github.sorry4nothing.cevios.ui.NoticeKind
@@ -97,7 +104,8 @@ fun QueueScreen(
     Column(Modifier.fillMaxSize()) {
         Header(
             title = stringResource(R.string.queue_title),
-            back = HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_camp), onBack),
+            subtitle = LocalAreaSubtitle.current,
+            back = HeaderButton(R.drawable.ic_back, LocalMoreBack.current ?: stringResource(R.string.back_to_camp), onBack),
             focusOnTitle = true,
         )
         if (queue.changes.isEmpty()) {
@@ -108,22 +116,14 @@ fun QueueScreen(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s3),
             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
         ) {
-            if (offline && queue.waiting > 0) {
-                NoticeBanner(
-                    NoticeKind.WARNING,
-                    stringResource(R.string.queue_offline_title) + ". " + pluralStringResource(R.plurals.queue_offline_text, queue.waiting, queue.waiting),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
+            // Eine Stand-Leiste statt eines Banners (Board U6): «Ohne Netz, 2 Änderungen warten».
+            val kind = standKind(queue.needsDecision.size, queue.waiting, offline)
+            if (kind != StandKind.NONE) {
+                StandBar(standText(kind, if (queue.needsDecision.isNotEmpty()) queue.needsDecision.size else queue.waiting, LocalStaleSince.current), kind.icon)
             }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium),
-            ) {
+            ListGroup {
                 queue.changes.forEachIndexed { index, change ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (index > 0) ListDivider()
                     ChangeRow(change, onDecide, onDiscard)
                 }
             }
@@ -138,14 +138,16 @@ fun QueueScreen(
             Modifier.fillMaxWidth().padding(horizontal = Spacing.s5, vertical = Spacing.s3),
             verticalArrangement = Arrangement.spacedBy(Spacing.s2),
         ) {
-            PrimaryButton(
-                stringResource(R.string.queue_send_now),
-                onSendNow,
-                Modifier.fillMaxWidth(),
-                enabled = queue.waiting > 0,
-                loading = queue.sending,
-                loadingText = stringResource(R.string.queue_sending),
-            )
+            // Ohne wartende Änderung gibt es nichts zu senden: Der Knopf fehlt, statt grau dazustehen.
+            if (queue.waiting > 0 || queue.sending) {
+                PrimaryButton(
+                    stringResource(R.string.queue_send_now),
+                    onSendNow,
+                    Modifier.fillMaxWidth(),
+                    loading = queue.sending,
+                    loadingText = stringResource(R.string.queue_sending),
+                )
+            }
             if (offline && queue.waiting > 0) {
                 Text(stringResource(R.string.queue_send_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -170,9 +172,13 @@ private fun ChangeRow(change: QueuedChange, onDecide: (QueuedChange) -> Unit, on
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(change.summary, style = MaterialTheme.typography.bodyLarge)
-            Text(listOfNotNull(time, reason).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(listOfNotNull(time, reason).joinToString(". "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         StateChip(change)
+        if (decides) {
+            val decide = stringResource(R.string.change_decide)
+            TextActionButton(decide, { onDecide(change) }, Modifier.rowAction(decide, change.summary))
+        }
         if (change.state == ChangeState.REJECTED) {
             val discard = stringResource(R.string.change_discard)
             TextActionButton(discard, { onDiscard(change) }, Modifier.rowAction(discard, change.summary))
@@ -201,8 +207,9 @@ fun ConflictScreen(change: QueuedChange, onKeepMine: () -> Unit, onTakeCurrent: 
         Header(
             title = stringResource(R.string.conflict_title),
             subtitle = change.summary,
-            back = onBack?.let { HeaderButton(R.drawable.ic_back, stringResource(R.string.back_to_queue), it) },
-            titleStyle = MaterialTheme.typography.headlineMedium,
+            // Der Weg zurück heisst, was er tut (Board U7): «Später entscheiden». Die Änderung bleibt, wo sie war.
+            back = onBack?.let { HeaderButton(R.drawable.ic_back, stringResource(R.string.conflict_later), it) },
+            titleStyle = MaterialTheme.typography.headlineSmall,
             focusOnTitle = true,
         )
         Column(
@@ -212,7 +219,8 @@ fun ConflictScreen(change: QueuedChange, onKeepMine: () -> Unit, onTakeCurrent: 
             Text(stringResource(R.string.conflict_intro), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             ConflictCompare(fields, mineMeta = mineMeta)
         }
-        ConflictActions(onKeepMine, onTakeCurrent, onBack, Modifier.padding(horizontal = Spacing.s5, vertical = Spacing.s3))
+        // Der dritte Weg, «Später entscheiden», ist der Zurück-Knopf im Kopf (Board U7), nicht noch einmal ein Knopf unten.
+        ConflictActions(onKeepMine, onTakeCurrent, null, Modifier.padding(horizontal = Spacing.s5, vertical = Spacing.s3))
     }
 }
 

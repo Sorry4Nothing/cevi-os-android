@@ -31,6 +31,17 @@
     <string name="state_rate_wait">In %1$s</string>
     <string name="state_locked_title">Gerade gesperrt</string>
     <string name="state_locked_text">Die Abteilung hat diesen Bereich vorübergehend gesperrt. Sobald er wieder offen ist, siehst du ihn hier. Fragen beantwortet die Abteilungsleitung.</string>
+    <string name="state_maint_title_chat">Der Chat ist in Wartung</string>
+    <string name="state_maint_title_camp">Das Lager ist in Wartung</string>
+    <string name="state_maint_title_programs">Die Programme sind in Wartung</string>
+    <string name="state_maint_title_other">Die App ist in Wartung</string>
+    <string name="state_maint_today">Bis heute %1$s kannst du lesen, aber nicht schreiben.</string>
+    <string name="state_maint_tomorrow">Bis morgen %1$s kannst du lesen, aber nicht schreiben.</string>
+    <string name="state_maint_day">Bis %1$s, %2$s kannst du lesen, aber nicht schreiben.</string>
+    <string name="state_maint_overdue">Die Wartung sollte schon zu Ende sein. Versuche es nochmals.</string>
+    <string name="state_maint_unknown">Du kannst lesen, aber nicht schreiben. Wann es wieder geht, steht noch nicht fest.</string>
+    <string name="state_maint_queue_action">Warteschlange ansehen</string>
+    <string name="wait_countdown_minutes">%1$d:%2$02d Minuten</string>
     <string name="busy_slow">Das dauert länger als sonst.</string>
 
     <!-- Kopf -->

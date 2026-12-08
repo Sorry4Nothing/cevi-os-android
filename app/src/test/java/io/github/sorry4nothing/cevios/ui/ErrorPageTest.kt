@@ -19,6 +19,7 @@ class ErrorPageTest {
 
     @Test
     fun mappingFollowsDesign() {
+        assertEquals(ErrorPage.LOCKED, ErrorPage.from(ApiError.LOCKED))
         assertEquals(ErrorPage.OFFLINE, ErrorPage.from(ApiError.NETWORK))
         assertEquals(ErrorPage.NOT_FOUND, ErrorPage.from(ApiError.NOT_FOUND))
         assertEquals(ErrorPage.NO_ACCESS, ErrorPage.from(ApiError.FORBIDDEN))

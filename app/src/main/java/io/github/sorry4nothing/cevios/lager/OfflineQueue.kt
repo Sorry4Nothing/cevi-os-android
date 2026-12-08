@@ -8,19 +8,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.util.UUID
 
 /** Wo eine Änderung steht: wartet aufs Senden, gesendet, mit Konflikt (neuere Version) oder abgelehnt. */
+@Serializable
 enum class ChangeState { WAITING, SENT, CONFLICT, REJECTED }
 
 /**
  * Eine Änderung, die ohne Netz entstanden ist. `clientOpId` bleibt bei jeder Wiederholung gleich: Der Server schreibt sie dann nur
  * einmal. `summary` ist der Satz für die Liste («Aufgabe ‹Zelte zählen› erledigt»), `fieldLabels` nennt die Felder der Nutzlast in
- * Worten für den Konfliktdialog. Beides bleibt nur im Arbeitsspeicher.
+ * Worten für den Konfliktdialog. Was nicht gesendet ist, liegt verschlüsselt auf dem Gerät ([CampQueueStore], F-45).
  */
+@Serializable
 data class QueuedChange(
     val clientOpId: String,
     val type: String,
@@ -49,7 +52,7 @@ data class QueueState(val changes: List<QueuedChange> = emptyList(), val offline
     val needsDecision: List<QueuedChange> get() = changes.filter { it.state == ChangeState.CONFLICT || it.state == ChangeState.REJECTED }
 }
 
-/** Wo die Warteschlange liegt. Heute nur im Arbeitsspeicher: Die dauerhafte Ablage wartet auf den Entscheid des Nutzers. */
+/** Wo die Warteschlange liegt: verschlüsselt auf dem Gerät ([CampQueueStore], F-45) oder, in Tests, im Arbeitsspeicher. */
 interface QueueStore {
     fun load(campId: String): List<QueuedChange>
 
@@ -57,6 +60,9 @@ interface QueueStore {
 
     /** Das Lager gibt es nicht mehr oder die Person hat keinen Zugriff mehr: Die wartenden Änderungen gehen weg. */
     fun clear(campId: String)
+
+    /** Die frische Lagerliste ist da: Was zu einem Lager gehört, das nicht (mehr) offen ist, geht vom Gerät. */
+    fun retainOnly(openCampIds: Set<String>) = Unit
 }
 
 /** Arbeitsspeicher der Sitzung: weg mit dem Prozess und beim Abmelden. */

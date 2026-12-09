@@ -8,13 +8,11 @@ import kotlinx.serialization.json.JsonObject
 enum class CampRole(val wire: String) {
     LEADERSHIP("lagerleitung"),
     LEADER("leitung"),
-    TEAM("team"),
-    READ_ONLY("lesen"),
     ;
 
     companion object {
-        /** Eine Rolle, die die App nicht kennt, bekommt die kleinste: lesen. */
-        fun from(wire: String?): CampRole = entries.firstOrNull { it.wire == wire } ?: READ_ONLY
+        /** Eine unbekannte Rolle heisst «Leitung»; was sie darf, entscheiden allein die Rechte des Servers. */
+        fun from(wire: String?): CampRole = entries.firstOrNull { it.wire == wire } ?: LEADER
     }
 }
 
@@ -79,9 +77,6 @@ data class CampPermissions(
     /** Schreiben: eines der Rechte steht in der Liste, und das Lager ist nicht abgeschlossen. */
     fun mayWrite(vararg rights: String): Boolean = !readOnly && may(*rights)
 
-    /** Der Start der Lagerleitung ist laut Vertrag für Lagerleitung und Leitung (kein Recht im Katalog, der Server entscheidet nach Rolle). */
-    val seesLeadershipStart: Boolean get() = role == CampRole.LEADERSHIP || role == CampRole.LEADER
-
     /** Ob die Rolle den Objekttyp lesen darf; solange die Liste fehlt, gilt «ja», der Server filtert ohnehin. */
     fun canRead(type: String): Boolean = readableTypes?.contains(type) ?: true
 }
@@ -90,7 +85,7 @@ fun Camp.permissions(readableTypes: Set<String>? = null) =
     CampPermissions(role, readOnly, readableTypes, grantedRights.orEmpty().toSet())
 
 /** Ohne geöffnetes Lager (oder solange das Detail lädt): nichts erlaubt, nichts zu ändern. */
-val NO_PERMISSIONS = CampPermissions(CampRole.READ_ONLY, readOnly = true)
+val NO_PERMISSIONS = CampPermissions(CampRole.LEADER, readOnly = true)
 
 /** Folgenummer und lesbare Objekttypen (Antwort ohne `seit`). */
 @Serializable
@@ -143,7 +138,7 @@ data class PushResolution(
 )
 
 @Serializable
-data class RoleFlags(val leitung: Boolean, val team: Boolean, val lesen: Boolean)
+data class RoleFlags(val leitung: Boolean)
 
 @Serializable
 data class RightEntry(

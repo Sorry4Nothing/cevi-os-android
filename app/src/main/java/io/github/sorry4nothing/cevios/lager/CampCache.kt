@@ -139,7 +139,7 @@ class CampCache(
          */
         private val AREAS = setOf(
             "start", "heute", "wetter", "meine-woche", "zeitplan", "aufgaben", "ressorts", "hoecks", "traktanden", "protokolle",
-            "beschluesse", "pinnwand", "erwaehnungen", "tagesseiten", "packliste", "infos", "todos", "einkauf", "vorlagen", "dokumente",
+            "beschluesse", "pinnwand", "erwaehnungen", "tagesseiten", "packliste", "infos", "todos", "vorlagen", "dokumente",
             // F-45: Der Notfall (Kontakte, Adresse, Liste) muss ohne Netz da sein, auch nach dem Beenden der App.
             "notfall",
         )

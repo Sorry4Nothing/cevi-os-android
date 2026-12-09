@@ -103,7 +103,6 @@ fun RoomsScreen(
                             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.s3, vertical = Spacing.s2),
                             verticalArrangement = Arrangement.spacedBy(Spacing.s3),
                         ) {
-                            if (!rights.seeAll) Text(stringResource(R.string.rooms_team_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (open > 0 && rights.edit) {
                                 Column {
                                     NoticeBanner(NoticeKind.WARNING, pluralStringResource(R.plurals.rooms_open, open, open))

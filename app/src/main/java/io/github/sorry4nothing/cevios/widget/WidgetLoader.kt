@@ -5,7 +5,6 @@ import io.github.sorry4nothing.cevios.child.ChildRules
 import io.github.sorry4nothing.cevios.lager.Camp
 import io.github.sorry4nothing.cevios.lager.CampApi
 import io.github.sorry4nothing.cevios.lager.CampList
-import io.github.sorry4nothing.cevios.lager.CampRole
 import io.github.sorry4nothing.cevios.lager.CAMP_LIST_PATH
 import io.github.sorry4nothing.cevios.lager.Emergency
 import io.github.sorry4nothing.cevios.lager.LiveApi
@@ -130,8 +129,7 @@ class WidgetLoader(private val client: ApiClient, private val choice: String?, p
     private suspend fun tasks(): LoadOutcome {
         val (camp, failed) = camp()
         if (failed != null) return failed
-        // Aufgaben gibt es für Lagerleitung und Leitung; für alle anderen Rollen ist das Widget ohne Rolle.
-        if (camp == null || (camp.role != CampRole.LEADERSHIP && camp.role != CampRole.LEADER)) return LoadOutcome.NoCamp
+        if (camp == null) return LoadOutcome.NoCamp
         return when (val result = CampApi(client).widget(camp.id)) {
             is ApiResult.Ok -> tasksContent(camp.id, result.value)?.let { LoadOutcome.Loaded(it) } ?: LoadOutcome.NoCamp
             is ApiResult.Failure -> failure(result, campWidget = true)

@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 class PlacementTest {
     @get:Rule val timeout: Timeout = Timeout(30, TimeUnit.SECONDS)
 
-    private fun permissions(vararg rights: String, role: CampRole = CampRole.TEAM) = CampPermissions(role, readOnly = false, granted = rights.toSet())
+    private fun permissions(vararg rights: String, role: CampRole = CampRole.LEADER) = CampPermissions(role, readOnly = false, granted = rights.toSet())
 
     @Test
     fun campPushesLandOnTheTabOfTheirTarget() {
@@ -80,10 +80,10 @@ class PlacementTest {
     }
 
     @Test
-    fun theTeamSeesOnlyWhatItsRightsAllow() {
-        val team = permissions("einteilung.lesen", "diensttausch.anfragen")
-        assertEquals(listOf(PlanArea.ROOMS, PlanArea.TRIPS, PlanArea.GROUPS, PlanArea.SHIFTS, PlanArea.SWAPS), PlanOverviewRules.areas(team))
-        assertTrue(PlanOverviewRules.showTab(known = true, p = team))
+    fun thePlanRowsFollowTheGrantedRights() {
+        val some = permissions("einteilung.lesen", "diensttausch.anfragen")
+        assertEquals(listOf(PlanArea.ROOMS, PlanArea.TRIPS, PlanArea.GROUPS, PlanArea.SHIFTS, PlanArea.SWAPS), PlanOverviewRules.areas(some))
+        assertTrue(PlanOverviewRules.showTab(known = true, p = some))
     }
 
     @Test

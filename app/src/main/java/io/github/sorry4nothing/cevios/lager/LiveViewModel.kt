@@ -22,10 +22,10 @@ import java.time.LocalDate
 enum class LiveNotice { ATTENDANCE_SAVED, REQUEST_SENT, REQUESTS_ACCEPTED, REQUESTS_DECLINED, DEADLINE_SET, DEADLINE_CLEARED, ATTENDANCE_RELOADED }
 
 /**
- * «Im Lager»: Heute, Tagesseiten, Anwesenheit, Einkauf, Packliste, Notfall, Infos und eigene To-dos. Der Stand kommt vom Server und
+ * «Im Lager»: Heute, Tagesseiten, Anwesenheit, Packliste, Notfall, Infos und eigene To-dos. Der Stand kommt vom Server und
  * bleibt im Arbeitsspeicher der Sitzung (kein lokaler Speicher). Der Server nimmt diese Objekte nicht über die Warteschlange an:
  * Jede Änderung geht direkt hinaus, ein Konflikt erscheint über [writer] im Konfliktbildschirm, ein anderer Fehler als Banner mit
- * «Nochmals versuchen». Haken (To-dos, Packliste, Einkauf) erscheinen sofort und springen zurück, wenn der Server sie nicht annimmt.
+ * «Nochmals versuchen». Haken (To-dos, Packliste) erscheinen sofort und springen zurück, wenn der Server sie nicht annimmt.
  *
  * Das Notfall-Fenster behält den zuletzt geladenen Stand, wenn das Netz fehlt: Die Nummern bleiben erreichbar, solange der Prozess
  * lebt. Nach dem Ende des Prozesses ohne Netz ist nichts da.
@@ -60,9 +60,6 @@ class LiveViewModel(
     /** Der Stand des Wetterorts; nur gefüllt, wenn eine Seite erklären muss, warum es kein Wetter gibt. */
     val weatherPlace: StateFlow<WeatherPlace?> = _weatherPlace.asStateFlow()
 
-    private val _myWeek = MutableStateFlow<MyWeek?>(null)
-    val myWeek: StateFlow<MyWeek?> = _myWeek.asStateFlow()
-
     private val _day = MutableStateFlow<ApiResult<DayPage>?>(null)
     val day: StateFlow<ApiResult<DayPage>?> = _day.asStateFlow()
     private var dayId: String? = null
@@ -88,23 +85,6 @@ class LiveViewModel(
 
     private val _requests = MutableStateFlow<ApiResult<List<AttendanceRequest>>?>(null)
     val requests: StateFlow<ApiResult<List<AttendanceRequest>>?> = _requests.asStateFlow()
-
-    private val _shopping = MutableStateFlow<ApiResult<List<ShopTotal>>?>(null)
-    val shopping: StateFlow<ApiResult<List<ShopTotal>>?> = _shopping.asStateFlow()
-
-    private val _onlyMine = MutableStateFlow(false)
-
-    /** «Nur was ich einkaufe». */
-    val onlyMine: StateFlow<Boolean> = _onlyMine.asStateFlow()
-
-    private val _shopUndo = MutableStateFlow<ShopItem?>(null)
-
-    /** Der Artikel, den die Person eben angelegt hat; «Rückgängig» nimmt ihn wieder von der Liste. */
-    val shopUndo: StateFlow<ShopItem?> = _shopUndo.asStateFlow()
-
-    private val _suggestions = MutableStateFlow<List<ShopSuggestion>>(emptyList())
-    val suggestions: StateFlow<List<ShopSuggestion>> = _suggestions.asStateFlow()
-    private var suggestionJob: kotlinx.coroutines.Job? = null
 
     private val _pack = MutableStateFlow<ApiResult<PackList>?>(null)
     val pack: StateFlow<ApiResult<PackList>?> = _pack.asStateFlow()
@@ -148,12 +128,10 @@ class LiveViewModel(
     }
 
     private fun reset() {
-        _schedule.value = null; _today.value = null; _todos.value = null; _myWeek.value = null; _weatherPlace.value = null; _day.value = null; dayId = null; _days.value = null
+        _schedule.value = null; _today.value = null; _todos.value = null; _weatherPlace.value = null; _day.value = null; dayId = null; _days.value = null
         _own.value = null; _draft.value = emptyMap(); _summary.value = null; _requests.value = null; _team.value = null
-        _shopping.value = null; _onlyMine.value = false; _suggestions.value = emptyList(); _shopUndo.value = null
         _pack.value = null; _templates.value = null; _emergency.value = null; _emergencyStale.value = false; _infos.value = null
         _notice.value = null; _busy.value = false; addingTodo = false
-        suggestionJob?.cancel()
         writer.clear()
     }
 
@@ -170,7 +148,6 @@ class LiveViewModel(
             if (_team.value != null) loadTeam(silent = true)
             if (_requests.value != null) loadRequests(silent = true)
         }
-        if (touches("einkauf") && _shopping.value != null) loadShopping(silent = true)
         if (touches("packliste") && _pack.value != null) loadPack(silent = true)
         if (touches("notfall", "info")) {
             loadEmergency(silent = true)
@@ -242,15 +219,6 @@ class LiveViewModel(
         viewModelScope.launch(Background()) {
             val result = api.weather(id)
             if (campId == id) _weatherPlace.value = (result as? ApiResult.Ok)?.value?.place
-        }
-    }
-
-    /** Die eigenen Dienste der nächsten sieben Tage («Mein Bereich» des Teams); fehlt das Recht, bleibt es leer. */
-    fun loadMyWeek() {
-        val id = campId ?: return
-        viewModelScope.launch(Background()) {
-            val result = api.myWeek(id)
-            if (campId == id) _myWeek.value = (result as? ApiResult.Ok)?.value
         }
     }
 
@@ -411,111 +379,6 @@ class LiveViewModel(
             _notice.value = if (date == null) LiveNotice.DEADLINE_CLEARED else LiveNotice.DEADLINE_SET
         }
 
-    // ---- Einkauf ----
-
-    fun loadShopping(silent: Boolean = false): Unit = launchLoad(_shopping, silent, { api.shoppingTotals(it, _onlyMine.value) })
-
-    fun setOnlyMine(only: Boolean) {
-        if (_onlyMine.value == only) return
-        _onlyMine.value = only
-        loadShopping(silent = false)
-    }
-
-    /** Fragt die Vorschläge zum Anfang des getippten Namens (nach einer kurzen Pause, nur der letzte Aufruf zählt). */
-    fun suggest(prefix: String) {
-        val id = campId ?: return
-        suggestionJob?.cancel()
-        if (prefix.isBlank()) {
-            _suggestions.value = emptyList()
-            return
-        }
-        suggestionJob = viewModelScope.launch(Background()) {
-            kotlinx.coroutines.delay(SUGGEST_DELAY_MS)
-            val result = api.suggestions(id, prefix)
-            if (campId == id) _suggestions.value = (result as? ApiResult.Ok)?.value?.suggestions.orEmpty()
-        }
-    }
-
-    fun clearSuggestions() {
-        suggestionJob?.cancel()
-        _suggestions.value = emptyList()
-    }
-
-    fun addShopItem(name: String, amount: Double?, unit: String, buyerId: String?, onDone: () -> Unit = {}) {
-        val body = buildJsonObject {
-            put("name", name.trim())
-            amount?.let { put("menge", it) }
-            unit.takeIf { it.isNotBlank() }?.let { put("einheit", it.trim()) }
-            buyerId?.let { put("einkaeuferPersonId", it) }
-        }
-        send({ addShopItem(name, amount, unit, buyerId, onDone) }, { api.addShopItem(it, body) }, check = { loadShopping(silent = true) }) { item ->
-            _shopUndo.value = item
-            loadShopping(silent = true)
-            onDone()
-        }
-    }
-
-    fun dismissShopUndo() {
-        _shopUndo.value = null
-    }
-
-    /** Nimmt den eben angelegten Artikel wieder von der Liste. */
-    fun undoShopAdd() {
-        val item = _shopUndo.value ?: return
-        _shopUndo.value = null
-        send({ undoShopAdd() }, { api.deleteShopItem(it, item.id, item.version) }) { loadShopping(silent = true) }
-    }
-
-    /** Ändert den einen Artikel hinter einer Zeile (Name, Menge, Einheit, Einkaufende Person). */
-    fun changeShopItem(line: ShopLine, fields: Map<String, JsonElement>, onDone: () -> Unit = {}) {
-        val entry = line.entries.singleOrNull() ?: return
-        submit(line.name, fields, entry.version, { id, body -> api.changeShopItem(id, entry.id, body) }, { loadShopping() }) { loadShopping(silent = true); onDone() }
-    }
-
-    /** Hakt eine Zeile ab (alle Artikel dahinter) oder macht sie wieder offen. Der Haken erscheint sofort und springt zurück, wenn es scheitert. */
-    fun toggleShopLine(line: ShopLine) {
-        val id = campId ?: return
-        val done = !line.done
-        writer.dismissError()
-        updateShopping { list -> list.map { if (sameLine(it, line)) it.copy(done = done) else it } }
-        viewModelScope.launch {
-            var failure: ApiResult.Failure? = null
-            var written = 0
-            for (entry in line.entries) {
-                val result = api.changeShopItem(id, entry.id, buildJsonObject { put("version", entry.version); put("erledigt", done) })
-                if (result is ApiResult.Failure) {
-                    failure = result
-                    break
-                }
-                written++
-            }
-            if (failure != null) {
-                updateShopping { list -> list.map { if (sameLine(it, line)) it.copy(done = !done) else it } }
-                // Hat ein Teil der Artikel schon gewechselt, stimmt die Anzeige nur nach dem Neuladen.
-                if (failure.conflict != null || written > 0) loadShopping(silent = true)
-                writer.fail(failure) { toggleShopLine(line.copy(done = !done)) }
-            } else {
-                loadShopping(silent = true)
-            }
-        }
-    }
-
-    fun deleteShopLine(line: ShopLine): Unit =
-        send({ deleteShopLine(line) }, { id ->
-            var last: ApiResult<Unit> = ApiResult.Ok(Unit)
-            for (entry in line.entries) {
-                last = api.deleteShopItem(id, entry.id, entry.version)
-                if (last is ApiResult.Failure) break
-            }
-            last
-        }, onFail = { loadShopping(silent = true) }) { loadShopping(silent = true) }
-
-    private fun sameLine(total: ShopTotal, line: ShopLine) = total.entries.map { it.id } == line.entries.map { it.id }
-
-    private fun updateShopping(change: (List<ShopTotal>) -> List<ShopTotal>) {
-        _shopping.update { state -> (state as? ApiResult.Ok)?.let { ApiResult.Ok(change(it.value)) } ?: state }
-    }
-
     // ---- Packliste ----
 
     fun loadPack(silent: Boolean = false): Unit = launchLoad(_pack, silent, api::packList)
@@ -638,7 +501,6 @@ class LiveViewModel(
     }
 
     private companion object {
-        const val SUGGEST_DELAY_MS = 250L
         const val NEEDS_REQUEST_CODE = "ANFRAGE_NOETIG"
         const val NO_REQUEST_NEEDED_CODE = "KEINE_ANFRAGE_NOETIG"
         const val REQUEST_OPEN_CODE = "ANFRAGE_OFFEN"

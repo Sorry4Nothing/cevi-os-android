@@ -52,16 +52,7 @@
         <item quantity="other">%d Anfragen offen</item>
     </plurals>
     <string name="plan_ov_count">Nur auf diesem Telefon</string>
-    <plurals name="plan_ov_with_others">
-        <item quantity="one">mit einer anderen Person</item>
-        <item quantity="other">mit %d anderen</item>
-    </plurals>
-    <string name="plan_ov_trip_title">%1$s: %2$s</string>
     <string name="plan_ov_group_word">Gruppe</string>
-    <string name="plan_ov_your_place">Dein Platz</string>
-    <string name="plan_ov_my_shifts">Meine Dienste</string>
-    <string name="plan_ov_all">Alle</string>
-    <string name="plan_ov_pick_shift">Welcher Dienst?</string>
     <string name="back_to_plan">Zurück zu Einteilung</string>
 
     <!-- B6-01 Teilnehmende -->
@@ -91,7 +82,6 @@
     <string name="trips_search">Fahrt suchen</string>
 
     <!-- B6-02 Zimmer, B6-03 Fahrten, B6-04 Gruppen -->
-    <string name="rooms_team_hint">Du siehst nur dein Zimmer.</string>
     <string name="rooms_member_title">%1$s, %2$s</string>
     <string name="rooms_actions_named">Aktionen für %s</string>
     <string name="rooms_fill_short">%1$d von %2$d</string>

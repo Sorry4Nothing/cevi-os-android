@@ -1,7 +1,6 @@
 package io.github.sorry4nothing.cevios.lager
 
 import io.github.sorry4nothing.cevios.net.ApiClient
-import io.github.sorry4nothing.cevios.net.ApiError
 import io.github.sorry4nothing.cevios.net.ApiResult
 import io.github.sorry4nothing.cevios.net.SessionStorage
 import kotlinx.coroutines.runBlocking
@@ -25,7 +24,7 @@ import org.junit.Test
 import org.junit.rules.Timeout
 import java.util.concurrent.TimeUnit
 
-/** Anwesenheit, Tagesseiten, Einkauf, Packliste, Notfall, Infos und To-dos gegen einen Fake-Server: Pfade, Felder, Konflikt. */
+/** Anwesenheit, Tagesseiten, Packliste, Notfall, Infos und To-dos gegen einen Fake-Server: Pfade, Felder, Konflikt. */
 class LiveApiTest {
     @get:Rule val timeout: Timeout = Timeout(30, TimeUnit.SECONDS)
     private lateinit var server: MockWebServer
@@ -195,50 +194,6 @@ class LiveApiTest {
         assertNull(today.day)
         assertNull(today.weather)
         assertEquals("Küche", today.shifts!!.duties.single().name)
-    }
-
-    @Test
-    fun myWeekReadsTheOwnShifts() {
-        server.enqueue(json(200, """{"von":"2027-07-19","bis":"2027-07-25","aufgaben":null,"schichten":[{"id":"$a","version":1,"dienstId":"$b","lagertagId":"$a","datum":"2027-07-20","tagesabschnittId":"$b","personId":"$a","teilnehmerId":null,"name":"Lea","ceviName":null,"stufe":null,"dienst":{"id":"$b","name":"Küche","nacht":false}}],"hoecks":null}"""))
-        val week = (runBlocking { api.myWeek(camp) } as ApiResult.Ok).value
-        assertEquals("Küche", week.shifts!!.single().duty!!.name)
-    }
-
-    // ---- Einkauf ----
-
-    @Test
-    fun shoppingTotalsKeepTheEntriesBehindALine() {
-        server.enqueue(json(200, """{"artikel":[{"name":"Reis","menge":12.0,"einheit":"kg","warengruppe":"vorrat","einkaeuferPersonId":null,"einkaeufer":null,"erledigt":false,"anzahl":3,"eintraege":[{"id":"$a","version":1},{"id":"$b","version":2}]}],"naechster":null}"""))
-        val items = (runBlocking { api.shoppingTotals(camp, mine = true) } as ApiResult.Ok).value
-        assertEquals("GET /api/v1/lager/$camp/einkauf/zusammen?limit=200&einkaeufer=ich HTTP/1.1", server.takeRequest().requestLine)
-        assertEquals(3, items.single().count)
-        assertEquals(ShopGroup.PANTRY, items.single().group)
-        assertEquals(2, items.single().entries.size)
-    }
-
-    @Test
-    fun suggestionsEncodeTheTypedPrefix() {
-        server.enqueue(json(200, """{"vorschlaege":[{"name":"Käse","haeufigkeit":4}]}"""))
-        val result = (runBlocking { api.suggestions(camp, " Kä se") } as ApiResult.Ok).value
-        assertEquals("GET /api/v1/lager/$camp/einkauf/vorschlaege?limit=8&q=K%C3%A4+se HTTP/1.1", server.takeRequest().requestLine)
-        assertEquals("Käse", result.suggestions.single().name)
-    }
-
-    @Test
-    fun tickingAnArticleNamesTheVersion() {
-        server.enqueue(json(200, """{"id":"$a","version":4,"name":"Reis","menge":null,"einheit":null,"warengruppe":"vorrat","einkaeuferPersonId":null,"einkaeufer":null,"erledigt":true}"""))
-        val body = buildJsonObject { put("version", 3); put("erledigt", true) }
-        val item = (runBlocking { api.changeShopItem(camp, a, body) } as ApiResult.Ok).value
-        assertEquals("PATCH /api/v1/lager/$camp/einkauf/$a HTTP/1.1", server.takeRequest().requestLine)
-        assertTrue(item.done)
-    }
-
-    @Test
-    fun shopVersionConflictCarriesTheCurrentState() {
-        server.enqueue(json(409, """{"code":"VERSION_KONFLIKT","message":"x","aktuell":{"id":"$a","version":5,"name":"Reis neu"},"abweichend":["name"]}"""))
-        val failure = runBlocking { api.changeShopItem(camp, a, buildJsonObject { put("version", 4); put("name", "Meiner") }) } as ApiResult.Failure
-        assertEquals(ApiError.VERSION_CONFLICT, failure.error)
-        assertEquals(5L, conflictVersion(failure.conflict!!))
     }
 
     // ---- Packliste ----

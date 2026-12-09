@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-// Modelle des Schnitts «Im Lager»: Anwesenheit, Tagesseiten, Einkauf, Packliste, Notfall, Infos, To-dos. Die Namen der Felder
+// Modelle des Schnitts «Im Lager»: Anwesenheit, Tagesseiten, Packliste, Notfall, Infos, To-dos. Die Namen der Felder
 // bleiben über `@SerialName` die des Servers; Bezeichner im Code sind englisch.
 
 // ---- Anwesenheit ----
@@ -181,76 +181,6 @@ data class DayListEntry(val lagertagId: String, @SerialName("datum") val date: S
 @Serializable
 data class DayList(@SerialName("tage") val days: List<DayListEntry> = emptyList())
 
-// ---- Einkauf ----
-
-/** Die Abteilungen der Einkaufsliste in der Reihenfolge, in der man durch den Laden geht. */
-enum class ShopGroup(val wire: String) {
-    PRODUCE("obst_gemuese"),
-    BREAD("brot"),
-    DAIRY("milch_kaese"),
-    MEAT("fleisch_fisch"),
-    PANTRY("vorrat"),
-    DRINKS("getraenke"),
-    HOUSEHOLD("haushalt"),
-    OTHER("diverses"),
-    ;
-
-    companion object {
-        fun from(wire: String?): ShopGroup = entries.firstOrNull { it.wire == wire } ?: OTHER
-    }
-}
-
-@Serializable
-data class ShopPerson(val id: String, val name: String? = null, val ceviName: String? = null) {
-    val display: String get() = RessortPerson(id, name, ceviName).display
-}
-
-@Serializable
-data class ShopItem(
-    val id: String,
-    val version: Long,
-    val name: String,
-    @SerialName("menge") val amount: Double? = null,
-    @SerialName("einheit") val unit: String? = null,
-    @SerialName("warengruppe") val groupWire: String = "diverses",
-    @SerialName("einkaeuferPersonId") val buyerId: String? = null,
-    @SerialName("einkaeufer") val buyer: ShopPerson? = null,
-    @SerialName("erledigt") val done: Boolean = false,
-) {
-    val group: ShopGroup get() = ShopGroup.from(groupWire)
-}
-
-@Serializable
-data class ShopPage(@SerialName("artikel") val items: List<ShopItem> = emptyList(), @SerialName("naechster") val next: String? = null)
-
-@Serializable
-data class ShopEntry(val id: String, val version: Long)
-
-/** Eine Zeile der zusammengezählten Liste; `entries` sind die Artikel dahinter (nach dem Abhaken ändert die App jeden). */
-@Serializable
-data class ShopTotal(
-    val name: String,
-    @SerialName("menge") val amount: Double? = null,
-    @SerialName("einheit") val unit: String? = null,
-    @SerialName("warengruppe") val groupWire: String = "diverses",
-    @SerialName("einkaeuferPersonId") val buyerId: String? = null,
-    @SerialName("einkaeufer") val buyer: ShopPerson? = null,
-    @SerialName("erledigt") val done: Boolean = false,
-    @SerialName("anzahl") val count: Int = 1,
-    @SerialName("eintraege") val entries: List<ShopEntry> = emptyList(),
-) {
-    val group: ShopGroup get() = ShopGroup.from(groupWire)
-}
-
-@Serializable
-data class ShopTotalPage(@SerialName("artikel") val items: List<ShopTotal> = emptyList(), @SerialName("naechster") val next: String? = null)
-
-@Serializable
-data class ShopSuggestion(val name: String, @SerialName("haeufigkeit") val frequency: Int = 0)
-
-@Serializable
-data class ShopSuggestions(@SerialName("vorschlaege") val suggestions: List<ShopSuggestion> = emptyList())
-
 // ---- Packliste ----
 
 enum class PackState(val wire: String) {
@@ -386,7 +316,7 @@ data class CampTodo(
 @Serializable
 data class CampTodoList(@SerialName("todos") val todos: List<CampTodo> = emptyList())
 
-// ---- Heute und Meine Woche ----
+// ---- Heute ----
 
 @Serializable
 data class TodayWeather(@SerialName("tag") val day: WeatherDay? = null, @SerialName("stand") val updatedAt: String? = null)
@@ -415,26 +345,4 @@ data class TodayDay(
 data class TodayShiftPlan(
     @SerialName("dienste") val duties: List<Duty> = emptyList(),
     @SerialName("schichten") val shifts: List<Shift> = emptyList(),
-)
-
-/** Eine eigene Schicht in «Meine Woche»: Tag, Abschnitt und der Dienst. */
-@Serializable
-data class MyShift(
-    val id: String,
-    val dienstId: String,
-    val lagertagId: String,
-    @SerialName("datum") val date: String,
-    val tagesabschnittId: String,
-    @SerialName("dienst") val duty: MyDuty? = null,
-)
-
-@Serializable
-data class MyDuty(val id: String, val name: String, @SerialName("nacht") val night: Boolean = false)
-
-/** `GET …/meine-woche`: die sieben Tage ab heute; Teile, die die Rolle nicht lesen darf, sind `null`. Die App zeigt daraus nur die eigenen Dienste. */
-@Serializable
-data class MyWeek(
-    @SerialName("von") val from: String,
-    @SerialName("bis") val until: String,
-    @SerialName("schichten") val shifts: List<MyShift>? = null,
 )

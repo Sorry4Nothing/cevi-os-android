@@ -115,39 +115,6 @@
     <string name="att_notice_deadline_cleared">Die Frist ist aufgehoben.</string>
     <string name="att_notice_reloaded">Einige Felder brauchen jetzt eine Anfrage. Der Stand ist neu geladen.</string>
 
-    <!-- Einkaufsliste (L28) -->
-    <string name="shop_title">Einkaufsliste</string>
-    <string name="shop_loading">Einkaufsliste wird geladen</string>
-    <string name="shop_empty_title">Die Liste ist leer</string>
-    <string name="shop_empty_text">Füge den ersten Artikel hinzu.</string>
-    <string name="shop_add">Artikel hinzufügen</string>
-    <string name="shop_change">Artikel ändern</string>
-    <string name="shop_only_mine">Nur was ich einkaufe</string>
-    <string name="shop_none_mine">Du kaufst gerade nichts ein.</string>
-    <string name="shop_buys">%1$s kauft ein</string>
-    <string name="shop_summed">zusammengezählt aus %1$d Einträgen</string>
-    <string name="shop_copy">Als Text kopieren</string>
-    <string name="shop_copied">Die Liste ist kopiert. Sie enthält nur die offenen Artikel.</string>
-    <string name="shop_added">%1$s hinzugefügt.</string>
-    <string name="shop_actions_named">Aktionen für %1$s</string>
-    <string name="shop_delete_title">%1$s löschen?</string>
-    <string name="shop_delete_text">Der Artikel verschwindet von der Liste.</string>
-    <string name="shop_name">Artikel</string>
-    <string name="shop_name_missing">Gib einen Artikel ein.</string>
-    <string name="shop_amount">Menge</string>
-    <string name="shop_amount_invalid">Gib eine Zahl ein, zum Beispiel 1,5.</string>
-    <string name="shop_unit">Einheit</string>
-    <string name="shop_buyer">Wer kauft ein?</string>
-    <string name="shop_buyer_nobody">Niemand</string>
-    <string name="shop_buyer_me">Ich</string>
-    <string name="shop_group_produce">Früchte und Gemüse</string>
-    <string name="shop_group_bread">Brot</string>
-    <string name="shop_group_dairy">Milch und Käse</string>
-    <string name="shop_group_meat">Fleisch und Fisch</string>
-    <string name="shop_group_pantry">Trockenes</string>
-    <string name="shop_group_drinks">Getränke</string>
-    <string name="shop_group_household">Haushalt</string>
-    <string name="shop_group_other">Diverses</string>
 
     <!-- Packliste (L29) -->
     <string name="pack_title">Packliste</string>
@@ -218,11 +185,7 @@
     <string name="infos_field_text">Text</string>
 
     <!-- Mein Bereich (L3) -->
-    <string name="team_my_area">Mein Bereich</string>
     <string name="start_open_today">Heute öffnen</string>
-    <string name="team_my_duties">Meine Dienste</string>
-    <string name="team_duty_line">%1$s, %2$s</string>
-    <string name="team_pack_row">%1$d von %2$d gepackt</string>
     <string name="weather_place_none">Zum Lager ist noch kein Ort eingetragen, darum gibt es kein Wetter. Die Lagerleitung kann ihn im Web ergänzen.</string>
     <string name="weather_place_not_found">Zum Ort des Lagers gibt es keine Wetterdaten. Prüfe im Web, ob der Ort richtig geschrieben ist.</string>
     <string name="weather_place_ambiguous">Der Ort des Lagers passt auf mehrere Orte. Ergänze im Web die Postleitzahl, dann erscheint das Wetter.</string>

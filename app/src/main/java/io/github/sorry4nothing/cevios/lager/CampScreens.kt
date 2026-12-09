@@ -93,8 +93,6 @@ import java.time.format.DateTimeFormatter
 private fun roleText(role: CampRole) = when (role) {
     CampRole.LEADERSHIP -> R.string.camp_role_leadership
     CampRole.LEADER -> R.string.camp_role_leader
-    CampRole.TEAM -> R.string.camp_role_team
-    CampRole.READ_ONLY -> R.string.camp_role_read_only
 }
 
 @StringRes

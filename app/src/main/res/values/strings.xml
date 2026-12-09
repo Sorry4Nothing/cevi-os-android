@@ -352,8 +352,6 @@
     <string name="camp_role">Deine Rolle: %1$s</string>
     <string name="camp_role_leadership">Lagerleitung</string>
     <string name="camp_role_leader">Leitung</string>
-    <string name="camp_role_team">Team</string>
-    <string name="camp_role_read_only">Nur lesen</string>
     <string name="camp_loading">Lager wird geladen</string>
     <string name="camp_closed_title">Lager abgeschlossen</string>
     <string name="camp_closed_text">Du kannst alles ansehen, aber nichts mehr ändern.</string>
@@ -729,9 +727,6 @@
     <string name="time_today">Heute, %1$s</string>
     <string name="time_yesterday">Gestern, %1$s</string>
     <string name="day_tomorrow">Morgen</string>
-    <string name="team_empty_title">Noch nichts für dich</string>
-    <string name="team_empty_text">Dienste, Zimmer und Fahrten erscheinen, sobald die Lagerleitung sie einteilt.</string>
-    <string name="team_my_tasks">Meine Aufgaben</string>
 
     <string name="more_section_plan">Planen</string>
     <string name="more_ressorts">Ressorts</string>

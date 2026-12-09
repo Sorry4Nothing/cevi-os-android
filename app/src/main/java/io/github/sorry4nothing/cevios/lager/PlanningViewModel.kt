@@ -392,7 +392,7 @@ class PlanningViewModel(
 
     fun loadTrips(silent: Boolean = false) {
         launchLoad(_trips, silent, api::trips, ::recomputePeople)
-        if (rights.seeAll) loadWithoutTrip()
+        loadWithoutTrip()
     }
 
     private fun loadWithoutTrip() {

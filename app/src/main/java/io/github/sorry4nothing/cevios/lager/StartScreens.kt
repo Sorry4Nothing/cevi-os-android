@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,7 +67,7 @@ fun StartFab(vm: TasksViewModel, rights: TaskRights) {
 }
 
 /**
- * Start der Lagerleitung und der Leitung (Board L2): Fortschritt, Lager-Check, «Für dich», Pinnwand und «Kommt als Nächstes».
+ * Start des Lagers (Board L2): Fortschritt, Lager-Check, «Für dich», Pinnwand und «Kommt als Nächstes».
  * Was die Rolle nicht lesen darf, fehlt.
  */
 @Composable
@@ -177,7 +176,7 @@ private fun CheckCard(check: CheckViewModel, onOpen: () -> Unit) {
     }
 }
 
-/** Die jüngsten zwei Mitteilungen der Pinnwand mit Weg zur ganzen Pinnwand (Board L2, L3). */
+/** Die jüngsten zwei Mitteilungen der Pinnwand mit Weg zur ganzen Pinnwand (Board L2). */
 @Composable
 private fun PinboardSection(comms: CommsViewModel, campId: String, onOpen: () -> Unit) {
     val posts by comms.posts.collectAsState()
@@ -205,101 +204,6 @@ private fun PinboardSection(comms: CommsViewModel, campId: String, onOpen: () ->
 }
 
 private const val START_POSTS = 2
-
-/**
- * Start des Teams (Board L3): «Dein Platz» (Heute, Dienste, Packliste), eigene Aufgaben, Pinnwand und Notfall in Reichweite.
- * Das Team erfasst keine Aufgaben (F-48): Es gibt keinen Knopf dafür. Zimmer, Fahrt und Gruppe stehen hier noch nicht
- * (Route fehlt: Sammelaufruf «Mein Bereich» mit Zimmer, Fahrt und Gruppe).
- */
-@Composable
-fun ColumnScope.TeamStart(
-    vm: TasksViewModel,
-    camp: Camp,
-    comms: CommsViewModel,
-    readPinboard: Boolean,
-    readPacking: Boolean,
-    readEmergency: Boolean,
-    onOpenTask: (String) -> Unit,
-    onOpenTasks: () -> Unit,
-    live: LiveViewModel? = null,
-    onOpenToday: () -> Unit = {},
-    onOpenShifts: () -> Unit = {},
-    onOpenPacking: () -> Unit = {},
-    onOpenPinboard: () -> Unit = {},
-    onOpenEmergency: () -> Unit = {},
-) {
-    val reloads by vm.reloads.collectAsState()
-    val tasks by vm.tasks.collectAsState()
-    val today = remember { todayInCamp() }
-    LaunchedEffect(camp.id, reloads) { vm.loadStart(silent = reloads > 0) }
-
-    when (val state = tasks) {
-        null -> CardSkeleton(stringResource(R.string.camp_start_loading), count = 2)
-        is ApiResult.Failure -> ErrorState(state.error, vm::retryTasks, Modifier.heightIn(min = 420.dp))
-        is ApiResult.Ok -> {
-            val own = TaskRules.mine(state.value, vm.self.id, MineSort.DUE, today).filterNot { it.done }
-            if (live != null) TeamPlace(live, camp, today, readPacking, onOpenToday, onOpenShifts, onOpenPacking)
-            if (own.isNotEmpty()) {
-                StartSection(
-                    stringResource(R.string.team_my_tasks),
-                    actionLabel = if (own.size > START_TASKS) stringResource(R.string.start_all_count, own.size) else null,
-                    onAction = onOpenTasks,
-                ) { TaskListGroup(own.take(START_TASKS), today, onOpenTask) }
-            }
-            if (readPinboard) PinboardSection(comms, camp.id, onOpenPinboard)
-            if (readEmergency) {
-                ListGroup {
-                    ListRow(
-                        R.drawable.ic_phone, stringResource(R.string.emerg_title), subtitle = stringResource(R.string.start_emergency_sub),
-                        onClick = onOpenEmergency, clickLabel = stringResource(R.string.emerg_title), chevron = true,
-                    )
-                }
-            }
-            if (own.isEmpty() && live == null && !readPinboard && !readEmergency) {
-                Column(Modifier.fillMaxWidth().padding(vertical = Spacing.s6), verticalArrangement = Arrangement.spacedBy(Spacing.s2)) {
-                    Text(stringResource(R.string.team_empty_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                    Text(stringResource(R.string.team_empty_text), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-/** «Dein Platz»: Heute, meine nächsten Dienste und der Stand der Packliste, je eine Zeile; was die Rolle nicht lesen darf, fehlt. */
-@Composable
-private fun TeamPlace(live: LiveViewModel, camp: Camp, today: LocalDate, readPacking: Boolean, onToday: () -> Unit, onShifts: () -> Unit, onPacking: () -> Unit) {
-    val week by live.myWeek.collectAsState()
-    val pack by live.pack.collectAsState()
-    LaunchedEffect(camp.id) {
-        live.loadMyWeek()
-        if (readPacking) live.loadPack(silent = live.pack.value is ApiResult.Ok)
-    }
-    val shifts = week?.shifts.orEmpty().sortedBy { it.date }
-    val packCount = (pack as? ApiResult.Ok)?.value?.let(LiveRules::packCount)
-    val started = parseDay(camp.from)?.let { !today.isBefore(it) } ?: false
-    StartSection(stringResource(R.string.start_your_place)) {
-        ListGroup {
-            ListRow(
-                R.drawable.ic_home, stringResource(R.string.today_title),
-                subtitle = if (started) dayTitle(today.toString()) else stringResource(R.string.start_today_sub_none),
-                onClick = onToday, clickLabel = stringResource(R.string.today_title), chevron = true,
-            )
-            shifts.firstOrNull()?.let { first ->
-                ListDivider()
-                val line = stringResource(R.string.team_duty_line, first.duty?.name ?: stringResource(R.string.today_duty_unknown), dayTitle(first.date))
-                ListRow(R.drawable.ic_clock, stringResource(R.string.team_my_duties), subtitle = line, onClick = onShifts, clickLabel = stringResource(R.string.team_my_duties), chevron = true)
-            }
-            if (readPacking) {
-                ListDivider()
-                ListRow(
-                    R.drawable.ic_bring_along, stringResource(R.string.pack_title),
-                    subtitle = packCount?.let { (done, total) -> stringResource(R.string.team_pack_row, done, total) },
-                    onClick = onPacking, clickLabel = stringResource(R.string.pack_title), chevron = true,
-                )
-            }
-        }
-    }
-}
 
 /** Abschnitt des Starts: Überschrift mit Textknopf, darunter der Inhalt. */
 @Composable

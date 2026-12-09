@@ -117,7 +117,7 @@ fun TripsScreen(
                                 val missing = without[direction].orEmpty()
                                 if (list.isEmpty() && missing.isEmpty()) return@forEach
                                 SectionTitle(stringResource(if (direction == TripDirection.THERE) R.string.trips_there else R.string.trips_back), Modifier.padding(top = Spacing.s2))
-                                if (missing.isNotEmpty() && rights.seeAll) {
+                                if (missing.isNotEmpty()) {
                                     Column {
                                         NoticeBanner(NoticeKind.WARNING, pluralStringResource(R.plurals.trips_without, missing.size, missing.size))
                                         TextActionButton(stringResource(if (rights.edit) R.string.trips_assign else R.string.trips_show_without), { assigning = TripAssign(direction, null) })

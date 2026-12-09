@@ -26,7 +26,7 @@ class ArchiveLogicTest {
     @Test
     fun addressBookIsForTheLeadershipOnly() {
         assertTrue(ArchiveRights.of(defaultPermissions(CampRole.LEADERSHIP, false)).readAddressBook)
-        listOf(CampRole.LEADER, CampRole.TEAM, CampRole.READ_ONLY).forEach {
+        listOf(CampRole.LEADER).forEach {
             val rights = ArchiveRights.of(defaultPermissions(it, false))
             assertFalse(it.name, rights.readAddressBook || rights.editAddressBook || rights.editSchedule)
         }
@@ -36,8 +36,6 @@ class ArchiveLogicTest {
     fun documentsAreEditedByLeadershipAndLeaderAndNothingChangesInAClosedCamp() {
         assertTrue(ArchiveRights.of(defaultPermissions(CampRole.LEADERSHIP, false)).editDocuments)
         assertTrue(ArchiveRights.of(defaultPermissions(CampRole.LEADER, false)).editDocuments)
-        assertFalse(ArchiveRights.of(defaultPermissions(CampRole.TEAM, false)).editDocuments)
-        assertFalse(ArchiveRights.of(defaultPermissions(CampRole.READ_ONLY, false)).editDocuments)
         val closed = ArchiveRights.of(defaultPermissions(CampRole.LEADERSHIP, true))
         assertTrue(closed.readAddressBook)
         assertFalse(closed.editDocuments || closed.editAddressBook || closed.editSchedule)

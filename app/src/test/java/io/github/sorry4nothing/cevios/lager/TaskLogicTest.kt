@@ -155,14 +155,11 @@ class TaskLogicTest {
     @Test
     fun rightsFollowTheRole() {
         val leadership = TaskRights.of(defaultPermissions(CampRole.LEADERSHIP, false))
-        val team = TaskRights.of(defaultPermissions(CampRole.TEAM, false))
-        val reading = TaskRights.of(defaultPermissions(CampRole.READ_ONLY, false))
-        assertTrue(leadership.edit && leadership.seeLeadershipStart && leadership.editRessorts)
-        // Das Team setzt nur den Status; es sieht weder Ressorts noch Verlauf noch den Start der Leitung.
-        assertTrue(team.setStatus)
-        assertFalse(team.edit || team.readRessorts || team.readHistory || team.seeLeadershipStart)
-        assertFalse(reading.edit || reading.setStatus)
-        assertTrue(reading.readAll)
+        assertTrue(leadership.edit && leadership.editRessorts)
+        val own = TaskRights.of(CampPermissions(CampRole.LEADER, readOnly = false, granted = setOf("aufgaben.eigene")))
+        // Wer nur eigene Aufgaben hat, setzt nur den Status.
+        assertTrue(own.setStatus)
+        assertFalse(own.edit || own.readRessorts || own.readHistory || own.readAll)
         // Ein abgeschlossenes Lager lässt nichts mehr ändern.
         assertFalse(TaskRights.of(defaultPermissions(CampRole.LEADERSHIP, true)).let { it.edit || it.setStatus || it.editRessorts })
     }

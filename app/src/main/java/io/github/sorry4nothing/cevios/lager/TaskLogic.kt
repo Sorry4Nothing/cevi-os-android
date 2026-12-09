@@ -24,12 +24,11 @@ data class TaskRights(
     val readRessorts: Boolean,
     val editRessorts: Boolean,
     val readHistory: Boolean,
-    val seeLeadershipStart: Boolean,
 ) {
     companion object {
         /**
          * `aufgaben.bearbeiten` ändert alle Aufgaben und liest auch alle; `aufgaben.eigene` setzt nur den Status eigener Aufgaben
-         * (das Team sieht nur seine eigenen). Ist das Lager geschlossen, bleibt nichts zum Ändern.
+         * (ohne Leserecht sieht die Person nur ihre eigenen). Ist das Lager geschlossen, bleibt nichts zum Ändern.
          */
         fun of(p: CampPermissions) = TaskRights(
             edit = p.mayWrite("aufgaben.bearbeiten"),
@@ -38,7 +37,6 @@ data class TaskRights(
             readRessorts = p.may("ressorts.lesen"),
             editRessorts = p.mayWrite("ressorts.bearbeiten"),
             readHistory = p.may("verlauf.lesen"),
-            seeLeadershipStart = p.seesLeadershipStart,
         )
     }
 }

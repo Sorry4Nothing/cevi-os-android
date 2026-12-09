@@ -85,15 +85,6 @@ class BetriebTest {
         assertEquals(2, PlanOverviewRules.openDuties(plan, schedule))
     }
 
-    @Test
-    fun `die Gruppe der Person und ihre Dienste kommen aus dem Stand`() {
-        val group = Group("g", 1, "Wölfe", people = listOf(GroupPerson(a, "Kiesel", null, "leitung")))
-        assertEquals(group, PlanOverviewRules.groupOf(listOf(group), a))
-        assertNull(PlanOverviewRules.groupOf(listOf(group), b))
-        val shifts = listOf(Shift("2", 1, "d", "t", "2027-07-15", "s", personId = a, name = "A"), Shift("1", 1, "d", "t", "2027-07-13", "s", personId = a, name = "A"), Shift("3", 1, "d", "t", "2027-07-14", "s", personId = b, name = "B"))
-        assertEquals(listOf("1", "2"), PlanOverviewRules.ownShifts(ShiftPlan(emptyList(), shifts, emptyList()), a).map { it.id })
-    }
-
     // ---- B6-01: Suche und Filter ----
 
     @Test

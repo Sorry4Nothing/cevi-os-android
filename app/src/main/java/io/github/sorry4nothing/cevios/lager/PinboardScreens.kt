@@ -240,19 +240,13 @@ private fun audienceText(post: Post, choices: RecipientChoices): String {
     val ressorts = r.ressortIds.mapNotNull(choices::ressortName)
     val groups = r.groupIds.mapNotNull(choices::groupName)
     // Namen, die die App nicht kennt (kein Recht, Ressorts oder Gruppen zu lesen), zählt sie nur.
-    val parts = r.roles.map { stringResource(roleText(it)) } +
+    val parts = r.roles.map { stringResource(R.string.recipient_leadership) }.distinct() +
         ressorts.map { stringResource(R.string.recipient_ressort, it) } +
         (r.ressortIds.size - ressorts.size).takeIf { it > 0 }?.let { listOf(pluralStringResource(R.plurals.post_ressorts, it, it)) }.orEmpty() +
         groups.map { stringResource(R.string.recipient_group, it) } +
         (r.groupIds.size - groups.size).takeIf { it > 0 }?.let { listOf(pluralStringResource(R.plurals.post_groups, it, it)) }.orEmpty() +
         r.people.size.takeIf { it > 0 }?.let { listOf(pluralStringResource(R.plurals.post_persons, it, it)) }.orEmpty()
     return if (r.everyone || parts.isEmpty()) stringResource(R.string.post_to_all) else stringResource(R.string.post_to, parts.joinToString(", "))
-}
-
-private fun roleText(role: String): Int = when (role) {
-    "leitung" -> R.string.recipient_leadership
-    "team" -> R.string.recipient_team
-    else -> R.string.recipient_read
 }
 
 private fun copyToClipboard(context: Context, text: String) {
@@ -454,9 +448,9 @@ fun PostEditorScreen(
                     stringResource(R.string.recipient_all), draft.roles.isEmpty() && draft.ressortIds.isEmpty() && draft.groupIds.isEmpty() && draft.peopleIds.isEmpty(),
                     { draft = draft.copy(roles = emptySet(), ressortIds = emptySet(), groupIds = emptySet(), peopleIds = emptySet()) }, role = Role.Checkbox,
                 )
-                listOf("leitung", "team", "lesen").forEach { role ->
+                listOf("leitung").forEach { role ->
                     PickPill(
-                        stringResource(roleText(role)), role in draft.roles,
+                        stringResource(R.string.recipient_leadership), role in draft.roles,
                         { draft = draft.copy(roles = if (role in draft.roles) draft.roles - role else draft.roles + role) },
                         role = Role.Checkbox,
                     )

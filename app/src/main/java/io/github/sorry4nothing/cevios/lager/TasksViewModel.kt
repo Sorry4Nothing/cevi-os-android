@@ -783,17 +783,17 @@ class TasksViewModel(
 
     // ---- Start ----
 
-    /** Lädt, was der Start zeigt. Die Lagerleitung und die Leitung sehen alles, was die Rolle liest; fehlt ein Recht, fehlt der Teil. */
+    /** Lädt, was der Start zeigt. Fehlt ein Recht, fehlt der Teil. */
     fun loadStart(silent: Boolean) {
         val id = campId ?: return
         viewModelScope.launch(Background()) {
             if (!silent) _start.value = StartData()
             val now = today()
             val data = coroutineScope {
-                val start = async { if (rights.seeLeadershipStart) api.start(id) else null }
-                val meetings = async { if (rights.seeLeadershipStart) api.meetings(id, now.toString()) else null }
-                val weather = async { if (rights.seeLeadershipStart) api.weather(id) else null }
-                val todayPage = async { if (rights.seeLeadershipStart) api.today(id) else null }
+                val start = async { api.start(id) }
+                val meetings = async { api.meetings(id, now.toString()) }
+                val weather = async { api.weather(id) }
+                val todayPage = async { api.today(id) }
                 val news = async { api.notifications(id) }
                 StartData(
                     start = start.await(),

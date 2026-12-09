@@ -9,10 +9,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.net.URLEncoder
 
 /**
- * Die Routen von «Im Lager»: Heute, Tagesseiten, Anwesenheit, Einkauf, Packliste, Notfall, Infos und eigene To-dos. Der Server kennt
+ * Die Routen von «Im Lager»: Heute, Tagesseiten, Anwesenheit, Packliste, Notfall, Infos und eigene To-dos. Der Server kennt
  * für diese Objekte keine Operationen der Offline-Warteschlange: Änderungen gehen direkt hinaus und brauchen Netz. Zeilen mit Version
  * (Tagesseite, Block, Artikel, Info-Abschnitt, Anfrage) nennen die zuletzt gesehene `version`; stimmt sie nicht, antwortet der Server
  * mit `VERSION_KONFLIKT` (`ApiResult.Failure.conflict`). Anwesenheit, Zustand der Packliste, eigene Punkte und To-dos haben keine
@@ -28,7 +27,6 @@ class LiveApi(private val api: ApiClient) {
     /** Nur für `ort`: den Grund, warum «Heute» oder die Tagesseite kein Wetter zeigen. */
     suspend fun weather(campId: String): ApiResult<Weather> = api.get("/api/v1/lager/$campId/wetter")
 
-    suspend fun myWeek(campId: String): ApiResult<MyWeek> = api.get("/api/v1/lager/$campId/meine-woche")
 
     // ---- Anwesenheit ----
 
@@ -119,52 +117,6 @@ class LiveApi(private val api: ApiClient) {
     suspend fun deleteBlock(campId: String, dayId: String, block: DayBlock): ApiResult<Unit> =
         api.delete("/api/v1/lager/$campId/tagesseiten/$dayId/bloecke/${block.id}?version=${block.version}")
 
-    // ---- Einkauf ----
-
-    /** Alle Artikel (ohne gelöschte); mit `mine` nur die, die die Person selbst einkauft. */
-    suspend fun shopping(campId: String, mine: Boolean): ApiResult<List<ShopItem>> {
-        val all = mutableListOf<ShopItem>()
-        var after: String? = null
-        repeat(MAX_PAGES) {
-            val path = "/api/v1/lager/$campId/einkauf?limit=$PAGE_SIZE" + (if (mine) "&einkaeufer=ich" else "") + (after?.let { "&nach=$it" } ?: "")
-            when (val page = api.get<ShopPage>(path)) {
-                is ApiResult.Failure -> return page
-                is ApiResult.Ok -> {
-                    all += page.value.items
-                    after = page.value.next ?: return ApiResult.Ok(all)
-                }
-            }
-        }
-        return ApiResult.Ok(all)
-    }
-
-    /** Gleiche Artikel in einer Zeile, die Mengen summiert (nie über verschiedene Einheiten). */
-    suspend fun shoppingTotals(campId: String, mine: Boolean): ApiResult<List<ShopTotal>> {
-        val all = mutableListOf<ShopTotal>()
-        var after: String? = null
-        repeat(MAX_PAGES) {
-            val path = "/api/v1/lager/$campId/einkauf/zusammen?limit=$PAGE_SIZE" + (if (mine) "&einkaeufer=ich" else "") + (after?.let { "&nach=$it" } ?: "")
-            when (val page = api.get<ShopTotalPage>(path)) {
-                is ApiResult.Failure -> return page
-                is ApiResult.Ok -> {
-                    all += page.value.items
-                    after = page.value.next ?: return ApiResult.Ok(all)
-                }
-            }
-        }
-        return ApiResult.Ok(all)
-    }
-
-    /** Die häufigsten Artikelnamen des Lagers, die so beginnen (höchstens 50, eine Abfrage). */
-    suspend fun suggestions(campId: String, prefix: String): ApiResult<ShopSuggestions> =
-        api.get("/api/v1/lager/$campId/einkauf/vorschlaege?limit=$SUGGESTION_LIMIT&q=" + URLEncoder.encode(prefix.trim(), "UTF-8"))
-
-    suspend fun addShopItem(campId: String, body: JsonObject): ApiResult<ShopItem> = api.post("/api/v1/lager/$campId/einkauf", body)
-
-    suspend fun changeShopItem(campId: String, itemId: String, body: JsonObject): ApiResult<ShopItem> = api.patchJson("/api/v1/lager/$campId/einkauf/$itemId", body)
-
-    suspend fun deleteShopItem(campId: String, itemId: String, version: Long): ApiResult<Unit> = api.delete("/api/v1/lager/$campId/einkauf/$itemId?version=$version")
-
     // ---- Vorlagen ----
 
     /** Die Vorlagen der Abteilung zum Anwenden (Recht `vorlagen.anwenden`, Standard nur die Lagerleitung). */
@@ -240,7 +192,6 @@ class LiveApi(private val api: ApiClient) {
     private companion object {
         const val PAGE_SIZE = 200
         const val MAX_PAGES = 10
-        const val SUGGESTION_LIMIT = 8
     }
 }
 

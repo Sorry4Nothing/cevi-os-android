@@ -28,23 +28,17 @@ class LiveLogicTest {
     @Test
     fun rightsFollowTheStandardRoles() {
         val leadership = LiveRights.of(defaultPermissions(CampRole.LEADERSHIP, false))
-        assertTrue(leadership.decideAttendance && leadership.editInfos && leadership.editShopping && leadership.editDayPages)
+        assertTrue(leadership.decideAttendance && leadership.editInfos && leadership.editDayPages)
         val leader = LiveRights.of(defaultPermissions(CampRole.LEADER, false))
-        assertTrue(leader.ownAttendance && leader.readAttendance && leader.editShopping && leader.editDayPages)
+        assertTrue(leader.ownAttendance && leader.readAttendance && leader.editDayPages)
         assertFalse(leader.decideAttendance || leader.editInfos)
-        val team = LiveRights.of(defaultPermissions(CampRole.TEAM, false))
-        assertTrue(team.ownAttendance && team.tickPacking && team.todos)
-        assertFalse(team.readShopping || team.readDayPages || team.readAttendance || team.editShopping)
-        val reader = LiveRights.of(defaultPermissions(CampRole.READ_ONLY, false))
-        assertTrue(reader.readShopping && reader.readDayPages && reader.readAttendance && reader.todos)
-        assertFalse(reader.ownAttendance || reader.tickPacking || reader.editShopping)
     }
 
     @Test
     fun aClosedCampLeavesNothingToChange() {
         val closed = LiveRights.of(defaultPermissions(CampRole.LEADERSHIP, true))
-        assertFalse(closed.ownAttendance || closed.decideAttendance || closed.editInfos || closed.editShopping || closed.tickPacking || closed.todos || closed.editDayPages)
-        assertTrue(closed.readAttendance && closed.readShopping && closed.readDayPages)
+        assertFalse(closed.ownAttendance || closed.decideAttendance || closed.editInfos || closed.tickPacking || closed.todos || closed.editDayPages)
+        assertTrue(closed.readAttendance && closed.readDayPages)
     }
 
     // ---- Anwesenheit ----
@@ -202,66 +196,6 @@ class LiveLogicTest {
         assertEquals(listOf("A", "B"), LiveRules.blocks(blocks, BlockKind.IMPORTANT).map { it.text })
         assertEquals(listOf("I"), LiveRules.blocks(blocks, BlockKind.IDEA).map { it.text })
         assertTrue(LiveRules.blocks(blocks, BlockKind.PICTURE).isEmpty())
-    }
-
-    // ---- Einkauf ----
-
-    @Test
-    fun amountsAreWrittenWithoutNeedlessZeros() {
-        assertEquals("6 kg", LiveRules.formatAmount(6.0, "kg"))
-        assertEquals("1.5 l", LiveRules.formatAmount(1.5, "l"))
-        assertEquals("0.25", LiveRules.formatAmount(0.25, null))
-        assertEquals("3", LiveRules.formatAmount(3.0, " "))
-        assertNull(LiveRules.formatAmount(null, "kg"))
-    }
-
-    @Test
-    fun amountInputAcceptsCommaAndPoint() {
-        assertEquals(1.5, LiveRules.parseAmount("1,5")!!, 0.0)
-        assertEquals(12.0, LiveRules.parseAmount(" 12 ")!!, 0.0)
-        assertNull(LiveRules.parseAmount(""))
-        assertNull(LiveRules.parseAmount("viel"))
-        assertNull(LiveRules.parseAmount("-2"))
-        assertNull(LiveRules.parseAmount("0"))
-        assertNull(LiveRules.parseAmount("1e9"))
-    }
-
-    private fun total(name: String, group: String, done: Boolean = false, amount: Double? = null, unit: String? = null, count: Int = 1, ids: List<String> = emptyList()) =
-        ShopTotal(name, amount, unit, group, done = done, count = count, entries = ids.map { ShopEntry(it, 1) })
-
-    @Test
-    fun shopSectionsFollowTheWalkThroughTheStore() {
-        val items = listOf(
-            total("Reis", "vorrat", amount = 12.0, unit = "kg", count = 3, ids = listOf("1", "2", "3")),
-            total("Äpfel", "obst_gemuese", amount = 6.0, unit = "kg", ids = listOf("4")),
-            total("Birnen", "obst_gemuese", done = true, ids = listOf("5")),
-            total("Zucker", "unbekannt", ids = listOf("6")),
-        )
-        val sections = LiveRules.shopSections(items)
-        assertEquals(listOf(ShopGroup.PRODUCE, ShopGroup.PANTRY, ShopGroup.OTHER), sections.map { it.group })
-        // Offenes vor Erledigtem
-        assertEquals(listOf("Äpfel", "Birnen"), sections[0].lines.map { it.name })
-        assertEquals("12 kg", sections[1].lines.single().amount)
-        assertEquals(3, sections[1].lines.single().entries.size)
-    }
-
-    @Test
-    fun shopTextListsOnlyOpenArticlesWithoutNames() {
-        val sections = LiveRules.shopSections(
-            listOf(
-                total("Äpfel", "obst_gemuese", amount = 6.0, unit = "kg", ids = listOf("4")),
-                total("Birnen", "obst_gemuese", done = true, ids = listOf("5")),
-                total("Reis", "vorrat", amount = 12.0, unit = "kg", ids = listOf("1")),
-            ),
-        )
-        val text = LiveRules.shopText(sections) { if (it == ShopGroup.PRODUCE) "Früchte und Gemüse" else "Trockenes" }
-        assertEquals("Früchte und Gemüse\n- Äpfel 6 kg\n\nTrockenes\n- Reis 12 kg", text)
-    }
-
-    @Test
-    fun suggestionsDropTheTypedNameItself() {
-        val list = listOf(ShopSuggestion("Käse", 4), ShopSuggestion("Käsekuchen", 1))
-        assertEquals(listOf("Käsekuchen"), LiveRules.matching(list, " käse ").map { it.name })
     }
 
     // ---- Packliste ----

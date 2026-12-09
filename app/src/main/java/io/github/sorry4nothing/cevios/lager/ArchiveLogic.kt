@@ -103,7 +103,6 @@ object SearchRules {
         "adressbuch" -> SearchDestination.Live(LiveArea.ADDRESSBOOK)
         "info" -> SearchDestination.Live(LiveArea.INFOS)
         "notfall" -> SearchDestination.Live(LiveArea.EMERGENCY)
-        "einkauf" -> SearchDestination.Live(LiveArea.SHOPPING)
         "packliste" -> SearchDestination.Live(LiveArea.PACKING)
         "tagesseite" -> SearchDestination.Live(LiveArea.TODAY)
         "hoeck", "traktandum", "protokoll", "beschluss" -> SearchDestination.Meetings
@@ -121,7 +120,7 @@ object SearchRules {
     /** Die Typen in der Reihenfolge der Abschnitte; die Abschnitte heissen so wie im Entwurf. Unbekannte Typen kommen am Ende in «Weiteres». */
     val ORDER = listOf(
         "aufgabe", "hoeck", "traktandum", "protokoll", "beschluss", "pinnwand", "eingang", "ressort", "tagesseite", "meilenstein",
-        "dokument", "info", "teilnehmer", "zimmer", "fahrt", "gruppe", "dienst", "einkauf", "packliste", "notfall", "adressbuch",
+        "dokument", "info", "teilnehmer", "zimmer", "fahrt", "gruppe", "dienst", "packliste", "notfall", "adressbuch",
     )
 
     /** Die Treffer nach Typ gruppiert, in der festen Reihenfolge; innerhalb eines Typs bleibt die Reihenfolge des Servers (beste zuerst). */

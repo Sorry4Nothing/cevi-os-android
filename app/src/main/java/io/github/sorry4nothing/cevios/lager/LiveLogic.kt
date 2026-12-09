@@ -6,9 +6,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
-private val SWISS_LOCALE = Locale.forLanguageTag("de-CH")
 private val ZURICH_ZONE = ZoneId.of("Europe/Zurich")
 
 /**
@@ -16,27 +14,23 @@ private val ZURICH_ZONE = ZoneId.of("Europe/Zurich")
  * Lager bleibt nichts zum Ändern.
  */
 data class LiveRights(
-    /** `anwesenheit.eigene`: die eigene Anwesenheit eintragen und Anfragen stellen. Standard: Lagerleitung, Leitung, Team. */
+    /** `anwesenheit.eigene`: die eigene Anwesenheit eintragen und Anfragen stellen. Standard: Lagerleitung und Leitung. */
     val ownAttendance: Boolean,
-    /** `anwesenheit.lesen_alle`: die Zusammenfassung lesen. Standard: Lagerleitung, Leitung, Lesen. */
+    /** `anwesenheit.lesen_alle`: die Zusammenfassung lesen. Standard: Lagerleitung und Leitung. */
     val readAttendance: Boolean,
     /** `anwesenheit.bearbeiten`: Anfragen entscheiden und die Frist setzen. Standard: nur die Lagerleitung. */
     val decideAttendance: Boolean,
-    /** `tagesseiten.lesen`: Tagesseiten lesen. Standard: Lagerleitung, Leitung, Lesen (das Team nicht). */
+    /** `tagesseiten.lesen`: Tagesseiten lesen. Standard: Lagerleitung und Leitung. */
     val readDayPages: Boolean,
     /** `tagesseiten.bearbeiten`: Tageschef, Notiz und Blöcke ändern. Standard: Lagerleitung und Leitung. */
     val editDayPages: Boolean,
-    /** `einkauf.lesen`: die Einkaufsliste lesen. Standard: Lagerleitung, Leitung, Lesen (das Team nicht). */
-    val readShopping: Boolean,
-    /** `einkauf.bearbeiten`: Artikel anlegen, ändern, abhaken, löschen. Standard: Lagerleitung und Leitung. */
-    val editShopping: Boolean,
-    /** `packliste.abhaken`: abhaken, entfernen, eigene Punkte. Standard: Lagerleitung, Leitung, Team. */
+    /** `packliste.abhaken`: abhaken, entfernen, eigene Punkte. Standard: Lagerleitung und Leitung. */
     val tickPacking: Boolean,
     /** `vorlagen.anwenden`: Vorlagen für die Packliste im Lager anwenden. Standard: nur die Lagerleitung. */
     val applyTemplates: Boolean,
     /** `infos.bearbeiten`: Abschnitte ändern, anlegen, löschen, ordnen. Standard: nur die Lagerleitung. */
     val editInfos: Boolean,
-    /** Eigene To-dos führt jede Rolle (auch «lesen»), solange das Lager offen ist. */
+    /** Eigene To-dos führt jede Rolle, solange das Lager offen ist. */
     val todos: Boolean,
     /** Die Anwesenheit öffnen: die eigene oder die aller; auch im geschlossenen Lager (nur lesend). */
     val seesAttendance: Boolean,
@@ -50,8 +44,6 @@ data class LiveRights(
             decideAttendance = p.mayWrite("anwesenheit.bearbeiten"),
             readDayPages = p.may("tagesseiten.lesen"),
             editDayPages = p.mayWrite("tagesseiten.bearbeiten"),
-            readShopping = p.may("einkauf.lesen"),
-            editShopping = p.mayWrite("einkauf.bearbeiten"),
             tickPacking = p.mayWrite("packliste.abhaken"),
             applyTemplates = p.mayWrite("vorlagen.anwenden"),
             editInfos = p.mayWrite("infos.bearbeiten"),
@@ -72,12 +64,6 @@ data class AttendancePlan(val direct: List<AttendanceField>, val requests: List<
 data class AttendanceSummaryDay(val day: CampDay, val sections: List<AttendanceSummarySection>)
 
 data class AttendanceSummarySection(val section: DaySection, val present: Int, val absent: Int, val open: Int)
-
-/** Eine Zeile der Einkaufsliste für die Anzeige: ein Artikel (oder mehrere zusammengezählte) mit Menge und Angabe. */
-data class ShopLine(val key: String, val name: String, val amount: String?, val buyer: String?, val buyerId: String?, val count: Int, val done: Boolean, val entries: List<ShopEntry>)
-
-/** Eine Abteilung der Einkaufsliste. */
-data class ShopSection(val group: ShopGroup, val lines: List<ShopLine>)
 
 /** Ein Abschnitt der Packliste mit seinen Zeilen. */
 data class PackSection(val title: String, val rows: List<PackRow>)
@@ -189,50 +175,6 @@ object LiveRules {
     /** Das nächste Datum für «In den nächsten Tag schieben». */
     fun nextDay(date: String?): String? = parseDay(date)?.plusDays(1)?.toString()
 
-    // ---- Einkauf ----
-
-    /** Eine Menge ohne überflüssige Nullen: «6», «1.5». */
-    fun formatAmount(amount: Double?, unit: String?): String? {
-        if (amount == null) return null
-        val number = if (amount % 1.0 == 0.0) amount.toLong().toString() else String.format(SWISS_LOCALE, "%.2f", amount).trimEnd('0').trimEnd('.', ',')
-        return listOfNotNull(number, unit?.takeIf { it.isNotBlank() }).joinToString(" ")
-    }
-
-    /** Liest eine Menge aus der Eingabe: «6», «1,5», «1.5»; leer oder keine Zahl ist `null`, eine negative oder zu grosse Menge auch. */
-    fun parseAmount(text: String): Double? =
-        text.trim().replace(',', '.').takeIf { it.isNotEmpty() }?.toDoubleOrNull()?.takeIf { it > 0 && it <= MAX_AMOUNT && it.isFinite() }
-
-    /** Die Abteilungen der zusammengezählten Liste in der Reihenfolge des Ladens; leere Abteilungen fehlen. */
-    fun shopSections(items: List<ShopTotal>): List<ShopSection> =
-        items.groupBy { it.group }.entries.sortedBy { it.key.ordinal }.map { (group, list) ->
-            ShopSection(
-                group,
-                list.sortedWith(compareBy({ it.done }, { it.name.lowercase(SWISS_LOCALE) })).map { total ->
-                    ShopLine(
-                        key = total.entries.firstOrNull()?.id ?: total.name,
-                        name = total.name,
-                        amount = formatAmount(total.amount, total.unit),
-                        buyer = total.buyer?.display,
-                        buyerId = total.buyerId,
-                        count = total.count,
-                        done = total.done,
-                        entries = total.entries,
-                    )
-                },
-            )
-        }
-
-    /** Die Liste als Text zum Teilen oder Kopieren: je Abteilung eine Zeile mit dem Titel, darunter die offenen Artikel. */
-    fun shopText(sections: List<ShopSection>, title: (ShopGroup) -> String): String =
-        sections.mapNotNull { section ->
-            val open = section.lines.filterNot { it.done }
-            if (open.isEmpty()) null else (listOf(title(section.group)) + open.map { "- " + listOfNotNull(it.name, it.amount).joinToString(" ") }).joinToString("\n")
-        }.joinToString("\n\n")
-
-    /** Die Vorschläge, die so beginnen, ohne den schon getippten Namen selbst. */
-    fun matching(suggestions: List<ShopSuggestion>, typed: String): List<ShopSuggestion> =
-        suggestions.filterNot { it.name.equals(typed.trim(), ignoreCase = true) }
-
     // ---- Packliste ----
 
     /** Die Abschnitte der Packliste: erst die der Vorlage in ihrer Reihenfolge, die eigenen Punkte dazu; entfernte Punkte fehlen. */
@@ -287,8 +229,6 @@ object LiveRules {
         if (from < 0 || to !in list.indices) return list
         return list.toMutableList().also { it.add(to, it.removeAt(from)) }
     }
-
-    private const val MAX_AMOUNT = 100000.0
 }
 
 /** Die Notrufnummern der Schweiz, die der Entwurf fest zeigt: Sanität und Rega. Sie stehen nicht in der API. */

@@ -15,9 +15,7 @@ data class PlanRights(
     val editParticipants: Boolean,
     /** `einteilung.bearbeiten`: Zimmer, Fahrten, Gruppen und Schichtplan ändern. Standard: Lagerleitung und Leitung. */
     val edit: Boolean,
-    /** Das Team sieht nur das eigene Zimmer und die eigene Fahrt und keine Liste «ohne Fahrt». */
-    val seeAll: Boolean,
-    /** `diensttausch.anfragen`: für eine eigene Schicht anfragen. Standard: Lagerleitung, Leitung und Team. */
+    /** `diensttausch.anfragen`: für eine eigene Schicht anfragen. Standard: Lagerleitung und Leitung. */
     val requestSwap: Boolean,
     /** `diensttausch.entscheiden`: Anfragen annehmen oder ablehnen. Standard: Lagerleitung und Leitung. */
     val decideSwap: Boolean,
@@ -26,8 +24,6 @@ data class PlanRights(
         fun of(p: CampPermissions) = PlanRights(
             editParticipants = p.mayWrite("teilnehmer.bearbeiten"),
             edit = p.mayWrite("einteilung.bearbeiten"),
-            // Der Server zeigt dem Team nur das Eigene (Zeilenfilter nach Rolle, kein Recht dafür im Katalog).
-            seeAll = p.role != CampRole.TEAM || p.may("einteilung.bearbeiten"),
             requestSwap = p.mayWrite("diensttausch.anfragen"),
             decideSwap = p.mayWrite("diensttausch.entscheiden"),
         )

@@ -26,8 +26,8 @@ class CheckLogicTest {
     }
 
     @Test
-    fun leaderAndReadOnlyReadButDoNotEdit() {
-        listOf(CampRole.LEADER, CampRole.READ_ONLY).forEach {
+    fun theLeaderReadsButDoesNotEdit() {
+        listOf(CampRole.LEADER).forEach {
             val rights = CheckRights.of(defaultPermissions(it))
             assertTrue(it.name, rights.read)
             assertFalse(it.name, rights.edit)
@@ -35,15 +35,8 @@ class CheckLogicTest {
     }
 
     @Test
-    fun theTeamSeesNothingByDefault() {
-        assertEquals(CheckRights(read = false, edit = false), CheckRights.of(defaultPermissions(CampRole.TEAM)))
-    }
-
-    @Test
-    fun theTeamReadsWhenTheLeadershipAllowsIt() {
-        val rights = CheckRights.of(defaultPermissions(CampRole.TEAM, extra = setOf("check.lesen")))
-        assertTrue(rights.read)
-        assertFalse(rights.edit)
+    fun withoutTheRightThereIsNothingToSee() {
+        assertEquals(CheckRights(read = false, edit = false), CheckRights.of(defaultPermissions(CampRole.LEADER, without = setOf("check.lesen"))))
     }
 
     @Test

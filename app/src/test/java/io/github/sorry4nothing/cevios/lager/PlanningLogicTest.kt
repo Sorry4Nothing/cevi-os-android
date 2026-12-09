@@ -27,16 +27,10 @@ class PlanningLogicTest {
     @Test
     fun rightsFollowTheDefaultRoles() {
         val leadership = PlanRights.of(defaultPermissions(CampRole.LEADERSHIP, false))
-        assertTrue(leadership.editParticipants && leadership.edit && leadership.decideSwap && leadership.seeAll)
+        assertTrue(leadership.editParticipants && leadership.edit && leadership.decideSwap)
         val leader = PlanRights.of(defaultPermissions(CampRole.LEADER, false))
         assertFalse(leader.editParticipants)
         assertTrue(leader.edit && leader.decideSwap && leader.requestSwap)
-        val team = PlanRights.of(defaultPermissions(CampRole.TEAM, false))
-        assertFalse(team.edit || team.decideSwap || team.seeAll)
-        assertTrue(team.requestSwap)
-        val reading = PlanRights.of(defaultPermissions(CampRole.READ_ONLY, false))
-        assertFalse(reading.edit || reading.requestSwap)
-        assertTrue(reading.seeAll)
     }
 
     @Test
@@ -131,7 +125,7 @@ class PlanningLogicTest {
         assertTrue(PlanRules.canRevert(swap("abgelehnt"), leadership))
         assertFalse(PlanRules.canRevert(swap("offen"), leadership))
         assertFalse(PlanRules.canRevert(swap("zurueckgezogen"), leadership))
-        assertFalse(PlanRules.canRevert(swap("angenommen"), PlanRights.of(defaultPermissions(CampRole.TEAM, false))))
+        assertFalse(PlanRules.canRevert(swap("angenommen"), PlanRights.of(defaultPermissions(CampRole.LEADER, without = setOf("diensttausch.entscheiden")))))
         assertFalse(PlanRules.canRevert(swap("angenommen"), PlanRights.of(defaultPermissions(CampRole.LEADERSHIP, true))))
     }
 

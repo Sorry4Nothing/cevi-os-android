@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,8 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -30,9 +27,7 @@ import io.github.sorry4nothing.cevios.ui.ErrorState
 import io.github.sorry4nothing.cevios.ui.ListDivider
 import io.github.sorry4nothing.cevios.ui.ListGroup
 import io.github.sorry4nothing.cevios.ui.ListRow
-import io.github.sorry4nothing.cevios.ui.OutlinedPillButton
 import io.github.sorry4nothing.cevios.ui.ReselectToTop
-import io.github.sorry4nothing.cevios.ui.SectionTitle
 import io.github.sorry4nothing.cevios.ui.StatusChip
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
 
@@ -94,15 +89,11 @@ object PlanOverviewRules {
     fun openSwaps(swaps: List<Swap>): Int = swaps.count { it.status == SwapStatus.OPEN }
 
     /** Die Gruppe, in der die Person Leitung oder Mitglied ist (das Team sieht die Gruppen). */
-    fun groupOf(groups: List<Group>, personId: String): Group? = groups.firstOrNull { g -> g.people.any { it.personId == personId } }
 
-    /** Die eigenen Schichten, nach Datum. */
-    fun ownShifts(plan: ShiftPlan, personId: String): List<Shift> = PlanRules.shiftsOf(plan, personId).sortedBy { it.date }
 }
 
 /**
- * Der Reiter «Einteilung» (Board E0). Wer alles sieht (Lagerleitung, Leitung, Lesen), bekommt die Übersicht mit einer Zeile je Teil und
- * den offenen Punkten; das Team sieht «Dein Platz» (Zimmer, Fahrten, Gruppe), die eigenen Dienste und die Seiten, die es lesen darf.
+ * Der Reiter «Einteilung» (Board E0): eine Zeile je Teil, den die Person lesen darf, mit den offenen Punkten.
  * Die Zahlen stammen aus dem Stand, den die Seiten laden; die Einteilung steht nie im Zwischenspeicher (Namen von Kindern), ohne
  * Netz steht «Geht ohne Netz nicht» (F-46).
  */
@@ -111,7 +102,6 @@ fun PlanOverviewScreen(
     vm: PlanningViewModel,
     camp: Camp?,
     permissions: CampPermissions,
-    rights: PlanRights,
     queue: QueueState,
     online: Boolean,
     onOpenQueue: () -> Unit,
@@ -126,8 +116,6 @@ fun PlanOverviewScreen(
     val plan by vm.plan.collectAsState()
     val schedule by vm.schedule.collectAsState()
     val swaps by vm.swaps.collectAsState()
-    var swapShift by remember { mutableStateOf<Shift?>(null) }
-    var pickShift by remember { mutableStateOf(false) }
     LaunchedEffect(camp?.id, areas) { if (camp != null) vm.loadOverview(areas.toSet()) }
 
     CampPage(
@@ -150,44 +138,25 @@ fun PlanOverviewScreen(
                     Modifier.verticalScroll(scroll).padding(horizontal = Spacing.s3, vertical = Spacing.s2),
                     verticalArrangement = Arrangement.spacedBy(Spacing.s3),
                 ) {
-                    if (rights.seeAll) {
-                        Text(
-                            stringResource(R.string.plan_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = Spacing.s2),
-                        )
-                        ListGroup {
-                            areas.forEachIndexed { index, area ->
-                                if (index > 0) ListDivider()
-                                OverviewRow(
-                                    area, onOpen,
-                                    participants = (participants as? ApiResult.Ok)?.value, rooms = (rooms as? ApiResult.Ok)?.value, trips = (trips as? ApiResult.Ok)?.value,
-                                    without = without, groups = (groups as? ApiResult.Ok)?.value, plan = (plan as? ApiResult.Ok)?.value,
-                                    schedule = (schedule as? ApiResult.Ok)?.value, swaps = (swaps as? ApiResult.Ok)?.value,
-                                )
-                            }
+                    Text(
+                        stringResource(R.string.plan_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = Spacing.s2),
+                    )
+                    ListGroup {
+                        areas.forEachIndexed { index, area ->
+                            if (index > 0) ListDivider()
+                            OverviewRow(
+                                area, onOpen,
+                                participants = (participants as? ApiResult.Ok)?.value, rooms = (rooms as? ApiResult.Ok)?.value, trips = (trips as? ApiResult.Ok)?.value,
+                                without = without, groups = (groups as? ApiResult.Ok)?.value, plan = (plan as? ApiResult.Ok)?.value,
+                                schedule = (schedule as? ApiResult.Ok)?.value, swaps = (swaps as? ApiResult.Ok)?.value,
+                            )
                         }
-                    } else {
-                        TeamPlace(
-                            vm.selfId, areas, onOpen, participants = (participants as? ApiResult.Ok)?.value, rooms = (rooms as? ApiResult.Ok)?.value,
-                            trips = (trips as? ApiResult.Ok)?.value, groups = (groups as? ApiResult.Ok)?.value, plan = (plan as? ApiResult.Ok)?.value,
-                            canSwap = rights.requestSwap, onSwap = { own -> if (own.size == 1) swapShift = own.first() else pickShift = true },
-                        )
                     }
                 }
             }
         }
     }
-    if (pickShift) {
-        val planValue = (plan as? ApiResult.Ok)?.value
-        val own = planValue?.let { PlanOverviewRules.ownShifts(it, vm.selfId) }.orEmpty()
-        val duties = planValue?.duties.orEmpty().associateBy { it.id }
-        ChoiceSheet(
-            stringResource(R.string.plan_ov_pick_shift), own.map { Choice(it.id, stringResource(R.string.shifts_sheet_title, duties[it.dienstId]?.name.orEmpty(), formatMeetingShortDay(it.date))) }, initial = null,
-            onApply = { key -> pickShift = false; swapShift = own.firstOrNull { it.id == key } },
-            onDismiss = { pickShift = false },
-        )
-    }
-    swapShift?.let { shift -> SwapRequestSheet(vm, shift, (plan as? ApiResult.Ok)?.value, onDismiss = { swapShift = null }) }
 }
 
 @Composable
@@ -254,92 +223,4 @@ private fun OverviewRow(
             if (dot) DotMark()
         }) else null,
     )
-}
-
-/** Das Team: «Dein Platz», «Meine Dienste» und die Seiten, die es lesen darf (Board E0, Team). */
-@Composable
-private fun TeamPlace(
-    selfId: String,
-    areas: List<PlanArea>,
-    onOpen: (PlanArea) -> Unit,
-    participants: List<Participant>?,
-    rooms: RoomList?,
-    trips: List<Trip>?,
-    groups: GroupList?,
-    plan: ShiftPlan?,
-    canSwap: Boolean,
-    onSwap: (List<Shift>) -> Unit,
-) {
-    val roomWord = stringResource(R.string.rooms_kind_room)
-    val tentWord = stringResource(R.string.rooms_kind_tent)
-    val place = buildList<@Composable () -> Unit> {
-        // Das Team bekommt vom Server nur das eigene Zimmer, die eigene Fahrt und die Gruppen.
-        rooms?.rooms?.firstOrNull()?.let { room ->
-            val others = (room.members.size - 1).coerceAtLeast(0)
-            add {
-                ListRow(
-                    PlanOverviewRules.icon(PlanArea.ROOMS), PlanOverviewRules.roomTitle(room, roomWord, tentWord),
-                    subtitle = if (others > 0) pluralStringResource(R.plurals.plan_ov_with_others, others, others) else null, onClick = { onOpen(PlanArea.ROOMS) }, chevron = true,
-                )
-            }
-        }
-        trips?.sortedBy { it.direction.ordinal }?.forEach { trip ->
-            val title = stringResource(if (trip.isCar) R.string.trips_car else R.string.trips_pt, trip.name?.takeIf { it.isNotBlank() } ?: trip.driver?.name.orEmpty()).trim()
-            val whenText = listOfNotNull(trip.date?.let(::formatMeetingShortDay), trip.time?.takeIf { it.isNotBlank() }).joinToString(", ")
-            val from = trip.from?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.trips_from, it) }
-            add {
-                ListRow(
-                    PlanOverviewRules.icon(PlanArea.TRIPS),
-                    stringResource(R.string.plan_ov_trip_title, stringResource(if (trip.direction == TripDirection.THERE) R.string.trips_there else R.string.trips_back), title),
-                    subtitle = listOfNotNull(whenText.ifBlank { null }, from).joinToString(" ").ifBlank { null }, onClick = { onOpen(PlanArea.TRIPS) }, chevron = true,
-                )
-            }
-        }
-        groups?.groups?.let { PlanOverviewRules.groupOf(it, selfId) }?.let { group ->
-            val leaders = group.people.filter { it.role == "leitung" }.joinToString(", ") { it.name }
-            add {
-                ListRow(
-                    PlanOverviewRules.icon(PlanArea.GROUPS), PlanOverviewRules.groupTitle(group, stringResource(R.string.plan_ov_group_word)),
-                    subtitle = leaders.takeIf { it.isNotBlank() }?.let { stringResource(R.string.groups_leadership, it) }, onClick = { onOpen(PlanArea.GROUPS) }, chevron = true,
-                )
-            }
-        }
-    }
-    if (place.isNotEmpty()) {
-        SectionTitle(stringResource(R.string.plan_ov_your_place))
-        ListGroup { place.forEachIndexed { index, row -> if (index > 0) ListDivider(); row() } }
-    }
-    val own = plan?.let { PlanOverviewRules.ownShifts(it, selfId) }.orEmpty()
-    if (own.isNotEmpty()) {
-        val duties = plan?.duties.orEmpty().associateBy { it.id }
-        SectionTitle(stringResource(R.string.plan_ov_my_shifts))
-        ListGroup {
-            own.forEachIndexed { index, shift ->
-                if (index > 0) ListDivider()
-                val duty = duties[shift.dienstId]
-                ListRow(
-                    PlanOverviewRules.icon(PlanArea.SHIFTS), duty?.name.orEmpty(), subtitle = formatMeetingShortDay(shift.date), onClick = { onOpen(PlanArea.SHIFTS) }, chevron = true,
-                )
-            }
-        }
-        if (canSwap) OutlinedPillButton(stringResource(R.string.shifts_request_swap), { onSwap(own) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_swap)
-    }
-    val all = areas.filter { it == PlanArea.PARTICIPANTS || it == PlanArea.SHIFTS || it == PlanArea.SWAPS || it == PlanArea.COUNT }
-    if (all.isNotEmpty()) {
-        SectionTitle(stringResource(R.string.plan_ov_all))
-        ListGroup {
-            all.forEachIndexed { index, area ->
-                if (index > 0) ListDivider()
-                ListRow(
-                    PlanOverviewRules.icon(area), stringResource(PlanOverviewRules.title(area)),
-                    subtitle = when (area) {
-                        PlanArea.PARTICIPANTS -> participants?.let { pluralStringResource(R.plurals.plan_people_count, it.size, it.size) }
-                        PlanArea.COUNT -> stringResource(R.string.plan_ov_count)
-                        else -> null
-                    },
-                    onClick = { onOpen(area) }, chevron = true,
-                )
-            }
-        }
-    }
 }

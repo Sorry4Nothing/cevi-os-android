@@ -302,7 +302,7 @@
     <string name="count_who">Wer wird gezählt</string>
     <string name="count_more_groups">Stufen und Gruppen</string>
     <string name="count_kind_children">Teilnehmende</string>
-    <string name="count_kind_team">Leitende und Team</string>
+    <string name="count_kind_team">Leitende</string>
     <string name="count_no_match">Niemand in dieser Auswahl. Wähle oben noch jemanden dazu.</string>
     <string name="count_reset">Zurücksetzen</string>
     <string name="count_reset_title">Deine Haken zurücksetzen?</string>

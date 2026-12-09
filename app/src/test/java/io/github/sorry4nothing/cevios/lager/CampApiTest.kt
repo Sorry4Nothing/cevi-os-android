@@ -106,8 +106,8 @@ class CampApiTest {
     }
 
     @Test
-    fun unknownRoleGetsTheSmallest() {
-        assertEquals(CampRole.READ_ONLY, CampRole.from("etwas-neues"))
+    fun unknownRoleGrantsNothingByItself() {
+        assertEquals(CampRole.LEADER, CampRole.from("etwas-neues"))
         assertFalse(Camp(id, "x", "2027-07-17", "2027-07-24", null, "aktiv", "etwas-neues").permissions().mayWrite("aufgaben.eigene"))
     }
 
@@ -122,8 +122,7 @@ class CampApiTest {
         )
         val right = (runBlocking { camps.rights(id) } as ApiResult.Ok).value.rights.single()
         assertEquals("GET /api/v1/lager/$id/rechte HTTP/1.1", server.takeRequest().requestLine)
-        assertTrue(right.current.team)
-        assertFalse(right.standard.team)
+        assertTrue(right.current.leitung)
     }
 
     @Test

@@ -26,10 +26,9 @@ import io.github.sorry4nothing.cevios.ui.ActionBanner
 import io.github.sorry4nothing.cevios.ui.HeaderButton
 import io.github.sorry4nothing.cevios.ui.NoticeKind
 import io.github.sorry4nothing.cevios.ui.theme.Spacing
-import io.github.sorry4nothing.cevios.ui.CeviCard
 
 /** Die Bildschirme von «Im Lager» und «Ablage und Querschnitt», die das Blatt «Mehr» und die Ansicht «Heute» öffnen; je einer ist ein Bildschirm. */
-enum class LiveArea { TODAY, DAY, ATTENDANCE, SHOPPING, PACKING, EMERGENCY, INFOS, TIMELINE, DOCUMENTS, ADDRESSBOOK, SEARCH, PRINTOUTS, CHECK, DOWNLOADS }
+enum class LiveArea { TODAY, DAY, ATTENDANCE, PACKING, EMERGENCY, INFOS, TIMELINE, DOCUMENTS, ADDRESSBOOK, SEARCH, PRINTOUTS, CHECK, DOWNLOADS }
 
 /**
  * Alles, was die Bildschirme von «Im Lager» gemeinsam brauchen: das ViewModel, das Lager mit seinen Rechten, die Warteschlange für
@@ -81,7 +80,6 @@ fun LiveScreen(
         LiveArea.TODAY -> TodayScreen(frame, nav, taskList, tasks)
         LiveArea.DAY -> if (dayId != null) DayScreen(frame, nav, dayId, tasks)
         LiveArea.ATTENDANCE -> AttendanceScreen(frame)
-        LiveArea.SHOPPING -> ShoppingScreen(frame)
         LiveArea.PACKING -> PackingScreen(frame)
         LiveArea.EMERGENCY -> EmergencyScreen(frame)
         LiveArea.INFOS -> InfosScreen(frame)
@@ -176,37 +174,3 @@ fun openRoute(context: Context, uri: String) {
 
 /** Ein Text auf höchstens `max` Zeichen gekürzt (für Titel in Blättern und Fragen). */
 fun String.clip(max: Int): String = if (length <= max) this else take(max - 1).trimEnd() + "…"
-
-/**
- * «Mein Bereich» im Start des Teams (Entwurf L3): Heute, meine Dienste der nächsten Tage und der Stand der Packliste. Was die Rolle
- * nicht lesen darf, fehlt; Zimmer, Fahrt und Gruppe stehen nicht hier (sie gehören zur Einteilung).
- */
-@Composable
-fun TeamArea(live: LiveViewModel, camp: Camp, onOpenToday: () -> Unit, onOpenShifts: () -> Unit, onOpenPacking: () -> Unit) {
-    val week by live.myWeek.collectAsState()
-    val pack by live.pack.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(camp.id) {
-        live.loadMyWeek()
-        live.loadPack(silent = live.pack.value is io.github.sorry4nothing.cevios.net.ApiResult.Ok)
-    }
-    val today = androidx.compose.runtime.remember { todayInCamp() }
-    val shifts = week?.shifts.orEmpty().sortedBy { it.date }
-    val packCount = (pack as? io.github.sorry4nothing.cevios.net.ApiResult.Ok)?.value?.let(LiveRules::packCount)
-    LiveSection(stringResource(R.string.team_my_area)) {
-        CeviCard(onClick = onOpenToday, onClickLabel = stringResource(R.string.today_title)) {
-            Text(stringResource(R.string.today_title), style = MaterialTheme.typography.titleMedium)
-            Text(dayTitle(today.toString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        shifts.firstOrNull()?.let { first ->
-            val line = stringResource(R.string.team_duty_line, first.duty?.name ?: stringResource(R.string.today_duty_unknown), dayTitle(first.date))
-            CeviCard(description = stringResource(R.string.team_my_duties) + ": " + line, onClick = onOpenShifts, onClickLabel = stringResource(R.string.team_my_duties)) {
-                Text(stringResource(R.string.team_my_duties), style = MaterialTheme.typography.titleMedium)
-                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        CeviCard(onClick = onOpenPacking, onClickLabel = stringResource(R.string.pack_title)) {
-            Text(stringResource(R.string.pack_title), style = MaterialTheme.typography.titleMedium)
-            packCount?.let { (done, total) -> Text(stringResource(R.string.team_pack_row, done, total), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-    }
-}

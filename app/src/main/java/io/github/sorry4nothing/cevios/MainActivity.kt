@@ -59,7 +59,6 @@ import io.github.sorry4nothing.cevios.lager.TaskView
 import io.github.sorry4nothing.cevios.lager.TasksApi
 import io.github.sorry4nothing.cevios.lager.TasksScreen
 import io.github.sorry4nothing.cevios.lager.TasksViewModel
-import io.github.sorry4nothing.cevios.lager.TeamStart
 import io.github.sorry4nothing.cevios.lager.CampInfo
 import io.github.sorry4nothing.cevios.lager.CampListScreen
 import io.github.sorry4nothing.cevios.lager.CampStartScreen
@@ -608,7 +607,6 @@ private fun Screen.hasActionBar(plan: PlanRights, live: LiveRights, archive: Arc
         PlanArea.SHIFTS, PlanArea.SWAPS -> false
     }
     is Screen.Live -> when (area) {
-        LiveArea.SHOPPING -> live.readShopping && live.editShopping
         LiveArea.INFOS -> live.editInfos
         LiveArea.DOCUMENTS -> archive.editDocuments
         LiveArea.ADDRESSBOOK -> archive.readAddressBook && archive.editAddressBook
@@ -714,7 +712,7 @@ private fun MainContent(
     var mentionsOpen by rememberSaveable { mutableStateOf(false) }
     // Einteilung: ein Bildschirm je Bereich (Teilnehmende, Zimmer, Fahrten, Gruppen, Schichtplan, Diensttausch, Abzählen).
     var planArea by rememberSaveable { mutableStateOf<PlanArea?>(null) }
-    // Im Lager: ein Bildschirm je Bereich (Heute, Tagesseite, Anwesenheit, Einkauf, Packliste, Notfall, Infos).
+    // Im Lager: ein Bildschirm je Bereich (Heute, Tagesseite, Anwesenheit, Packliste, Notfall, Infos).
     var liveArea by rememberSaveable { mutableStateOf<LiveArea?>(null) }
     var liveDay by rememberSaveable { mutableStateOf<String?>(null) }
     var inboxOpen by rememberSaveable { mutableStateOf(false) }
@@ -1226,27 +1224,14 @@ private fun MainContent(
                     onOpenQueue = { queueOpen = true },
                     fab = { StartFab(tasks, rights) },
                     body = { c ->
-                        if (rights.seeLeadershipStart) {
-                            LeadershipStart(
-                                tasks, c, check, comms,
-                                readCheck = checkRights.read, readPinboard = campPermissions.may("pinnwand.lesen"),
-                                onOpenTask = { openedTask = it }, onOpenTasks = { go(Destination.TASKS) },
-                                onOpenCheck = { liveArea = LiveArea.CHECK }, onOpenPinboard = { pinboardOpen = true },
-                                onOpenMeeting = { openedMeeting = it },
-                                onOpenTimeline = if (campPermissions.may("zeitplan.lesen")) ({ liveArea = LiveArea.TIMELINE }) else null,
-                            )
-                        } else {
-                            TeamStart(
-                                tasks, c, comms,
-                                readPinboard = campPermissions.may("pinnwand.lesen"),
-                                readPacking = campPermissions.may("packliste.lesen"),
-                                readEmergency = campPermissions.may("notfall.lesen"),
-                                onOpenTask = { openedTask = it }, onOpenTasks = { go(Destination.TASKS) },
-                                live = live, onOpenToday = { liveArea = LiveArea.TODAY }, onOpenShifts = { planArea = PlanArea.SHIFTS },
-                                onOpenPacking = { liveArea = LiveArea.PACKING }, onOpenPinboard = { pinboardOpen = true },
-                                onOpenEmergency = { liveArea = LiveArea.EMERGENCY },
-                            )
-                        }
+                        LeadershipStart(
+                            tasks, c, check, comms,
+                            readCheck = checkRights.read, readPinboard = campPermissions.may("pinnwand.lesen"),
+                            onOpenTask = { openedTask = it }, onOpenTasks = { go(Destination.TASKS) },
+                            onOpenCheck = { liveArea = LiveArea.CHECK }, onOpenPinboard = { pinboardOpen = true },
+                            onOpenMeeting = { openedMeeting = it },
+                            onOpenTimeline = if (campPermissions.may("zeitplan.lesen")) ({ liveArea = LiveArea.TIMELINE }) else null,
+                        )
                     },
                 )
             }
@@ -1792,7 +1777,7 @@ private fun MainContent(
                                         campChoice()
                                     }
                                     Destination.PLAN -> if (campId != null) {
-                                        PlanOverviewScreen(planning, openedCamp, campPermissions, planRights, queueState, online, onOpenQueue = { queueOpen = true }, onOpen = { planArea = it })
+                                        PlanOverviewScreen(planning, openedCamp, campPermissions, queueState, online, onOpenQueue = { queueOpen = true }, onOpen = { planArea = it })
                                     } else {
                                         campChoice()
                                     }
@@ -1988,7 +1973,6 @@ private fun MainContent(
                 listOfNotNull(
                     MoreEntry(R.string.today_title, R.drawable.ic_home, onClick = chosen { liveArea = LiveArea.TODAY }),
                     if (liveRights.seesAttendance) MoreEntry(R.string.att_title, R.drawable.ic_check, onClick = chosen { liveArea = LiveArea.ATTENDANCE }) else null,
-                    if (liveRights.readShopping) MoreEntry(R.string.shop_title, R.drawable.ic_list_check, onClick = chosen { liveArea = LiveArea.SHOPPING }) else null,
                     if (campPermissions.may("packliste.lesen")) MoreEntry(R.string.pack_title, R.drawable.ic_bring_along, onClick = chosen { liveArea = LiveArea.PACKING }) else null,
                     if (campPermissions.may("notfall.lesen")) MoreEntry(R.string.emerg_title, R.drawable.ic_phone, onClick = chosen { liveArea = LiveArea.EMERGENCY }) else null,
                 )

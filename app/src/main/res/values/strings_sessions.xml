@@ -58,8 +58,8 @@
     <string name="meeting_field_kind">Wer sieht den Höck?</string>
     <string name="meeting_kind_leadership">Lagerleitung</string>
     <string name="meeting_kind_team">Alle im Lager</string>
-    <string name="meeting_kind_leadership_hint">Das Team sieht diesen Höck nicht.</string>
-    <string name="meeting_kind_team_hint">Das Team sieht Datum, Zeit, Titel und Ort. Die Traktanden bleiben bei der Leitung.</string>
+    <string name="meeting_kind_leadership_hint">Nur wer alle Höcks lesen darf, sieht diesen Höck.</string>
+    <string name="meeting_kind_team_hint">Wer nur Team-Höcks lesen darf, sieht Datum, Zeit, Titel und Ort, aber keine Traktanden.</string>
     <string name="meeting_field_date_pick">Datum wählen</string>
     <string name="meeting_field_time">Zeit (optional)</string>
     <string name="meeting_field_time_hint">24 Stunden, zum Beispiel 19:30</string>
@@ -240,8 +240,6 @@
     </plurals>
     <string name="post_seen_by">Wer hat es gesehen</string>
     <string name="recipient_leadership">Leitung</string>
-    <string name="recipient_team">Team</string>
-    <string name="recipient_read">Lesende</string>
     <string name="reaction_thumbs_up">Daumen hoch</string>
     <string name="reaction_heart">Herz</string>
     <string name="reaction_laugh">Lachen</string>

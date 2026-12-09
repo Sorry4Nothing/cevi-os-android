@@ -12,35 +12,33 @@ import java.util.concurrent.TimeUnit
 class RightsFromListTest {
     @get:Rule val timeout: Timeout = Timeout(30, TimeUnit.SECONDS)
 
-    private fun only(vararg rights: String, readOnly: Boolean = false, role: CampRole = CampRole.TEAM) =
+    private fun only(vararg rights: String, readOnly: Boolean = false, role: CampRole = CampRole.LEADER) =
         CampPermissions(role, readOnly, granted = rights.toSet())
 
     @Test
     fun noRightsMeansNoButtonWhateverTheRole() {
         val p = CampPermissions(CampRole.LEADERSHIP, readOnly = false)
-        assertEquals(TaskRights(false, false, false, false, false, false, true), TaskRights.of(p))
-        assertEquals(PlanRights(false, false, true, false, false), PlanRights.of(p))
-        assertFalse(LiveRights.of(p).let { it.ownAttendance || it.editShopping || it.tickPacking || it.editInfos || it.seesAttendance })
+        assertEquals(TaskRights(false, false, false, false, false, false), TaskRights.of(p))
+        assertEquals(PlanRights(false, false, false, false), PlanRights.of(p))
+        assertFalse(LiveRights.of(p).let { it.ownAttendance || it.tickPacking || it.editInfos || it.seesAttendance })
         assertFalse(MeetingRights.of(p).let { it.editMeetings || it.editPinboard || it.readInbox || it.sendInbox || it.interact })
         assertFalse(ArchiveRights.of(p).let { it.editDocuments || it.readAddressBook || it.editSchedule })
     }
 
     @Test
-    fun aTeamWithAnEditRightGetsTheButton() {
+    fun anEditRightBringsTheButton() {
         assertTrue(TaskRights.of(only("aufgaben.bearbeiten")).edit)
         assertTrue(PlanRights.of(only("einteilung.bearbeiten")).edit)
         assertTrue(MeetingRights.of(only("pinnwand.bearbeiten")).editPinboard)
-        assertTrue(LiveRights.of(only("einkauf.bearbeiten")).editShopping)
         assertTrue(ArchiveRights.of(only("dokumente.bearbeiten")).editDocuments)
     }
 
     @Test
-    fun aLeaderWithoutTheRightLosesTheButtonButKeepsTheStart() {
+    fun aLeaderWithoutTheRightLosesTheButton() {
         val leader = defaultPermissions(CampRole.LEADER, without = setOf("aufgaben.bearbeiten", "pinnwand.bearbeiten"))
         val tasks = TaskRights.of(leader)
         assertFalse(tasks.edit)
         assertTrue("eigene Aufgaben bleiben", tasks.setStatus)
-        assertTrue(tasks.seeLeadershipStart)
         assertFalse(MeetingRights.of(leader).editPinboard)
     }
 
@@ -61,8 +59,6 @@ class RightsFromListTest {
         assertTrue(PlanRights.of(only("diensttausch.anfragen")).requestSwap)
         assertTrue(PlanRights.of(only("diensttausch.entscheiden")).decideSwap)
         assertFalse(PlanRights.of(only("diensttausch.entscheiden")).requestSwap)
-        assertFalse("das Team sieht nur das Eigene", PlanRights.of(only(role = CampRole.TEAM)).seeAll)
-        assertTrue(PlanRights.of(only(role = CampRole.READ_ONLY)).seeAll)
     }
 
     @Test
@@ -87,7 +83,6 @@ class RightsFromListTest {
         assertTrue(LiveRights.of(only("anwesenheit.bearbeiten")).decideAttendance)
         assertTrue(LiveRights.of(only("tagesseiten.lesen")).readDayPages)
         assertTrue(LiveRights.of(only("tagesseiten.bearbeiten")).editDayPages)
-        assertTrue(LiveRights.of(only("einkauf.lesen")).readShopping)
         assertTrue(LiveRights.of(only("packliste.abhaken")).tickPacking)
         assertTrue(LiveRights.of(only("vorlagen.anwenden")).applyTemplates)
         assertFalse(LiveRights.of(only("packliste.abhaken")).applyTemplates)

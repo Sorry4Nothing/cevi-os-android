@@ -392,7 +392,6 @@ private fun searchTypeText(type: String): Int = when (type) {
     "fahrt" -> R.string.search_type_fahrt
     "gruppe" -> R.string.search_type_gruppe
     "dienst" -> R.string.search_type_dienst
-    "einkauf" -> R.string.search_type_einkauf
     "packliste" -> R.string.search_type_packliste
     "notfall" -> R.string.search_type_notfall
     "adressbuch" -> R.string.search_type_adressbuch
